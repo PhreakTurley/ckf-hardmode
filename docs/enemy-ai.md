@@ -100,6 +100,75 @@ saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
 `AIEventsResponseDispatcher.RespondToEvent`, shipped locale
 `Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
+### Investigation decisions at levels 0–4
+
+The alarm value and the investigation destination are separate. The regular
+alarm writer only raises the value. At turn start, ordinary guards with an
+eligible Spotted merc and alarm 3 or higher go straight to combat planning.
+Otherwise preplanning can resume an active hunt, try the highest-priority
+actionable personal event, then try a security order. The regular preplanning
+path falls back to patrol at levels 0–2. A replan during the turn tries
+personal events and orders before its hunt and patrol fallbacks. [measured,
+`AIController.PrePlanTurn`, `Update`, `HasSpottedPlayerTargets`,
+`IncreaseAlarmLevel`]
+
+| Source | Requests level | What the guard does with the event |
+| --- | ---: | --- |
+| Partial sighting, heard sneak/sprint movement or an accepted player lure | 1 | Records a position and tries to turn toward it immediately. The later movement plan can use that position. The response code tracks whether it has already answered a movement or partial-spot event. |
+| Heard gunfire or grenade explosion | 1 | For ordinary guards at 0–1, tries to face the source. The guard can pursue the sound itself if the horizontal distance is less than twice its effective `DetectDistance` or it already has at least three Gunshot Heard records in its event list. A grenade uses a separate radius of three times `DetectDistance` in this branch. Otherwise a gunshot record can be logged as processed and left out of personal movement planning. At 2–4, the ordinary gunshot response skips that immediate rotation, but the close/repeated-sound test can still make a waypoint actionable. |
+| Seen smoke token | 1 | The response can create a smoke investigation for an Unaware guard. |
+| Find a body, or witness an attack | 2 | A guard below 2 can turn and act on the new event. Body discovery can still be logged by a higher-level guard. The event response distinguishes a new corpse report from a previously known body. |
+| Alert-by-debuff handler | 2 | Requests 2 without creating a location to investigate. A debuff-zone path invokes it for stun-bearing debuffs. Applying effects can also request another level directly. Applying Disorient starts a hunt at the guard's own position and requests 1. Damage-over-time, drone damage-over-time and life-stealing effect records have a branch that requests 1. Applying the Brain Worm targeting effect or a stun can request 3. |
+| Sec AI dispatch | 1 or 2 | **2** for a guard or camera reporting an intruder, or a body report. **1** for detected noise, gunfire, a missing agent, trip wire, motion detector, pressure sensor, BioScan field, shock field or faked ping. It is the dispatched unit that receives this floor. |
+| Full merc sighting or qualifying opposing-AI sighting | 3 | Requests target-acquisition level. Sightings and already-Spotted targets can lead into combat planning. |
+| Merc attack against the guard | 4 | The attacked-by-merc event requests full combat level directly. Combat attack and reposition paths can also promote a guard to 4 when they commit. |
+
+[measured, `AIEventsResponseDispatcher.CreateSuspicionEvent`,
+`RespondToEvent`, `CreateHeardGunfireEvent`, `CountGameMonsterEvent`,
+`CreateTokenSpottedEvent`, `CreateBodyFoundEvent`, `CreateSpottedAttackEvent`,
+`CreateAlertedByDeBuffEvent`, `SendSecurityOrderToAgent`,
+`GameMonsterOrderModel.LogEventType`, `TalenTokenBuffZoneBase.TriggerEffect`,
+and `AIController.AddEffect`]
+The three-shot gate counts existing event records at the time a new report
+arrives. The count method itself has no game-turn filter.
+
+For personal events the queue sorts by descending type priority and selects
+one that still needs attention. Some examples are attacked 10, full sighting 9,
+witnessed attack 8, heard gunshot 5, body or lure 4, movement noise 3, and smoke
+2. Sec AI orders are ranked separately. An unreachable point can be resolved
+without reaching it. Arrival can resolve the incident and generate a series
+of search waypoints around the location. The normal ground guard hunt starts
+with 3–4 hunt moves and its counter falls as moves finish. A player lure has
+an arrival path that skips starting that usual area search. [measured,
+`GameMonsterEventModel.GetPriority` and `NeedsAttentionFromAi`,
+`AIEventsResponseDispatcher.RefreshTopPriorityMonsterEvent`,
+`RefreshTopPrioritySecurityOrder`, `CreateHuntMoveEvent`,
+`AIController.PlanMoveToMonsterEvent`, `PlanMoveToMonsterOrder`,
+`GetHuntMoveTurns`, `Update`]
+`Logs/Run77.log` rows 15872–15879 show Fifo turning an event into hunt
+waypoints. Rows 16006–16010 show Ioda doing so after a security order.
+
+For ordinary ground guards, `CalculateMoveSpeed` adds 25 percentage points
+to the patrol-speed modifier at levels 1+ when patrolling or hunting. In the
+Chasing action state, levels 0–1 use patrol speed with the same bonus, while
+levels 2+ use the archetype's AggroSpeed. Attacking and repositioning also
+use AggroSpeed. The talent validator separately checks each talent's
+`MinAlertLevel`. Shipped examples are Release Drone at 1, Red Shift at 2,
+and Overwatch at 3. The shipped `MonsterTalent` table has no minimum at 4 or
+above. [measured, `AIController.CalculateMoveSpeed`,
+`MonsterTalentUseValidation`, `Official/data.db` `MonsterTalent` IDs 150, 890,
+and 1, and their `MonsterTalent.Name.*` keys in `Official/en-US.json`]
+
+Level 3 already gets the 3+ combat-planning gates, including the
+exception to ordinary distance-based turn skipping and ability to plan
+against an eligible Spotted merc without personally spotting them. Level 4
+is written when ordinary attack or reposition paths commit. One conditional
+difference is that the direct sight checks keep a guard linked to a
+security device at zero effective sight distance below 4. That suppression
+lifts at 4. [measured, `AIController.PrePlanTurn`, `Update`,
+`PlannerExecuteAttackTarget`, `IsTargetVisible`, `CheckIsTokensVisible`,
+`AIRepositionPlanner.PlannerExecuteReposition`]
+
 ### Hover labels and Workshop localization
 
 `RPG.Core.K.Z.Monsters` initializes two arrays of locale keys indexed by levels
