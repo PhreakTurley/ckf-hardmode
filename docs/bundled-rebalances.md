@@ -74,20 +74,10 @@ The evidence comes from `SafehouseDataManager.ReadModuleTokenOffers`,
 
 ## Metabolize tooltip
 
-Player Rebalance appends the base duration bonus to the shipped prose in
-`JobNode.Desc.16200`. Metabolize's passive overview reads the key without format arguments.
-`STEJobTreeTalentUpgradeView.BindDescription` formats `Job.Adjustments.Join.Short`
-with that prose, the name of the affected talent group, and a list of supported
-adjustments. That list includes AP and omits duration and `TalentCount`.
-The talent group name is shared with other Combat Drug descriptions, including
-Armwork. The node descriptions render separately from the overview.
-The shared template inserts two line breaks between the prose and the group
-name. The Metabolize locale entry supplies the prose only.
-The overview's triggered-effect list reads saved `GameCharacterTalentTrigger`
-rows. `GameDataManager.BuildJobNode` writes those rows at training time.
-`PlayerDataManager.PopulateSingleTalent` also puts charge-triggered effects on
-the playable talent. `PlayerController.AddTalentSelfEffect` can apply them as
-separate combat effects, so they are unsuitable as tooltip-only data.
+Metabolize uses the shipped tooltip. The game locale includes
+`Job.Adjustments.Duration.Short` and `Job.Adjustments.ConsumeChance.Short`
+for duration and the chance to preserve a Combat Drug. [measured in
+`Official/en-US.json`]
 
 `JobNode` rows 16200 and 16202 each add one Turn of duration. Rows 16203 and
 16204 each add 25 to `TalentCount`. `GameDb.ReadGameCharacterTalentAdjustmentTotals`

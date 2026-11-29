@@ -102,7 +102,7 @@ class AttributeBenefitsTests(unittest.TestCase):
             provenance = {'parser_source': {}}
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
             exported = json.loads(data)
-            talent_text = pb.coordination_descriptions() | pb.metabolize_descriptions(source)
+            talent_text = pb.coordination_descriptions()
             self.assertEqual(exported['RawText']['Generic'], {'unrelated': 'keep', **text, **talent_text})
             self.assertEqual(exported['RawText']['Other'], {'x': 'keep'})
             self.assertEqual(path.read_bytes(), pb.encode(doc))
@@ -203,8 +203,7 @@ class AttributeBenefitsTests(unittest.TestCase):
                 'Job.Effects.SpecialCodes.FaceHackLeverageBasic': 'up to 8 new or upgraded Leverages for the selected mission',
                 'Job.Effects.SpecialCodes.FaceFieldLeverage1': 'capacity for 3 more Leverage upgrades',
                 'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage plus 1 bonus Room Token',
-                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token',
-                'JobNode.Desc.16200': source.locale['JobNode.Desc.16200'] + '\n\nCombat Drug effects last 1 Turn longer.'})
+                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token'})
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)
