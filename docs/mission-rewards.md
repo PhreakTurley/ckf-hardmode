@@ -161,18 +161,27 @@ Payment can be zeroed by the mission type or by the source, independently.
   - 16 per-category cost mods.
 
   A mission with `ContactId = 0` gets none of these. No combination of these columns alone produces the measured contact multipliers.
-- **Face talents** (`EffectModel.SpecialCode` / `SpecialValue` / `SpecialMerge`):
+- **Face reward modifiers** (`EffectModel.SpecialCode` / `SpecialValue` / `SpecialMerge`) [measured in `Official/data.db`]:
 
 | Code | Name | Shipped |
 |---|---|---|
-| 54 | `MissionPriceBonus` | 10508 (+25), 10510 (−35), 17034 Dealmaker (+10, merge Add) |
-| 59 / 60 | `MissionPriceBonusStreetSyndicate` / `…MilsecCorp` | 17037 / 17040 (+25) |
-| 55 / 56 | `MissionInfluenceBonus…` | 17035 / 17038 (+1) |
-| 57 / 58 | `MissionSecondaryBonus…` | 17036 / 17039 (+1) |
-| 70 | `FaceHandlingTeamXP` | No shipped row uses it |
-| 92 | `PayRateIncrease` | 10513 Cash Grab (+6) |
+| 54 | `MissionPriceBonus` | 17034 Dealmaker (+10, Add) |
+| 59 / 60 | `MissionPriceBonusStreetSyndicate` / `…MilsecCorp` | 17037 / 17040 (+25, Max) |
+| 55 / 56 | `MissionInfluenceBonus…` | 17035 / 17038 (+1, Max) |
+| 57 / 58 | `MissionSecondaryBonus…` | 17036 / 17039 (+1, Max) |
+| 68 | `FacePersuasionDealMaker` | 321 (+1% per Persuasion point, Add) |
+| 70 | `FaceHandlingTeamXP` | 325 (+1% per Handling point, Add) |
+| 92 | `PayRateIncrease` | 10513 Cash Grab (+6, Max) |
+| 94 | `MissionPayAdjust` | 10508 (+25, Add), 10510 (−35, Add) |
 
-- **How sources combine.** `SpecialMerge` is `0 = Max, 1 = Min, 2 = Add`. Only Dealmaker is `Add`; everything else takes the single best source.
+- **Persuasion and Dealmaker.** `MissionFactory.ProcessMissionRequest` adds the
+  Face's scaled code 68 to Dealmaker's code 54 and applies the combined percentage
+  to the payment. `MissionFactory.FaceMissionPayAdjust` reads code 94 separately.
+  [measured in the shipped `GameAssembly.dll`]
+- **Handling and XP.** `View_MissionRoomVictoryReward.UpdateExp` adds the Face's
+  scaled code 70 to the mission XP total as a percentage bonus. It displays the bonus
+  in the debrief and includes it in the XP credited to characters.
+  [measured in the shipped `GameAssembly.dll`]
 - **Trust as a gate.** Trust gates services (`ContactServiceModel.MinimumRep`). `MissionAdvantageModel.TrustMin` is 0 on all 116 rows, so leverages are priced, not gated by Trust.
 - **Global sliders.** `GameDifficultyModel.MissionEconomy` and `ExperienceMultiplier` are custom-difficulty sliders (see [`power-level.md`](power-level.md)).
 
