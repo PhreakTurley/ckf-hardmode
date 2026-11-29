@@ -55,11 +55,12 @@ after verifying the ZIP.
 
 ## Coordination tooltips
 
-Player Balance exports the English Field Coordination and Digital Coordination
-openings with the base values. The game's `TalentModel.DescribeInternal` supplies
-the formatted effect list as `{1}`, including learned or previewed upgrades.
-The two redundant base labels format as empty so the game skips them when
-joining the list. The same locale entries serve the Workshop and bundled copies.
+Player Balance exports English descriptions for Field and Digital Coordination.
+The opening states the base Token gain. The next sentence uses the effect list
+that `TalentModel.DescribeInternal` supplies as `{1}`. The base effect describes
+the base Leverage limit so the sentence is complete even without upgrades.
+Learned or previewed upgrades join that list in the game's order. The same
+locale entries serve the Workshop and bundled copies.
 
 The totals are upper bounds on eligible offer changes. Field Ops has ten base
 offer paths, three more with Field Coordination 1 and one more with Field
