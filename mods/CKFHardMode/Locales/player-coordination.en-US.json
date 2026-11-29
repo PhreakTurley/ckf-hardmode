@@ -1,0 +1,24 @@
+{
+  "17016": {
+    "Key": "Job.Talents.Face.FieldCoord",
+    "BaseEffect": "FaceFieldLeverageBasic",
+    "Template": "Spend a charge in the Field Ops Center to gain {0} and upgrade or add up to {1} Leverages for the selected mission.",
+    "Leverages": 10,
+    "Upgrades": {
+      "FaceFieldLeverage1": {"Leverages": 3},
+      "FaceFieldLeverage5": {"Tokens": 1, "Leverages": 1}
+    }
+  },
+  "17008": {
+    "Key": "Job.Talents.Face.DigitalCoord",
+    "BaseEffect": "FaceHackLeverageBasic",
+    "Template": "Spend a charge in the Hacking Station to gain {0} and upgrade or add up to {1} Leverages for the selected mission.",
+    "Leverages": 8,
+    "Upgrades": {
+      "FaceHackLeverage1": {"Leverages": 1},
+      "FaceHackLeverage3": {"Leverages": 1},
+      "FaceHackLeverage4": {"Leverages": 1},
+      "FaceHackLeverage6": {"Tokens": 1, "Leverages": 1}
+    }
+  }
+}

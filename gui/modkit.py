@@ -207,6 +207,7 @@ def send(config_dir, project_dir, mod_dir, database=None):
     inputs[cfg] = state(cfg)
     player_path = Path(config_dir) / player_balance.FILE
     inputs[player_path] = state(player_path)
+    inputs[player_balance.COORDINATION_LOCALE] = state(player_balance.COORDINATION_LOCALE)
     for name in ('fatigue.json', 'EffectModel.limitbreak.csv'):
         path = live / name
         inputs[path] = state(path)

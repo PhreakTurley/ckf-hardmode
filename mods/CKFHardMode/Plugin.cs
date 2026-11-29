@@ -202,6 +202,8 @@ namespace CKFHardMode
 
             try { BundledRebalances.Init(new Harmony(PluginGuid + ".rebalances")); }
             catch (Exception e) { Log.LogError($"BundledRebalances failed to initialise: {e}"); }
+            try { PlayerCoordination.Init(new Harmony(PluginGuid + ".playercoordination")); }
+            catch (Exception e) { Log.LogError($"Player Balance Coordination tooltips failed to initialise: {e}"); }
 
             // Difficulty only. A null type must not `return` here: ModelRules
             // has no dependency on GameDifficultyModel, and returning would

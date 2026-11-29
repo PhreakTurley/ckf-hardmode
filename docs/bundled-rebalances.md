@@ -53,6 +53,24 @@ Pass the staged directory to `make_release.py --config`. The release builder
 checks all three receipts again before packaging. Remove the staging directory
 after verifying the ZIP.
 
+## Coordination tooltips
+
+Player Balance exports the English Field Coordination and Digital Coordination
+openings and keeps the game's effect text argument. The opening reports the
+base values in the data mod. `PlayerCoordination.AfterDescribe` recognizes that
+opening and updates the totals from the learned Face effects when the Hard Mode
+companion is running. This works with either the Workshop or bundled locale.
+
+The totals are upper bounds on eligible offer changes. Field Ops has ten base
+offer paths, three more with Field Coordination 1 and one more with Field
+Coordination 5. Hacking has eight base paths and up to one more each from Digital
+Coordination 1, 3, 4 and 6. The base use grants one Token, and Field Coordination
+5 or Digital Coordination 6 adds one, subject to room capacity. [measured]
+The evidence comes from `SafehouseDataManager.ReadModuleTokenOffers`,
+`ReadOneShotProgramAdvantageIds`, and `PurchaseModuleTokenOffer` in the shipped
+`GameAssembly.dll` with SHA-256
+`D0A64E35F40EBC6EFBF970F1A1CC881E6B7C18D6878CBB9054EB7F3EAC57FFB7`.
+
 ## Verification boundary
 
 The native handoff harness is `tests/bundled-rebalances/Harness.csproj` in the

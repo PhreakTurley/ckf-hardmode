@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import re
+import sys
 
 import static_data
 import overlay_values
@@ -19,6 +20,8 @@ import service_availability
 import talent_tooltips
 
 FILE = 'ckf.player-balance.json'
+COORDINATION_LOCALE = (Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
+                       / 'mods/CKFHardMode/Locales/player-coordination.en-US.json')
 TABLE_KEYS = {'Weapon': 'WeaponId', 'WeaponMod': 'WeaponModId', 'Armor': 'ArmorId', 'Implant': 'ImplantTypeId',
               'Talent': 'TalentId', 'JobNode': 'JobNodeId', 'Effect': 'EffectId', 'MatrixEffect': 'MatrixEffectId',
               'MissionAdvantage': 'AdvantageTypeId', 'Trait': 'TraitId', 'Rule': 'RuleId', 'Item': 'ItemTypeId',
@@ -1911,6 +1914,16 @@ def validate_native_updates(payload):
                                  (table, row.get(key, '?'), key))
 
 
+def coordination_descriptions():
+    entries = json.loads(COORDINATION_LOCALE.read_text(encoding='utf-8'))
+    text = {}
+    for rule in entries.values():
+        # Preserve the game's {1} for the learned effects and upgrade previews.
+        text[rule['Key']] = rule['Template'].format('1 Room Token', rule['Leverages']) + ' {1}'
+        text['Job.Effects.SpecialCodes.' + rule['BaseEffect']] = ''
+    return text
+
+
 def augment(data, provenance, config_dir, database):
     """Append Workshop data without modifying the native talent assignments."""
     payload, receipt = json.loads(data), json.loads(provenance)
@@ -1954,12 +1967,12 @@ def augment(data, provenance, config_dir, database):
                 if (table, str(row[key]), aliases.get(table, {}).get(col, col)) in touched:
                     raise ValueError('Talent and player tuning both own %s %s %s' % (table, row[key], col))
     payload['RawSQL'] = statements
-    if attribute_text:
-        generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
-        for key, value in attribute_text.items():
-            if key in generic and generic[key] != value:
-                raise ValueError('Talent and player tuning both own hover text %s' % key)
-            generic[key] = value
+    coordination_text = coordination_descriptions()
+    generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
+    for key, value in (attribute_text | coordination_text).items():
+        if key in generic and generic[key] != value:
+            raise ValueError('Talent and player tuning both own hover text %s' % key)
+        generic[key] = value
     validate_native_updates(payload)
     data = encode(payload)
     receipt['scope'] = 'player talents, drones, weapons, armor and intrinsic effects, cyberware, consumables, leverage, traits and rules (excluding Enemy Balance Rule 82 and standalone Rules 83-86)'
@@ -1970,7 +1983,8 @@ def augment(data, provenance, config_dir, database):
             receipt['merged_update_records_by_table'][table] = len(payload.get(table, []))
     receipt['player_balance'] = {'source': FILE, 'sha256': hashlib.sha256((Path(config_dir) / FILE).read_bytes()).hexdigest(),
                                  'statements': len(statements), 'assignments': len(touched),
-                                 'attribute_descriptions': sorted(attribute_text)}
+                                 'attribute_descriptions': sorted(attribute_text),
+                                 'coordination_descriptions': sorted(coordination_text)}
     return data, encode(receipt), receipt
 
 

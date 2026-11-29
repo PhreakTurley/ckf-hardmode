@@ -102,7 +102,8 @@ class AttributeBenefitsTests(unittest.TestCase):
             provenance = {'parser_source': {}}
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
             exported = json.loads(data)
-            self.assertEqual(exported['RawText']['Generic'], {'unrelated': 'keep', **text})
+            coordination = pb.coordination_descriptions()
+            self.assertEqual(exported['RawText']['Generic'], {'unrelated': 'keep', **text, **coordination})
             self.assertEqual(exported['RawText']['Other'], {'x': 'keep'})
             self.assertEqual(path.read_bytes(), pb.encode(doc))
             cleared = pb.apply_edits(restored, {'cells': [
@@ -111,7 +112,8 @@ class AttributeBenefitsTests(unittest.TestCase):
                 for col in fields]}, source)
             path.write_bytes(pb.encode(cleared))
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
-            self.assertEqual(json.loads(data)['RawText'], payload['RawText'])
+            self.assertEqual(json.loads(data)['RawText'],
+                             {'Generic': {'unrelated': 'keep', **coordination}, 'Other': {'x': 'keep'}})
 
     def test_ratios_specials_matrix_and_zero_rows(self):
         with static_data.StaticData() as source:
@@ -194,7 +196,11 @@ class AttributeBenefitsTests(unittest.TestCase):
             self.assertEqual(json.loads(files['en-US.json']), {
                 'Effect.311.AttributeDesc': '+1% Evasion per 2 Reaction\n+1% Move Speed per 2 Reaction\n+1 Initiative per 4 Reaction',
                 'Effect.324.AttributeDesc': '',
-                'MatrixEffect.330.AttributeDesc': '+1 Matrix AP per 1 Tech\n+1 Cyberdeck Armor per 4 Tech'})
+                'MatrixEffect.330.AttributeDesc': '+1 Matrix AP per 1 Tech\n+1 Cyberdeck Armor per 4 Tech',
+                'Job.Talents.Face.FieldCoord': 'Spend a charge in the Field Ops Center to gain 1 Room Token and upgrade or add up to 10 Leverages for the selected mission. {1}',
+                'Job.Talents.Face.DigitalCoord': 'Spend a charge in the Hacking Station to gain 1 Room Token and upgrade or add up to 8 Leverages for the selected mission. {1}',
+                'Job.Effects.SpecialCodes.FaceFieldLeverageBasic': '',
+                'Job.Effects.SpecialCodes.FaceHackLeverageBasic': ''})
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)
