@@ -51,6 +51,10 @@ Elapse = false
 
 # Setting type: Boolean
 # Default value: true
+EnemyAI = true
+
+# Setting type: Boolean
+# Default value: true
 EnemyRebalance = true
 
 # Setting type: Boolean

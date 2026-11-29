@@ -395,6 +395,22 @@ These branches are from Steam build 27018064, in
   `AIRepositionPlanner.StartUnitTurn`, `CalculateRepositionOptions`,
   `RepositionPlanner.Setup`, `RepositionOption.CalculateWeightToAdvance`]
 
+## Hard Mode enemy planning
+
+`EnemyAI.AfterReadyToEnd` allows one more planning pass after a confirmed
+merc sighting during patrol, chase or hunt if the guard still has a native
+unit of movement to spend. If the turn-end check runs before sight can be
+polled, it checks for a visible merc using the game's existing sight
+function. The replan uses the guard's remaining points. A blocked command
+queue or a running action can still delay entry into planning.
+
+`EnemyAI.BeforeReposition` requests the game's path-advance options when an
+ordinary guard is repositioning and the game's attack validator rejects
+every proposed target. The game tries to plan a valid move that shortens the
+remaining nav route. Its combat weights remain the fallback when no
+advancing position can be planned. See the
+[Enemy AI switch](config-reference.md#enemy-ai).
+
 ## Measured reposition-planner behavior
 
 All of this is `[measured, Logs/Run71.log]`: 41 option tables, 704 candidate

@@ -3,7 +3,7 @@
 // SCOPE. This plugin changes how the game plays and does nothing else.
 // Settings subsystems, in the order Load() initialises them (that sequence is
 // the canonical list). JSON settings are read from each subsystem's
-// ckf.hardmode.d/<file>.json through ConfigDoc; StunClub uses its cfg switch:
+// ckf.hardmode.d/<file>.json through ConfigDoc. StunClub and EnemyAI use cfg switches.
 //
 //   ModelRules    the rule engine: applies every overlay and lever sheet in
 //                 ckf.hardmode.d and inserts cloned rows (modelrules.json)
@@ -23,6 +23,8 @@
 //                 (rewardcurve.json)
 //   StunClub      optional attack-scoped club bonus (cfg switch only);
 //                 implementation and live checks in docs/stunclub.md
+//   EnemyAI       replan on mid-turn merc sightings and use nav-path pursuit
+//                 when a guard has no valid shot (cfg switch only)
 //   Difficulty    widen the custom-difficulty sliders past their stock
 //                 bounds so values are set on the in-game sliders
 //                 (difficulty.json)
@@ -367,6 +369,9 @@ namespace CKFHardMode
                 StunClub.Init(new Harmony(PluginGuid + ".stunclub"));
             }
             catch (Exception e) { Log.LogError($"StunClub failed to initialise: {e}"); }
+
+            try { EnemyAI.Init(new Harmony(PluginGuid + ".enemyai")); }
+            catch (Exception e) { Log.LogError($"EnemyAI failed to initialise: {e}"); }
 
             // ---- "difficulty" ------------------------------------------------
             //

@@ -20,6 +20,7 @@ This document is the single destination for the settings prose. A fact that is n
 | [CyberweaponsLasers](#cyberweaponslasers) | Eye Laser Cyberweapons | — | 1 | 1 | 1 |
 | [Difficulty](#difficulty) | Custom Difficulty Slider Range | `ckf.hardmode.d/difficulty.json` | 1 | 2 | 1 |
 | [Elapse](#elapse) | Mission Elapse Penalty | `ckf.hardmode.d/elapse.json` | 1 | 13 | 1 + 2 per-field gate(s) |
+| [EnemyAI](#enemyai) | Enemy AI | — | 1 | 1 | 1 |
 | [EnemyArmor](#enemyarmor) | Enemy Armors | — | 0 | 0 | 0 |
 | [EnemyRebalance](#enemyrebalance) | Bundled Enemy Difficulty | — | 1 | 1 | 1 |
 | [Fatigue](#fatigue) | Mission Fatigue | `ckf.hardmode.d/fatigue.json` | 1 | 10 | 1 + 1 per-field gate(s) |
@@ -63,7 +64,7 @@ This document is the single destination for the settings prose. A fact that is n
 | [TalentsWraith](#talentswraith) | Wireghost Talent Balance | — | 1 | 1 | 1 |
 | [Progression](#progression) | Team Power Level Award | `ckf.hardmode.d/teampl.json` | 1 | 3 | 1 |
 
-52 subsystems, 51 cfg keys, 92 fields in total.
+53 subsystems, 52 cfg keys, 93 fields in total.
 
 ## Retroactive controls — read before changing these
 
@@ -92,6 +93,7 @@ One row per `Section.Key` in `ckf.hardmode.cfg`. `schema/check_schema.py` report
 | `Slices.CyberweaponsLasers` | `bool` | `false` | [CyberweaponsLasers](#cyberweaponslasers) | Enable Eye Laser Cyberweapons |
 | `Slices.Difficulty` | `bool` | `true` | [Difficulty](#difficulty) | Enable Custom Difficulty Slider Range |
 | `Slices.Elapse` | `bool` | `false` | [Elapse](#elapse) | Enable Mission Elapse Penalty |
+| `Slices.EnemyAI` | `bool` | `true` | [EnemyAI](#enemyai) | Enable Enemy AI |
 | `Slices.EnemyRebalance` | `bool` | `true` | [EnemyRebalance](#enemyrebalance) | Enable Bundled Enemy Difficulty |
 | `Slices.Fatigue` | `bool` | `false` | [Fatigue](#fatigue) | Enable Mission Fatigue |
 | `Slices.HireEveryone` | `bool` | `true` | [HireEveryone](#hireeveryone) | Enable Bundled Hire Everyone |
@@ -133,7 +135,7 @@ One row per `Section.Key` in `ckf.hardmode.cfg`. `schema/check_schema.py` report
 | `Slices.TalentsWarMachine` | `bool` | `false` | [TalentsWarMachine](#talentswarmachine) | Enable Warmachine Talent Balance |
 | `Slices.TalentsWraith` | `bool` | `false` | [TalentsWraith](#talentswraith) | Enable Wireghost Talent Balance |
 
-51 key(s).
+52 key(s).
 
 ## Every sidecar field
 
@@ -948,6 +950,44 @@ On disk this is a JSON **array** of row objects. Sorted by `minPowerLevel`.
 | `minPowerLevel` | `int` | `0` to `25` |
 | `mercCount` | `int` | `0` to `12` |
 | `stressAmount` | `int` | `0` to `100` |
+
+### Invariants
+
+None declared.
+
+---
+
+## EnemyAI
+
+**Enemy AI** &nbsp;·&nbsp; `.cfg` section `[EnemyAI]` &nbsp;·&nbsp; declared in `schema/enemyai.schema.json`
+
+Lets a guard with spendable movement points make one planning pass after spotting a merc during its turn. Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance.
+
+### Files this subsystem writes
+
+| Role | File |
+|---|---|
+| `cfg` | `ckf.hardmode.cfg` |
+
+### Enable chain
+
+Every link is AND-ed with the ones before it. The first link that reads false stops everything to its right, and nothing further down the chain is consulted.
+
+```text
+  cfg      [Slices] EnemyAI = true            ckf.hardmode.cfg — a BepInEx bind, read before anything else on disk
+```
+
+**One gate only.** This subsystem reads nothing but the master switch, so there is no second gate.
+
+Outside every chain in this document sits `[General] Enabled`, the master switch in `ckf.hardmode.cfg`. Its bail-out in `Plugin.Load()` sits above every subsystem init, so `Enabled = false` stops every subsystem.
+
+### Fields
+
+1 field(s). `Absent` is deliberately a column of its own: it says what an omitted value means when that differs from the default, and the two are not interchangeable. The `optional` flag is a third, separate thing again: it says the omission is allowed at all. A field may carry both, either or neither.
+
+| Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `Slices.EnemyAI` | cfg | `bool` | `form` | `true` |  |  |  |  | Enable Enemy AI | On enables mid-turn sighting replans and nav-path pursuit. Off restores the original planning rules after relaunch. |
 
 ### Invariants
 

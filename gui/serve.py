@@ -270,7 +270,7 @@ SECTION_GROUPS = [
     # last here and SECTION_LAST pins it last overall; the two agree, and
     # SECTION_LAST is what decides.
     {'id': 'systems', 'title': 'Systems', 'sections': [
-        'Difficulty', 'Elapse', 'Fatigue', 'LimitBreakTraits',
+        'Difficulty', 'EnemyAI', 'Elapse', 'Fatigue', 'LimitBreakTraits',
         'MissionRewards', 'PowerLevel',
         'ModelRules',
         {'id': 'mission-pay', 'title': 'What a Mission Pays',
