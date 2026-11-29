@@ -1928,13 +1928,6 @@ def coordination_descriptions():
     }
 
 
-METABOLIZE_DESCRIPTIONS = {
-    # The passive upgrade panel supplies AP separately through its short summary.
-    'JobNode.Desc.16200': ('Combat Drug effects last 1 Turn longer. Upgrades can raise this to 2 extra Turns '
-                          'and give a 25% or 50% chance to keep the drug after use.'),
-}
-
-
 def augment(data, provenance, config_dir, database):
     """Append Workshop data without modifying the native talent assignments."""
     payload, receipt = json.loads(data), json.loads(provenance)
@@ -1980,7 +1973,7 @@ def augment(data, provenance, config_dir, database):
     payload['RawSQL'] = statements
     coordination_text = coordination_descriptions()
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
-    for key, value in (attribute_text | coordination_text | METABOLIZE_DESCRIPTIONS).items():
+    for key, value in (attribute_text | coordination_text).items():
         if key in generic and generic[key] != value:
             raise ValueError('Talent and player tuning both own hover text %s' % key)
         generic[key] = value
@@ -1995,8 +1988,7 @@ def augment(data, provenance, config_dir, database):
     receipt['player_balance'] = {'source': FILE, 'sha256': hashlib.sha256((Path(config_dir) / FILE).read_bytes()).hexdigest(),
                                  'statements': len(statements), 'assignments': len(touched),
                                  'attribute_descriptions': sorted(attribute_text),
-                                 'coordination_descriptions': sorted(coordination_text),
-                                 'metabolize_descriptions': sorted(METABOLIZE_DESCRIPTIONS)}
+                                 'coordination_descriptions': sorted(coordination_text)}
     return data, encode(receipt), receipt
 
 

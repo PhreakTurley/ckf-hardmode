@@ -74,11 +74,17 @@ The evidence comes from `SafehouseDataManager.ReadModuleTokenOffers`,
 
 ## Metabolize tooltip
 
-The English Metabolize overview uses `JobNode.Desc.16200`. It describes the
-root's duration bonus and the later duration and drug retention upgrades.
-`STEJobTreeTalentUpgradeView.BindDescription` reads this description as plain
-text and builds the separate, dynamic AP line through `Job.Adjustments.Join.Short`.
-The node details use their own existing descriptions.
+Metabolize's passive overview uses `JobNode.Desc.16200` without format arguments.
+`STEJobTreeTalentUpgradeView.BindDescription` formats `Job.Adjustments.Join.Short`
+with that prose, the name of the affected talent group, and a list of supported
+adjustments. That list includes AP and omits duration and `TalentCount`.
+The talent group name is shared with other Combat Drug descriptions, including
+Armwork. The node descriptions render separately from the overview.
+The overview's triggered-effect list reads saved `GameCharacterTalentTrigger`
+rows. `GameDataManager.BuildJobNode` writes those rows at training time.
+`PlayerDataManager.PopulateSingleTalent` also puts charge-triggered effects on
+the playable talent. `PlayerController.AddTalentSelfEffect` can apply them as
+separate combat effects, so they are unsuitable as tooltip-only data.
 
 `JobNode` rows 16200 and 16202 each add one Turn of duration. Rows 16203 and
 16204 each add 25 to `TalentCount`. `GameDb.ReadGameCharacterTalentAdjustmentTotals`
