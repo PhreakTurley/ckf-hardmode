@@ -74,7 +74,8 @@ The evidence comes from `SafehouseDataManager.ReadModuleTokenOffers`,
 
 ## Metabolize tooltip
 
-Metabolize's passive overview uses `JobNode.Desc.16200` without format arguments.
+Player Rebalance appends the base duration bonus to the shipped prose in
+`JobNode.Desc.16200`. Metabolize's passive overview reads the key without format arguments.
 `STEJobTreeTalentUpgradeView.BindDescription` formats `Job.Adjustments.Join.Short`
 with that prose, the name of the affected talent group, and a list of supported
 adjustments. That list includes AP and omits duration and `TalentCount`.

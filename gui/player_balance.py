@@ -1928,6 +1928,13 @@ def coordination_descriptions():
     }
 
 
+def metabolize_descriptions(source):
+    key = 'JobNode.Desc.16200'
+    opening = source.locale.get(key, 'This passive ability allows to the body to better process the effects all '
+                                    'Combat Drugs, such as Caltraxia, Cram Shot and Hyper-V Caps.')
+    return {key: opening + '\n\nCombat Drug effects last 1 Turn longer.'}
+
+
 def augment(data, provenance, config_dir, database):
     """Append Workshop data without modifying the native talent assignments."""
     payload, receipt = json.loads(data), json.loads(provenance)
@@ -1935,6 +1942,7 @@ def augment(data, provenance, config_dir, database):
     with static_data.StaticData(database) as source:
         statements, touched = sql(doc, source, config_dir)
         attribute_text = attribute_descriptions(doc, source)
+        metabolize_text = metabolize_descriptions(source)
         receipt['official_database'] = identity(source)
     # RawSQL runs after native table records in the installed parser. Overlap
     # would silently choose an owner, so refuse instead.
@@ -1973,7 +1981,7 @@ def augment(data, provenance, config_dir, database):
     payload['RawSQL'] = statements
     coordination_text = coordination_descriptions()
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
-    for key, value in (attribute_text | coordination_text).items():
+    for key, value in (attribute_text | coordination_text | metabolize_text).items():
         if key in generic and generic[key] != value:
             raise ValueError('Talent and player tuning both own hover text %s' % key)
         generic[key] = value
@@ -1988,7 +1996,8 @@ def augment(data, provenance, config_dir, database):
     receipt['player_balance'] = {'source': FILE, 'sha256': hashlib.sha256((Path(config_dir) / FILE).read_bytes()).hexdigest(),
                                  'statements': len(statements), 'assignments': len(touched),
                                  'attribute_descriptions': sorted(attribute_text),
-                                 'coordination_descriptions': sorted(coordination_text)}
+                                 'coordination_descriptions': sorted(coordination_text),
+                                 'metabolize_descriptions': sorted(metabolize_text)}
     return data, encode(receipt), receipt
 
 
