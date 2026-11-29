@@ -1932,7 +1932,9 @@ def metabolize_descriptions(source):
     key = 'JobNode.Desc.16200'
     opening = source.locale.get(key, 'This passive ability allows to the body to better process the effects all '
                                     'Combat Drugs, such as Caltraxia, Cram Shot and Hyper-V Caps.')
-    return {key: opening + '\n\nCombat Drug effects last 1 Turn longer.'}
+    # Hide the shared template's uncolored group label. Its native AP
+    # highlight supplies an opaque color for both learned and previewed AP.
+    return {key: opening + '\n\nCombat Drug effects last 1 Turn longer.<alpha=#00>'}
 
 
 def augment(data, provenance, config_dir, database):
