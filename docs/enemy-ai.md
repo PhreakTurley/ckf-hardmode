@@ -33,70 +33,108 @@ unresolved name shows as a warning rather than silence.
 
 Named states resolve through `_id_constants.csv`: `AiCurrentState` Planning 0,
 EndingTurn 1, Patrol 2, Hunting 3, Chasing 4, Attacking 5, Reposition 6,
-Delaying 7, Dying 8, PostTalentAction 9. `AiAlarmLevel` DeepSleep -2, Asleep -1,
-Unaware 0, Suspicious 1, Alerted 2, Spotted 3, Aggro 4, HeadHunterVIP 5,
-HeadHunterKnight 6.
+Delaying 7, Dying 8, PostTalentAction 9.
 
 ## Alarm levels
 
-Nine, not the three the HUD shows. `AiAlarmLevel`, from `_id_constants.csv`:
+The guard's live value is `GameMonsterModel.AiAlarmLevel`. The nine values below
+come from the installed BepInEx `ckf-dump/_id_constants.csv` rows 483–491.
+The behavior and label mappings were checked against native method bodies in
+the installed `GameAssembly.dll` (Steam build 26999301). [measured]
 
-| | | | |
-|---|---|---|---|
-| DeepSleep | -2 | Spotted | 3 |
-| Asleep | -1 | Aggro | 4 |
-| Unaware | 0 | HeadHunterVIP | 5 |
-| Suspicious | 1 | HeadHunterKnight | 6 |
-| Alerted | 2 | | |
+| Value | Internal state | Default hover text | What sets it and what it does |
+| ---: | --- | --- | --- |
+| -2 | `DeepSleep` | Hover omitted | A map spawner with `StartDeepSleep` can start an enemy in deep sleep. The regular proximity wake check is skipped, and ordinary increases are refused. |
+| -1 | `Asleep` | Hover omitted | The normal starting-spawn path can put a unit to sleep. On initial map load, a nearby merc or the always-awake behavior can put it straight at `Unaware`. After load, the proximity check wakes it to `Unaware` inside Rule 6's shipped distance of 40 m. An accepted alarm increase can also wake it and assign a higher level. |
+| 0 | `Unaware` | Unaware | The awake baseline for ordinary guards. They can stand at a post or follow a patrol. Spawners can set this as the initial level, and it is the normal proximity wake-up destination. |
+| 1 | `Suspicious` | Suspicious | A suspicion event can be raised by a partial sighting or detected movement noise. Hearing gunfire or an explosion can also raise the guard to 1, as can a qualifying talent token or security order. Guards can rotate toward a disturbance and investigate it. |
+| 2 | `Alerted` | Suspicious | Body discovery, the sighted-attack event, an alerting debuff, and some security orders request 2. The guard can investigate or use eligible talents at this level. Zyn's grenade actions while staying at 2 are recorded below. |
+| 3 | `Spotted` | Alerted | The guard is at the target-acquisition level. A full merc sighting requests 3 for the guard and flags the merc as Spotted. The opposing-AI sighting event requests 3 for both units. Combat planning can also take a guard to this level. |
+| 4 | `Aggro` | Alerted | The guard is in combat. The attack and combat reposition paths can request 4, and taking an attack that invokes the attacked-by event can jump to 4. Aggressive spawns and local alert sharing can also set it. An attack still needs a viable target. |
+| 5 | `HeadHunterVIP` | VIP Hunter | The VIP Hunter spawn override assigns 5. Planning can use the VIP's location directly. Run77 records VIP Hunters selecting Dakota. |
+| 6 | `HeadHunterKnight` | Head Hunter via faction | The spawn path can assign 6 when the mission is against the Head Hunters faction (`Faction` 22). The hover label and the main Head Hunter check use the unit's Head Hunters faction. Ordinary Head Hunter groups can spawn at 4 and still use Head Hunter targeting. |
 
-`MonsterTypeModel` carries a movement speed per tier: `PatrolSpeed`, `ChasingSpeed`,
-`AggroSpeed` (2.75 / 3.75 / 4.25 on most rows).
+Sources for the table [measured]
 
-**A second ladder runs alongside it, per merc.** `CharacterAlarmLevel` is how known
-one of *your* characters is: NeverSeen 0, Suspected 1, BeingHunted 2, Spotted 3,
-Marked 4. It lives on `RPG.Control.PlayerAlarmLevel`
-(`GetUnitAlarmLevel(GameCharacterModel)`, `UpdateCurrentTurnAlarmLevel`,
-`ResetAITurnAlarmLevel`) and it is an argument to the enemy's own
-`AIEventsResponseDispatcher.RespondToEvent(Int64, EventHints, Boolean, CharacterAlarmLevel)`,
-so how an enemy reacts depends on which merc tripped it and how known that merc
-already was.
+- Spawn and sleep: `GameManager.TriggerMonsterSpawner`, `SpawnMonster` and
+  `OnEvent_TurnCommandLoadLevelFinalize`, plus `AIController.Update`,
+  `IsSleeping` and `IncreaseAlarmLevel`. Static distance is
+  `Official/data.db` (`Rule`, 6). `Logs/Run77.log` rows 8629–8637 show an Asleep turn.
+- Suspicion and target acquisition: `AIController.IsTargetVisible` and
+  `CheckPlayersVisible`. Event destinations are assigned by
+  `AIEventsResponseDispatcher.CreateSuspicionEvent`, `CreateHeardGunfireEvent`,
+  `CreateTokenSpottedEvent`, `CreateBodyFoundEvent`, `CreateSpottedAttackEvent`,
+  `CreateAlertedByDeBuffEvent`, `SendSecurityOrderToAgent`,
+  `CreateSpottedEvent` and `CreateEnemySpottedEvent`.
+- Combat: `AIController.WasAttackedFrom` and `PlannerExecuteAttackTarget`,
+  `AIEventsResponseDispatcher.CreateAttackedByEnemyEvent`, and
+  `AIRepositionPlanner.PlannerExecuteReposition`. Drako's turn shows the path
+  from 2 through target acquisition into reposition and an attack.
+  `Logs/Run77.log` rows 21640–21692.
+- Hunters: `GameManager.TriggerMonsterSpawner`, `AIController.IsVIPHunter`,
+  `IsHeadHunter` and the hunter target-selection branches in `Update`.
+  `Official/data.db` identifies `Faction` 22. Run77 shows VIP targeting at 5
+  and repeated faction-specific Head Hunter targeting at 4. The developer's revised Head Hunter decision tree prioritizes
+  the bounty and can actively fight local security.
+  `Logs/Run77.log` rows 12391–12560 and 14525–16223.
+  [Savage Hunters](https://steamcommunity.com/games/1021210/announcements/detail/708913968494673971).
 
-**Escalation is event-driven, not proximity-driven.**
-`AIEventsResponseDispatcher` raises `CreateSuspicionEvent(Vector3, Int64, EventHints, Boolean)`,
-`CreateSpottedEvent(PlayerController)`, `CreateEnemySpottedEvent(AIController)`,
-`CreateSpottedAttackEvent(...)`, `CreateAlertedByDeBuffEvent()` and
-`CreateTokenSpottedEvent(ITalentToken)`. The cause rides along as `EventHints`:
-None 0, GunfireFriendly 9, Gunfire 10, GrenadeExplosion 11, LureTalent 12,
-NoiseSneaking 13, NoiseRunning 14, NoiseGunfire 15, SuspiciousHalfSpotted 16.
+The shipped `MonsterType` table has three movement speeds, `PatrolSpeed`,
+`ChasingSpeed` and `AggroSpeed`. The most common combination is 2.75 / 3.75 /
+4.25. [measured, `Official/data.db` `MonsterType`]
 
-**It spreads.** `RPG.Control.AIGroupInteraction` has
-`IsCanShareAlertLevelWithOther(AIController)`, `IsInteractionIncreaseOwnAlertLevel(AIController)`
-and `TrySendAlertQuip(AiAlarmLevel, AIController)`. The chatter names the rungs it
-can push a neighbour to: `AIQuipType` LocalAlertChatter 24,
-LocalAlertRaiseToSuspicious 25, LocalAlertRaiseToAlerted 26, LocalAlertRaiseToSpotted 27.
-Nothing in that set raises a neighbour to Aggro or either HeadHunter level
-`[fitted]`.
+Nearby teammates can pass on a higher ordinary alarm level, including
+`Spotted` and `Aggro`. The scan requires an unobstructed ray within 8 m and the
+sharing checks exclude sources at 5 and 6. The quip selector uses the same
+quip for `Spotted` and `Aggro`. The regular increase routine preserves a higher
+existing level, so the end of an investigation alone does not restore
+`Unaware`. [measured, `AIGroupInteraction.ScanForOtherAIControllers`,
+`InteractWithOthers`, `InteractionIncreaseOwnAlertLevel`, `TrySendAlertQuip`,
+and `AIController.IncreaseAlarmLevel`]
 
-**Detection is several channels, not one.** `AIDetectorCheck` fills an
-`EnemyDetectorState` with `SoundDetected`, `VisualDetected`, `PressureDetected`,
-`ProximityMineDetected`, `ShockFieldDetected`, `OverwatchDetected` and
-`InSmokeArea`, against the unit's `SightDistance`, `DetectDistance`, `FieldOfView`
-and `SoundDetectRadius`.
+The separate merc-side `CharacterAlarmLevel` is NeverSeen 0, Suspected 1,
+BeingHunted 2, Spotted 3, Marked 4. The game passes it to enemy event response.
+This is the system behind merc labels such as Hidden, Hunted and Spotted.
+Mercs who are already Spotted can be pursued by guards that never personally
+saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
+`AIEventsResponseDispatcher.RespondToEvent`, shipped locale
+`Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
-**Sleep is separate from unawareness.** `IsSleeping()`, and `RuleModel` RuleId 6
-`AI Sleepy Distance` 40 is what wakes a unit; `IsBehaviorAlwaysAwake()` exempts
-one. `IsBehaviorRunOnceAlerted()` changes movement once a unit is alerted.
-The `AiAlarmLevel` enum places HeadHunterVIP and HeadHunterKnight above Aggro.
-`IsHeadHunter()`, `IsVIPHunter()`, and `RuleModel` 49-50, Base Head Hunter Chance
-15 and Head Hunter Chance Per Heat 4, are related metadata. The two values
-identify special enemy types, not a normal guard's next escalation step
-`[source: David]`.
+### Hover labels and Workshop localization
 
-`[source: David]` VIP Hunters are specific story-related enemies. Head Hunters
-are elite enemies with a chance to spawn, outside the typical enemy roster.
-Apart from the target knowledge named as "cheating" in the turn log, both
-follow the normal enemy AI rules. Alerted is an elevated non-combat state that
-allows defensive talents, including the grenade action seen in Run77.
+`RPG.Core.K.Z.Monsters` initializes two arrays of locale keys indexed by levels
+0–4. Both use the pattern Unaware, Suspicious, Suspicious, Alerted, Alerted.
+`AIController.GetAiMapHoverText` looks up the selected key and appends the
+translated text to the unit name. It first checks, in order, whether the unit
+is friendly, disoriented, brain-wormed, a member of the Head Hunters faction,
+or at VIP Hunter level. Those branches select `Friendly`, `Disorient`,
+`BrainWorm`, `HeadHunter` or `VIPHunter` under the same
+`Monster.AlertLevel` prefix. All have `.Male` and `.Female` versions.
+`OnMapCharacterHoverView.UpdateAICharacter` skips sleeping enemies before
+fetching the text. The bullet meter has its own mapping in
+`OnMapAlarmLevelView.UpdateAIAlarmLevel` and gives levels 3 and 4 two and three
+filled pips, respectively, on the regular guard path. [measured, native methods
+above and `Official/en-US.json` keys `Monster.AlertLevel.*`]
+
+The three effect or allegiance labels can override a guard's ordinary label.
+Ally is set by a friendly spawn. Disoriented is set by the Disorient effect,
+which makes the guard search around their position. Brain Wormed is set by
+a targeting effect that makes enemies attack other enemies and ignore the
+mercs for its duration. [measured, `GameManager.TriggerMonsterSpawner`,
+`SpawnMonster`, `AIController.GetAiMapHoverText` and `Official/en-US.json`
+keys `Job.Effects.SpecialCodes.Disorient` and
+`Job.Effects.SpecialCodes.EnemyShootsOwn`]
+
+A Workshop mod can rename the existing keys via `RawText.Generic` or
+`upload_content/_data/en-US.json`. An override of `Suspicious` affects levels
+1 and 2 together, and an override of `Alerted` affects levels 3 and 4
+together. Adding keys for the hidden values cannot change the compiled
+selection or make a sleeping unit's hover visible. Nine distinct labels would
+require a runtime UI change such as a BepInEx patch reading the raw value. The
+[modding atlas](first-party-modding-atlas.md#tactical-data-and-runtime-inspection)
+describes the Workshop data levers and the console command that shows live
+values. [Data Parser RawText](https://cyberknightswiki.tresebrothers.com/Modding_Use_Cases#Method_B:_RawSQL_and_RawText_Inside_the_JSON_Data_Parser),
+[direct locale files](https://cyberknightswiki.tresebrothers.com/Modding_Data#Directly_Provide_Files_from_Another_Tool).
 
 ## Combat entry is gated by Aggro in the captured turns
 
