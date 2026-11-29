@@ -197,15 +197,12 @@ class AttributeBenefitsTests(unittest.TestCase):
                 'Effect.311.AttributeDesc': '+1% Evasion per 2 Reaction\n+1% Move Speed per 2 Reaction\n+1 Initiative per 4 Reaction',
                 'Effect.324.AttributeDesc': '',
                 'MatrixEffect.330.AttributeDesc': '+1 Matrix AP per 1 Tech\n+1 Cyberdeck Armor per 4 Tech',
-                'Job.Talents.Face.FieldCoord': 'Spend a charge in the Field Ops Center to gain 1 Room Token and upgrade or add up to 10 Leverages for the selected mission. Learned upgrades increase these base amounts. {1}',
-                'Job.Talents.Face.DigitalCoord': 'Spend a charge in the Hacking Station to gain 1 Room Token and upgrade or add up to 8 Leverages for the selected mission. Learned upgrades increase these base amounts. {1}',
-                'Job.Effects.SpecialCodes.FaceFieldLeverageBasic': '',
-                'Job.Effects.SpecialCodes.FaceHackLeverageBasic': '',
-                'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage (up to +1 offer), +1 Room Token on use',
-                'Job.Effects.SpecialCodes.FaceHackLeverage1': 'One-Shot Programs (Scan and Protect, up to +1 offer)',
-                'Job.Effects.SpecialCodes.FaceHackLeverage3': 'One-Shot Programs (Seek and Destroy, up to +1 offer)',
-                'Job.Effects.SpecialCodes.FaceHackLeverage4': 'Inject Set Files (up to +1 offer)',
-                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints (up to +1 offer), +1 Room Token on use'})
+                'Job.Talents.Face.FieldCoord': 'Spend a charge in the Field Ops Center to gain 1 Room Token and upgrade or add up to 10 Leverages for the selected mission. {1}',
+                'Job.Talents.Face.DigitalCoord': 'Spend a charge in the Hacking Station to gain 1 Room Token and upgrade or add up to 8 Leverages for the selected mission. {1}',
+                'Job.Effects.SpecialCodes.FaceFieldLeverageBasic': "{0:'';'';''}",
+                'Job.Effects.SpecialCodes.FaceHackLeverageBasic': "{0:'';'';''}",
+                'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage, +1 Room Token on use',
+                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints, +1 Room Token on use'})
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)

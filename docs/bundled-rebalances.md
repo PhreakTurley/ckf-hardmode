@@ -56,10 +56,10 @@ after verifying the ZIP.
 ## Coordination tooltips
 
 Player Balance exports the English Field Coordination and Digital Coordination
-openings and keeps the game's effect text argument. The opening reports the
-base values. The game appends the offer and Token bonuses for learned or
-previewed upgrades through its own effect descriptions. The same English
-locale entries work in both the standalone Workshop mod and the bundled copy.
+openings with the base values. The game's `TalentModel.DescribeInternal` supplies
+the formatted effect list as `{1}`, including learned or previewed upgrades.
+The two redundant base labels format as empty so the game skips them when
+joining the list. The same locale entries serve the Workshop and bundled copies.
 
 The totals are upper bounds on eligible offer changes. Field Ops has ten base
 offer paths, three more with Field Coordination 1 and one more with Field

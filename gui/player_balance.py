@@ -1912,22 +1912,20 @@ def validate_native_updates(payload):
 
 
 def coordination_descriptions():
-    # DescribeInternal passes the learned and preview effects as the formatted
-    # {1} text. Put the increments in those effect strings so the native
-    # renderer keeps them tied to the upgrades that provide them.
+    # DescribeInternal passes the formatted effect list as {1}.
+    # Empty locale values leave the stock labels in place. Format the numeric
+    # special value as empty so DescribeAsList skips the label before joining.
+    hidden_label = "{0:'';'';''}"
     base = ('Spend a charge in the {} to gain 1 Room Token and upgrade or add up to {} '
-            'Leverages for the selected mission. Learned upgrades increase these base amounts. ')
+            'Leverages for the selected mission. ')
     prefix = 'Job.Effects.SpecialCodes.'
     return {
         'Job.Talents.Face.FieldCoord': base.format('Field Ops Center', 10) + '{1}',
         'Job.Talents.Face.DigitalCoord': base.format('Hacking Station', 8) + '{1}',
-        prefix + 'FaceFieldLeverageBasic': '',
-        prefix + 'FaceHackLeverageBasic': '',
-        prefix + 'FaceFieldLeverage5': 'Hype Booster Leverage (up to +1 offer), +1 Room Token on use',
-        prefix + 'FaceHackLeverage1': 'One-Shot Programs (Scan and Protect, up to +1 offer)',
-        prefix + 'FaceHackLeverage3': 'One-Shot Programs (Seek and Destroy, up to +1 offer)',
-        prefix + 'FaceHackLeverage4': 'Inject Set Files (up to +1 offer)',
-        prefix + 'FaceHackLeverage6': 'Inject Blueprints (up to +1 offer), +1 Room Token on use',
+        prefix + 'FaceFieldLeverageBasic': hidden_label,
+        prefix + 'FaceHackLeverageBasic': hidden_label,
+        prefix + 'FaceFieldLeverage5': 'Hype Booster Leverage, +1 Room Token on use',
+        prefix + 'FaceHackLeverage6': 'Inject Blueprints, +1 Room Token on use',
     }
 
 
