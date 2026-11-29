@@ -14,12 +14,14 @@
     "Direct overlays for the Drone Pilot talent tree (JobModel 8 in Official/data.db [measured]).",
     "Hard Mode reads these sheets when both TalentsDronePilot and ModelRules are on."
   ],
+  "uiDoc": ["Edit the Drone Pilot's talents, upgrades, and attributes."],
   "fields": [
     {
       "path": "Slices.TalentsDronePilot", "in": "cfg", "type": "bool",
       "default": false, "ui": "form",
       "label": "Enable Drone Pilot Talent Balance",
-      "doc": "Apply the Drone Pilot sheets through Hard Mode when ModelRules is enabled."
+      "doc": "Apply the Drone Pilot sheets through Hard Mode when ModelRules is enabled.",
+      "uiDoc": "Apply the Drone Pilot talent edits in Hard Mode when Model Rules is on."
     }
   ]
 }

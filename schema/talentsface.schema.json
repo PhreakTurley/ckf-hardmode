@@ -14,12 +14,14 @@
     "Direct overlays for the Face talent tree (JobModel 17 in Official/data.db [measured]).",
     "Hard Mode reads these sheets when both TalentsFace and ModelRules are on."
   ],
+  "uiDoc": ["Edit the Face's talents, upgrades, and attributes."],
   "fields": [
     {
       "path": "Slices.TalentsFace", "in": "cfg", "type": "bool",
       "default": false, "ui": "form",
       "label": "Enable Face Talent Balance",
-      "doc": "Apply the Face sheets through Hard Mode when ModelRules is enabled."
+      "doc": "Apply the Face sheets through Hard Mode when ModelRules is enabled.",
+      "uiDoc": "Apply the Face talent edits in Hard Mode when Model Rules is on."
     }
   ]
 }

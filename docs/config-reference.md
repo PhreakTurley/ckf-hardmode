@@ -3045,6 +3045,12 @@ None declared.
 
 Direct overlays for the Drone Pilot talent tree (JobModel 8 in Official/data.db [measured]). Hard Mode reads these sheets when both TalentsDronePilot and ModelRules are on.
 
+### What the config GUI shows for this section
+
+The `uiDoc` array: the same subsystem written for someone playing the game rather than maintaining the mod. It carries no citations, run numbers or evidence tags by design — the prose above is the record, and this is the reader-facing summary of it. The GUI renders `uiDoc` where a subsystem has one and falls back to `doc` where it does not.
+
+Edit the Drone Pilot's talents, upgrades, and attributes.
+
 ### Files this subsystem writes
 
 | Role | File |
@@ -3072,6 +3078,14 @@ Outside every chain in this document sits `[General] Enabled`, the master switch
 |---|---|---|---|---|---|---|---|---|---|---|
 | `Slices.TalentsDronePilot` | cfg | `bool` | `form` | `false` |  |  |  |  | Enable Drone Pilot Talent Balance | Apply the Drone Pilot sheets through Hard Mode when ModelRules is enabled. |
 
+**What the config GUI shows for these fields.**
+
+| Field | GUI help |
+|---|---|
+| `Slices.TalentsDronePilot` | Apply the Drone Pilot talent edits in Hard Mode when Model Rules is on. |
+
+1 of 1 fields carry a `uiDoc`; the rest show their `doc` with the citations and evidence tags stripped.
+
 ### Invariants
 
 None declared.
@@ -3083,6 +3097,12 @@ None declared.
 **Face Talent Balance** &nbsp;·&nbsp; `.cfg` section `[TalentsFace]` &nbsp;·&nbsp; declared in `schema/talentsface.schema.json`
 
 Direct overlays for the Face talent tree (JobModel 17 in Official/data.db [measured]). Hard Mode reads these sheets when both TalentsFace and ModelRules are on.
+
+### What the config GUI shows for this section
+
+The `uiDoc` array: the same subsystem written for someone playing the game rather than maintaining the mod. It carries no citations, run numbers or evidence tags by design — the prose above is the record, and this is the reader-facing summary of it. The GUI renders `uiDoc` where a subsystem has one and falls back to `doc` where it does not.
+
+Edit the Face's talents, upgrades, and attributes.
 
 ### Files this subsystem writes
 
@@ -3110,6 +3130,14 @@ Outside every chain in this document sits `[General] Enabled`, the master switch
 | Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `Slices.TalentsFace` | cfg | `bool` | `form` | `false` |  |  |  |  | Enable Face Talent Balance | Apply the Face sheets through Hard Mode when ModelRules is enabled. |
+
+**What the config GUI shows for these fields.**
+
+| Field | GUI help |
+|---|---|
+| `Slices.TalentsFace` | Apply the Face talent edits in Hard Mode when Model Rules is on. |
+
+1 of 1 fields carry a `uiDoc`; the rest show their `doc` with the citations and evidence tags stripped.
 
 ### Invariants
 
