@@ -348,12 +348,59 @@ including 15 `PlannerExecuteReposition` rows and 52
 two append/decision methods were not called or their patches did not observe
 the calls.
 
+## How the combat reposition planner chooses a move
+
+These branches are from Steam build 27018064, in
+`GameAssembly.dll`.
+
+- **Shift preserves a firing position.** `AIRepositionPlanner.CalculateRepositionOptions`
+  uses Shift when the request permits a partial move and the guard can pay its
+  weapon's AP cost. Its movement budget is what remains after that cost.
+  `RepositionOption.CalculateShiftWeight` rejects positions with no firing
+  line. If the current position has both cover from the target and a firing
+  line, the function multiplies its base weight by five before applying the
+  cover and distance multipliers. [measured, `AIRepositionPlanner.CalculateRepositionOptions`,
+  `RepositionPlanner.CalculateShiftWeights`, `RepositionOption.CalculateShiftWeight`]
+- **Full combat movement scores reachable positions.** The full mover can
+  sample around a planned point toward the target and fall back to samples
+  around the guard. It requires a path to the sampled square within its
+  movement budget. In the ordinary local fallback, it passes
+  `ignoreRequirementMoveFromPointToTarget = true`. This bypasses both the
+  requirement for a valid onward path to the target and the rejection for a
+  longer remaining path. Closing straight-line distance and entering weapon
+  range help the score. Cover and a firing line can outweigh that progress.
+  The guard's current position can also enter the full-move list at weight
+  zero. [measured, `RepositionPlanner.CalculateCombatWeights`,
+  `TryAddCombatWeightPossiblePosition`, `RepositionOption.CalculateCombatWeight`]
+- **Executing the list can produce zero movement.** The planner tries higher
+  weights first and runs `PrePlanMovement` on each proposed move until one
+  succeeds or the list is exhausted. If it reaches the current-position
+  option, it marks repositioning used and returns to `Planning` immediately.
+  If every proposed move fails, it tries post-action talents, which can clear
+  all remaining AP. Even an accepted movement plan can be shortened by the
+  mover's AP limit or adjusted for cover and other characters.
+  [measured, `RepositionPlanner.CalculateCombatWeights`,
+  `CalculateShiftWeights`, `AIRepositionPlanner.PlannerExecutePlannedReposition`,
+  `AIController.PrePlanMovement`, `PlannerExecuteTalentPostActions`,
+  `MoverBase.PrecalculatePath`]
+- **A new turn can make the same choice.** The ordinary turn reset clears the
+  two reposition flags. Each setup clears the old candidate list and scores
+  fresh samples. The ordinary `AIController.Update` calls pass
+  `advanceAlongPath = false`. The Head Hunter's post-shot advance enables
+  the separate path-advance branch when `AdvanceAlongPath` is enabled.
+  That branch requires at least one metre of progress along a valid
+  navigation route and falls back to combat weights if it has no options. A regular guard can repeatedly hold safe cover or take
+  short moves without shortening the route around an obstruction.
+  [measured, `AIController.Update`, `AIHeadHunterTactics.TryPostShotAdvance`, `Reposition`,
+  `AIRepositionPlanner.StartUnitTurn`, `CalculateRepositionOptions`,
+  `RepositionPlanner.Setup`, `RepositionOption.CalculateWeightToAdvance`]
+
 ## Measured reposition-planner behavior
 
 All of this is `[measured, Logs/Run71.log]`: 41 option tables, 704 candidate
 positions, 16 named units, every enemy at PL 18.
 
-### Line of sight is the gate, and the range band decides whether it applies
+### Line of sight and the range band in this capture
 
 `No Line of Sight` (49 rows) and `Beyond Flank Allowance` (17 rows) appear
 **only** in tables whose hint block says `Inside Max: True`. Zero of either when
@@ -365,7 +412,7 @@ In range, it is discarded. So an out-of-range unit plans from a candidate set in
 which nothing can shoot: all 13 out-of-range tables contained zero positions with
 line of sight, and in every one the winning position had none.
 
-### Whether a unit advances into cover is a property of the map, not the unit
+### Cover weights in this capture
 
 Perfect separation across 114 rows:
 
@@ -377,8 +424,7 @@ Perfect separation across 114 rows:
 
 The label names what the square offers. A unit that runs straight at the player
 without taking cover had no candidate square with cover from the target; every
-option it saw carried Cover Weight 1.00. Nothing about the archetype enters into
-it.
+option it saw carried Cover Weight 1.00 in those tables.
 
 `Cover Weight` takes the values 1.00, 3.50 and 4.50; `Dist Weight` takes 1.00,
 1.25, 1.50, 2.25 and 2.50. Cover therefore multiplies by up to 4.5 against a
@@ -572,23 +618,57 @@ Log-order rules:
   stopped` is only the Patrol/Chasing handler; its absence does not establish
   that a unit failed to arrive.
 
-### Open: what triggers the second planning pass
+### What triggers a second planning pass
 
-Three candidates are ruled out by the
-table above.
+These branches are from Steam build 27018064, in
+`GameAssembly.dll`.
 
-- Not movement duration. The two that re-planned took 59 and 89 frames; six
-  turns that did not re-plan took 30 to 56, and the full range across all
-  moving turns is 30 to 253 with no cutoff anywhere.
-- Not distance to the destination, which spans 10.2 to 32.3 m on both sides.
-- Not proximity to an Aggro ally. Qupo stood 1.6 m and Oju 1.5 m from one and
-  never re-planned; Qapo re-planned from 19.0 m.
+- **A sighting can queue planning.** In `Patrol`, `Chasing` and `Hunting`,
+  `AIController.Update` calls `CheckPlayersVisible`. A successful sight check
+  invokes `CreateSpottedEvent`, which requests alarm 3 and can stop the move
+  with AP recoup enabled. The caller sets the activity to `Planning` unless
+  it is already `Delaying` or `EndingTurn`. It then returns without running
+  planning in that update. The direct player-attack response requests alarm 4
+  and can also stop movement. Both event handlers pass
+  `changeStateToPlanning = false` to `StopMoveAndRotate`. On the ordinary
+  sighting path, it is the caller's activity check that queues planning.
+  [measured, `AIController.Update`, `CheckPlayersVisible`,
+  `WasAttackedFrom`, `AIEventsResponseDispatcher.CreateSpottedEvent`,
+  `CreateAttackedByEnemyEvent`, `StopMoveAndRotate`]
+- **Turn completion runs first.** On the next update, `ReadyToEndTurn`
+  is checked before the activity switch. It requires a finished AP budget,
+  an idle action scheduler and a state other than `EndingTurn`.
+  `ActionPoints.IsTurnFinished` accepts initiative at or below zero or
+  general AP below the minimum spend of 10 internal units. Move-only points
+  are excluded from that threshold. A positive result sends the guard to
+  `PostTalentAction` or `EndingTurn`, even if its state was just set to
+  `Planning`. The normal 0.25-second end delay postpones the handoff after
+  `EndingTurn` is selected. [measured, `AIController.Update`,
+  `ReadyToEndTurn`, `EndUnitTurn`, `ActionPoints.IsTurnFinished`,
+  `ActionPoints..cctor`]
+- **A stopped patrol can discard its AP.** `Patrol` and `Chasing` check for
+  a sighting first. If that check does not queue planning and the mover is
+  inactive, the same handler sets `Planning` internally and checks whether a
+  personal event or order can start a hunt. The ordinary no-hunt fallthrough
+  clears all AP. Confirmed arrival stores the waypoint for advancing patrol,
+  but the same AP clear also runs when arrival is false. The finished-hunt
+  branch also sets `Planning` and clears AP. Those writes can leave
+  `ReadyToEndTurn` taking priority on the next update.
+  [measured, `AIController.Update`, `ActionPoints.RemoveAllActionPoints`]
 
-Nothing else in the turn log separates the two groups. Do not write a trigger
-here until one is read. `AIController.PrePlanTurn` and the `PrePlannedSkipTurn`,
-`PrePlannedDestinationSource` and `PrePlannedDestinationIsValid` fields are where
-a per-turn commitment would live `[measured, CoreRPG_v1.dll metadata]`; none has
-been traced with the instance tag yet.
+### The zero-root-motion timeout
+
+`MoverBase.OnAnimatorMove` accumulates time while the movement animation
+produces effectively zero root-motion velocity and resets the count when
+velocity returns. The mover constructor gives `ZeroVelocityExitTime` a
+six-second default. Past that threshold it calls
+`Stop(forceInteruption: true, recoupAp: false)`. A cost-bearing validated
+move debits its points up front, so this stop can leave the guard out of AP
+even though it barely moved. The mover ends the move and releases the action
+scheduler. The controller then applies its normal turn rules.
+[measured, `MoverBase..ctor`, `OnAnimatorMove`,
+`StartValidatedMoveAction`, `SpendMoverActionPoints`, `Stop`, `EndMovement`,
+`AIController.ReadyToEndTurn`]
 
 ### Additional observed state behavior
 
