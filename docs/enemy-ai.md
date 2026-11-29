@@ -397,13 +397,23 @@ These branches are from Steam build 27018064, in
 
 ## Hard Mode enemy planning
 
-`EnemyAI.AfterReadyToEnd` defers turn completion when a confirmed merc
-sighting during patrol, chase or hunt has already sent the guard to
-`Planning` and it still has spendable movement. The handoff stays deferred
-until native planning starts or the remaining movement budget runs out.
-The sighting is consumed when planning starts, including when the stock
-turn check would already have let it through. The game still controls sight,
-activity transitions and point spending.
+On the ordinary first-acquisition path, `AIController.IsTargetVisible`
+can confirm a merc immediately within 5 m once the cone and sightline tests
+pass. Beyond 5 m, that path checks whether the sight slider has reached the
+merc's distance. `FloorConeLowCoverCheck.CalculateSlider` grows that
+distance over game time while the guard has an eligible sightline.
+[measured, `GameAssembly.dll` Steam build 27018064]
+
+`EnemyAI.AfterPlayersVisible` tracks a sighting while the native sightline
+flag is true and the sight check still returns false. When a patrol, chase
+or hunt stops and still has spendable movement, `BeforeTravelCompletion`
+lets the native slider update run before the handler can clear the
+remaining points. `AfterReadyToEnd` also lets the next visibility check
+run if turn completion would come first. The wait ends when sight is lost,
+the budget runs out or the slider's time to reach the outer edge plus one
+second for smoothing has elapsed. Full confirmation uses the normal
+sighting event and queues `Planning`. The turn-end check then lets that
+planning pass start using the existing points.
 
 `EnemyAI.BeforeReposition` requests the game's path-advance options when an
 ordinary guard is repositioning and the game's attack validator rejects

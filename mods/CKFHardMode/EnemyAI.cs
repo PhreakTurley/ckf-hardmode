@@ -9,8 +9,9 @@ namespace CKFHardMode
         private static bool replanEnabled, pursuitEnabled;
         private static PropertyInfo activity, turnState, alarm, actionPoints, initiative,
             enemyOfDispatcher, enemyOfPlanner,
-            targetCount, targetAt, plannedReposition, pointer;
-        private static MethodInfo canMove, canSpend, validateAttack,
+            targetCount, targetAt, plannedReposition, pointer, sightBuilding, sightCone,
+            sightRange, sightProgress, sightSpeed, gameTime, unitMover, moverActive;
+        private static MethodInfo canMove, canSpend, validateAttack, advanceSightSlider,
             isHunter, isVipHunter, isVip, isBodyguard,
             runsWhenAlerted, turnLog;
         private static object planning;
@@ -19,7 +20,12 @@ namespace CKFHardMode
         // The game has one active unit turn. Protect its first sighting-driven
         // return to Planning. That protection expires as soon as Planning starts.
         private static IntPtr pendingSighting;
+        private static IntPtr buildingSighting;
+        private static double? confirmationDeadline;
         private static bool endDeferred, sightPlanningStarted;
+        // CalculateSlider smooths the displayed range toward the internal
+        // range. Allow it to settle after reaching the maximum travel time.
+        private const double SightSliderSettlingSeconds = 1;
 
         internal static void Init(Harmony harmony)
         {
@@ -44,6 +50,7 @@ namespace CKFHardMode
                 var merc = RequireType("RPG.Control.PlayerController");
                 var points = RequireType("RPG.Core.ActionPoints");
                 var proxy = RequireType("Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase");
+                var time = RequireType("UnityEngine.Time");
                 pointer = RequireProperty(proxy, "Pointer");
                 activity = RequireProperty(ai, "CurrentUnitAIState");
                 planning = Enum.Parse(activity.PropertyType, "Planning");
@@ -57,17 +64,30 @@ namespace CKFHardMode
                 initiative = RequireProperty(points, "TurnInitiative");
                 canSpend = RequireMethod(points, "CheckActionOrMovePoints");
                 enemyOfDispatcher = RequireProperty(events, "ai");
+                sightBuilding = RequireProperty(ai, "sightSliderIncreaseThisFrame");
+                sightCone = RequireProperty(ai, "UnitSightCone");
+                sightRange = RequireProperty(sightCone.PropertyType, "FieldOfViewDistance");
+                sightProgress = RequireProperty(sightCone.PropertyType, "SliderViewDistanceInternal");
+                sightSpeed = RequireProperty(sightCone.PropertyType, "SliderViewSpeed");
+                advanceSightSlider = RequireMethod(ai, "IncreaseSightSliderDistance");
+                gameTime = RequireProperty(time, "timeAsDouble");
+                unitMover = RequireProperty(ai, "UnitMover");
+                moverActive = RequireProperty(unitMover.PropertyType, "IsActive");
                 var spotted = RequireMethod(events, "CreateSpottedEvent", merc);
                 var startTurn = RequireMethod(ai, "StartUnitTurn");
                 var readyToEnd = RequireMethod(ai, "ReadyToEndTurn");
                 var enterPlanning = RequireMethod(ai, "PlannerExecuteTalentInvestigateAction");
+                var playersVisible = RequireMethod(ai, "CheckPlayersVisible");
+                var deadBodiesVisible = RequireMethod(ai, "CheckDeadBodiesVisible");
 
                 harmony.Patch(startTurn, prefix: Hook(nameof(BeforeStartTurn)));
                 harmony.Patch(spotted, postfix: Hook(nameof(AfterSpot)));
                 harmony.Patch(readyToEnd, postfix: Hook(nameof(AfterReadyToEnd)));
                 harmony.Patch(enterPlanning, prefix: Hook(nameof(BeforeInvestigateTalent)));
+                harmony.Patch(playersVisible, postfix: Hook(nameof(AfterPlayersVisible)));
+                harmony.Patch(deadBodiesVisible, postfix: Hook(nameof(BeforeTravelCompletion)));
                 replanEnabled = true;
-                Plugin.Log.LogInfo("EnemyAI: turn-end deferral hooks installed.");
+                Plugin.Log.LogInfo("EnemyAI: visual confirmation and turn-end deferral hooks installed.");
             }
             catch (Exception e) { ReplanFailed(e); }
         }
@@ -110,6 +130,7 @@ namespace CKFHardMode
         private static void BeforeStartTurn()
         {
             pendingSighting = IntPtr.Zero;
+            ClearBuildingSight();
             endDeferred = false;
             sightPlanningStarted = false;
         }
@@ -129,17 +150,94 @@ namespace CKFHardMode
 
         private static void AfterReadyToEnd(object __instance, ref bool __result)
         {
-            if (!__result) return;
+            if (!replanEnabled || !__result
+                || (pendingSighting == IntPtr.Zero && buildingSighting == IntPtr.Zero)) return;
             try
             {
-                if (!HasPendingPlanning(__instance) || !HasSpendableMovement(__instance)) return;
+                if (!HasSpendableMovement(__instance)) return;
+                if (!HasPendingPlanning(__instance)
+                    && (!HasBuildingSight(__instance) || !CanWaitForConfirmation(__instance))) return;
 
-                // Update asks ReadyToEndTurn before dispatching Planning.
-                // Defer the end transition while the native replan is waiting.
+                // Update checks turn completion before it dispatches either the
+                // next visibility sample or the sighting-driven planning pass.
                 endDeferred = true;
                 __result = false;
             }
             catch (Exception e) { ReplanFailed(e); }
+        }
+
+        private static void AfterPlayersVisible(object __instance, bool __result)
+        {
+            if (!replanEnabled || sightPlanningStarted) return;
+            try
+            {
+                if (!IsActiveTurn(__instance) || !IsTravelState(__instance)) return;
+                var owner = (IntPtr)pointer.GetValue(__instance);
+                // IsTargetVisible sets this flag after a merc passes the real
+                // sightline checks, even if the slider has yet to reach them.
+                if (!__result && (bool)sightBuilding.GetValue(__instance))
+                {
+                    if (buildingSighting != owner)
+                    {
+                        ClearBuildingSight();
+                        buildingSighting = owner;
+                    }
+                }
+                else if (buildingSighting == owner)
+                    ClearBuildingSight();
+            }
+            catch (Exception e) { ReplanFailed(e); }
+        }
+
+        private static void BeforeTravelCompletion(object __instance, ref bool __result)
+        {
+            if (!replanEnabled || __result || buildingSighting == IntPtr.Zero) return;
+            try
+            {
+                if (!HasBuildingSight(__instance) || !(bool)sightBuilding.GetValue(__instance)) return;
+                var mover = unitMover.GetValue(__instance);
+                if (mover == null || (bool)moverActive.GetValue(mover)
+                    || !HasSpendableMovement(__instance) || !CanWaitForConfirmation(__instance)) return;
+
+                // In the travel branches of Update, a true CheckDeadBodiesVisible
+                // result exits before the stopped mover can clear the point budget.
+                // Run the native slider step from the continuation we are skipping.
+                advanceSightSlider.Invoke(__instance, null);
+                endDeferred = true;
+                __result = true;
+            }
+            catch (Exception e) { ReplanFailed(e); }
+        }
+
+        private static bool HasBuildingSight(object ai)
+            => buildingSighting != IntPtr.Zero && IsActiveTurn(ai)
+                && buildingSighting == (IntPtr)pointer.GetValue(ai) && IsTravelState(ai);
+
+        private static bool CanWaitForConfirmation(object ai)
+        {
+            double now = (double)gameTime.GetValue(null);
+            if (confirmationDeadline is double deadline) return now < deadline;
+
+            var cone = sightCone.GetValue(ai);
+            if (cone == null) return false;
+            var speed = (float)sightSpeed.GetValue(cone);
+            var range = (float)sightRange.GetValue(cone);
+            var progress = (float)sightProgress.GetValue(cone);
+            if (!float.IsFinite(speed) || speed <= 0 || !float.IsFinite(range) || range <= 0
+                || !float.IsFinite(progress) || !double.IsFinite(now)) return false;
+
+            // Budget the trip to the cone's outer edge using Unity's scaled
+            // clock, the same time base used by the slider's deltaTime.
+            confirmationDeadline = now + Math.Max(0, (double)range - progress) / speed
+                + SightSliderSettlingSeconds;
+            WriteTurnLog(ai, "Holding turn while a merc sighting is building.");
+            return true;
+        }
+
+        private static void ClearBuildingSight()
+        {
+            buildingSighting = IntPtr.Zero;
+            confirmationDeadline = null;
         }
 
         // Update calls this inside Planning after checking the scheduler.
