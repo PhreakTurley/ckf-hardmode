@@ -118,7 +118,7 @@ personal events and orders before its hunt and patrol fallbacks. [measured,
 | Heard gunfire or grenade explosion | 1 | For ordinary guards at 0–1, tries to face the source. The guard can pursue the sound itself if the horizontal distance is less than twice its effective `DetectDistance` or it already has at least three Gunshot Heard records in its event list. A grenade uses a separate radius of three times `DetectDistance` in this branch. Otherwise a gunshot record can be logged as processed and left out of personal movement planning. At 2–4, the ordinary gunshot response skips that immediate rotation, but the close/repeated-sound test can still make a waypoint actionable. |
 | Seen smoke token | 1 | The response can create a smoke investigation for an Unaware guard. |
 | Find a body, or witness an attack | 2 | A guard below 2 can turn and act on the new event. Body discovery can still be logged by a higher-level guard. The event response distinguishes a new corpse report from a previously known body. |
-| Alert-by-debuff handler | 2 | Requests 2 without creating a location to investigate. A debuff-zone path invokes it for stun-bearing debuffs. Applying effects can also request another level directly. Applying Disorient starts a hunt at the guard's own position and requests 1. Damage-over-time, drone damage-over-time and life-stealing effect records have a branch that requests 1. Applying the Brain Worm targeting effect or a stun can request 3. |
+| Stun-bearing debuff zone | 2 after effect application | The Shock Mine family reaches this handler. Applying the stun normally already requests 3. |
 | Sec AI dispatch | 1 or 2 | **2** for a guard or camera reporting an intruder, or a body report. **1** for detected noise, gunfire, a missing agent, trip wire, motion detector, pressure sensor, BioScan field, shock field or faked ping. It is the dispatched unit that receives this floor. |
 | Full merc sighting or qualifying opposing-AI sighting | 3 | Requests target-acquisition level. Sightings and already-Spotted targets can lead into combat planning. |
 | Merc attack against the guard | 4 | The attacked-by-merc event requests full combat level directly. Combat attack and reposition paths can also promote a guard to 4 when they commit. |
@@ -131,6 +131,21 @@ personal events and orders before its hunt and patrol fallbacks. [measured,
 and `AIController.AddEffect`]
 The three-shot gate counts existing event records at the time a new report
 arrives. The count method itself has no game-turn filter.
+
+`TalenTokenBuffZoneBase.TriggerEffect` calls the level-2 handler on the
+triggering non-player unit if the zone's primary effect is a talent debuff
+(`EffectClassification = 10`) with `Stunned > 0`. The shipped token talents
+that match are **Shock Mine** (`Talent` 76003 → `Effect` 76002),
+**Shock Mine Layer** (89146 → 59420) and **Shock Mine Layer Mk II**
+(89147 → 59421). All three load token type 10. The zone applies the effect before
+calling the level-2 handler. On a successful stun, `AIController.AddEffect`
+has already requested 3 and the later call preserves that higher value.
+Disorient starts a hunt at the guard's own position and requests 1. The
+damage-over-time, drone damage-over-time and life-stealing branches of
+`AddEffect` request 1. Brain Worm's targeting effect can request 3.
+[measured, `Official/data.db` tables `Talent`, `MonsterTalent` and `Effect`,
+`MonsterFactory.LoadTokenPrefab`, `TalenTokenBuffZoneBase.TriggerEffect`,
+`AIController.AddEffect`, `IncreaseAlarmLevel`]
 
 For personal events the queue sorts by descending type priority and selects
 one that still needs attention. Some examples are attacked 10, full sighting 9,
@@ -168,6 +183,20 @@ security device at zero effective sight distance below 4. That suppression
 lifts at 4. [measured, `AIController.PrePlanTurn`, `Update`,
 `PlannerExecuteAttackTarget`, `IsTargetVisible`, `CheckIsTokensVisible`,
 `AIRepositionPlanner.PlannerExecuteReposition`]
+
+A security-device link is an explicit map-authored reference on a spawner.
+The spawned unit stores the device ID and its controller resolves that ID
+to a specific object. When both the ID and the object are present and the
+unit is below 4, the controller supplies 0 m as its own visual range. At 4
+the controller supplies the unit's normal sight range. The device has its
+own detection logic. On a qualifying trigger, a camera or another device can
+look up its linked unit, raise it straight to 4, and mark the triggering merc
+Spotted. The shipped combat message describes the activated unit as a turret.
+[measured, `GameManager.TriggerMonsterSpawner`, `SpawnMonster`,
+`ReadEnemyBySecurityDeviceId`, `AIController.PopulateModels`,
+`get_SightDistance`, `SecurityCamera.Update`,
+`SecuritySuperBase.TriggerLinkedEnemy` and
+`Official/en-US.json` key `Map.Security.LinkedSecurity.ActivatedTurret`]
 
 ### Hover labels and Workshop localization
 
