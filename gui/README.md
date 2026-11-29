@@ -172,9 +172,8 @@ again to restore the current authoring values.
 The export includes the native talent packs, including Face and Drone Pilot,
 even when their BepInEx slice switches are off, plus saved player drone edits.
 The English Field and Digital Coordination tooltips show the base Token and
-Leverage limits and retain the game's list of learned upgrades. With the Hard
-Mode companion running, the same Player Balance tooltip updates those totals
-from the Face's learned effects. See [Player Balance payloads](../docs/bundled-rebalances.md#coordination-tooltips).
+Leverage limits followed by the bonuses from the game's learned effects.
+See [Player Balance payloads](../docs/bundled-rebalances.md#coordination-tooltips).
 Keep those talent slices off when testing the Workshop package to
 avoid applying both implementations. The handoff uses the standalone exporter
 for native talent field mappings and `player_balance.py` for the additional

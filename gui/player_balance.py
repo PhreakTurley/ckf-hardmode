@@ -12,7 +12,6 @@ import json
 import math
 from pathlib import Path
 import re
-import sys
 
 import static_data
 import overlay_values
@@ -20,8 +19,6 @@ import service_availability
 import talent_tooltips
 
 FILE = 'ckf.player-balance.json'
-COORDINATION_LOCALE = (Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
-                       / 'mods/CKFHardMode/Locales/player-coordination.en-US.json')
 TABLE_KEYS = {'Weapon': 'WeaponId', 'WeaponMod': 'WeaponModId', 'Armor': 'ArmorId', 'Implant': 'ImplantTypeId',
               'Talent': 'TalentId', 'JobNode': 'JobNodeId', 'Effect': 'EffectId', 'MatrixEffect': 'MatrixEffectId',
               'MissionAdvantage': 'AdvantageTypeId', 'Trait': 'TraitId', 'Rule': 'RuleId', 'Item': 'ItemTypeId',
@@ -1915,13 +1912,23 @@ def validate_native_updates(payload):
 
 
 def coordination_descriptions():
-    entries = json.loads(COORDINATION_LOCALE.read_text(encoding='utf-8'))
-    text = {}
-    for rule in entries.values():
-        # Preserve the game's {1} for the learned effects and upgrade previews.
-        text[rule['Key']] = rule['Template'].format('1 Room Token', rule['Leverages']) + ' {1}'
-        text['Job.Effects.SpecialCodes.' + rule['BaseEffect']] = ''
-    return text
+    # DescribeInternal passes the learned and preview effects as the formatted
+    # {1} text. Put the increments in those effect strings so the native
+    # renderer keeps them tied to the upgrades that provide them.
+    base = ('Spend a charge in the {} to gain 1 Room Token and upgrade or add up to {} '
+            'Leverages for the selected mission. Learned upgrades increase these base amounts. ')
+    prefix = 'Job.Effects.SpecialCodes.'
+    return {
+        'Job.Talents.Face.FieldCoord': base.format('Field Ops Center', 10) + '{1}',
+        'Job.Talents.Face.DigitalCoord': base.format('Hacking Station', 8) + '{1}',
+        prefix + 'FaceFieldLeverageBasic': '',
+        prefix + 'FaceHackLeverageBasic': '',
+        prefix + 'FaceFieldLeverage5': 'Hype Booster Leverage (up to +1 offer), +1 Room Token on use',
+        prefix + 'FaceHackLeverage1': 'One-Shot Programs (Scan and Protect, up to +1 offer)',
+        prefix + 'FaceHackLeverage3': 'One-Shot Programs (Seek and Destroy, up to +1 offer)',
+        prefix + 'FaceHackLeverage4': 'Inject Set Files (up to +1 offer)',
+        prefix + 'FaceHackLeverage6': 'Inject Blueprints (up to +1 offer), +1 Room Token on use',
+    }
 
 
 def augment(data, provenance, config_dir, database):

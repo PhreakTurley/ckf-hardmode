@@ -57,9 +57,9 @@ after verifying the ZIP.
 
 Player Balance exports the English Field Coordination and Digital Coordination
 openings and keeps the game's effect text argument. The opening reports the
-base values in the data mod. `PlayerCoordination.AfterDescribe` recognizes that
-opening and updates the totals from the learned Face effects when the Hard Mode
-companion is running. This works with either the Workshop or bundled locale.
+base values. The game appends the offer and Token bonuses for learned or
+previewed upgrades through its own effect descriptions. The same English
+locale entries work in both the standalone Workshop mod and the bundled copy.
 
 The totals are upper bounds on eligible offer changes. Field Ops has ten base
 offer paths, three more with Field Coordination 1 and one more with Field
