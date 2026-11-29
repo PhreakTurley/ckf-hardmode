@@ -72,6 +72,20 @@ The evidence comes from `SafehouseDataManager.ReadModuleTokenOffers`,
 `GameAssembly.dll` with SHA-256
 `D0A64E35F40EBC6EFBF970F1A1CC881E6B7C18D6878CBB9054EB7F3EAC57FFB7`.
 
+## Metabolize tooltip
+
+The English Metabolize overview uses `JobNode.Desc.16200`. It describes the
+root's duration bonus and the later duration and drug retention upgrades.
+`STEJobTreeTalentUpgradeView.BindDescription` reads this description as plain
+text and builds the separate, dynamic AP line through `Job.Adjustments.Join.Short`.
+The node details use their own existing descriptions.
+
+`JobNode` rows 16200 and 16202 each add one Turn of duration. Rows 16203 and
+16204 each add 25 to `TalentCount`. `GameDb.ReadGameCharacterTalentAdjustmentTotals`
+sums both columns, and `OnEvent_TurnCommand_Talent` uses the adjusted count as
+the percentage roll to preserve a Combat Drug. [measured] See `Official/data.db`
+and the shipped `GameAssembly.dll` identified above.
+
 ## Verification boundary
 
 The native handoff harness is `tests/bundled-rebalances/Harness.csproj` in the
