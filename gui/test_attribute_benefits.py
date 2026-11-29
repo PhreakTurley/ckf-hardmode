@@ -201,8 +201,8 @@ class AttributeBenefitsTests(unittest.TestCase):
                 'Job.Talents.Face.DigitalCoord': 'Spend a charge in the Hacking Station to gain 1 Room Token and upgrade or add up to 8 Leverages for the selected mission. {1}',
                 'Job.Effects.SpecialCodes.FaceFieldLeverageBasic': "{0:'';'';''}",
                 'Job.Effects.SpecialCodes.FaceHackLeverageBasic': "{0:'';'';''}",
-                'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage, +1 Room Token on use',
-                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints, +1 Room Token on use'})
+                'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage plus 1 bonus Room Token per charge spent',
+                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token per charge spent'})
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)

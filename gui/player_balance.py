@@ -1924,8 +1924,8 @@ def coordination_descriptions():
         'Job.Talents.Face.DigitalCoord': base.format('Hacking Station', 8) + '{1}',
         prefix + 'FaceFieldLeverageBasic': hidden_label,
         prefix + 'FaceHackLeverageBasic': hidden_label,
-        prefix + 'FaceFieldLeverage5': 'Hype Booster Leverage, +1 Room Token on use',
-        prefix + 'FaceHackLeverage6': 'Inject Blueprints, +1 Room Token on use',
+        prefix + 'FaceFieldLeverage5': 'Hype Booster Leverage plus 1 bonus Room Token per charge spent',
+        prefix + 'FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token per charge spent',
     }
 
 
