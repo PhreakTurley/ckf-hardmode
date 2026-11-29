@@ -2738,6 +2738,11 @@ function renderPlayer(panel, page) {
             W.player.removedJobNodes=requested.filter(function(id) {return id!==row.nodeId;});paint();updateDirty();
           }}));
         }
+      for (const row of page.unconnectedNodes || []) {
+        const name = row.name === 'JobNode.Name.' + row.id ? 'JobNode ' + row.id : row.name + ' (' + row.id + ')';
+        const reason = row.shipped ? 'Unconnected in shipped game' : 'Unconnected by tuning';
+        removedTools.appendChild(el('span',{class:'small',text:name+' · '+reason,'data-unconnected-node':row.id}));
+      }
     }
     const filtered=[];
     let total=0;

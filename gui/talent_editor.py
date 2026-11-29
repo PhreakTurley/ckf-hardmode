@@ -82,6 +82,11 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                 for rid, row in topology['Talent'].items():
                     for col in POINTERS['Talent']:
                         row[col] = str(int(pb.effective(document, 'Talent', row, col)))
+            # The game skips negative SubTree rows when building the class tree.
+            unconnected = {rid: row for rid, row in topology['JobNode'].items()
+                           if int(row['SubTree']) < 0}
+            topology['JobNode'] = {rid: row for rid, row in topology['JobNode'].items()
+                                   if rid not in unconnected}
             by_sheet = {(ov['table'].removesuffix('Model'), rel.split('.')[-2]): (rel, ov)
                         for rel, ov in overlays.items() if ov.get('catalogOrder', 100) < 100}
             jobs = tc.JOBS.items() if tag is None else ((tag, tc.JOBS[tag]),)
@@ -97,6 +102,11 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                 root = job_row['DefaultNode1']
                 page = {'id': 'talents-' + tag, 'title': job_row['JobName'], 'group': 'Talents',
                         'grids': [], 'talents': True}
+                page['unconnectedNodes'] = [
+                    {'id': rid, 'name': row['JobNodeName'],
+                     'shipped': int(tables['JobNode'][rid]['SubTree']) < 0}
+                    for rid, row in sorted(unconnected.items(), key=lambda item: int(item[0]))
+                    if int(row['JobId']) == job]
 
                 def grid(title, blocks, records):
                     g = {'key': title, 'table': blocks[0][0] if len(blocks)==1 else 'JobNode', 'title': title, 'joined': True,
@@ -197,6 +207,16 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                         attribute_rows.append((rid, links, node['JobNodeName']))
                     else:
                         talents = parents[rid] or [None]
+                        if len(talents) > 1:
+                            for linked_node in (node, nodes.get(node['SubTree'], {})):
+                                # The node fields already expose any adjustment to
+                                # another group when the node grants a talent.
+                                granted = tc.positive(linked_node, 'NodeTalent1Id')
+                                direct = ([granted] if granted else list(dict.fromkeys(
+                                    t for key in tc.TALENT_LINKS[1:] if (t := tc.positive(linked_node, key)))))
+                                if direct:
+                                    talents = direct
+                                    break
                         for tid in talents:
                             links = {'JobNode': rid}
                             if tid:

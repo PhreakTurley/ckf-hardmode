@@ -731,6 +731,11 @@ class JobNode rows and related records to the already declared talent sheets,
 leaves all new override cells blank, and preserves existing override cells.
 Class ownership comes from `JobNodeModel.JobId`, including every declared
 version; ids are never assigned to a class by their digit prefix.
+The joined editor displays the nodes the game uses for its class tree. Shipped
+negative `SubTree` rows appear beside manual removals as **Unconnected in
+shipped game**. A node granting a talent displays the granted talent's columns
+alongside its own node fields, including any adjustment to a separate talent
+group. An upgrade displays the talent it directly targets.
 
 Comments show the node name. Attribute nodes
 keep Left/Center/Right names in the EffectModel table, where their comments

@@ -108,6 +108,22 @@ class FieldTests(unittest.TestCase):
             self.assertEqual(face['title'], 'Face')
             hustle = next(r for r in face['grids'][0]['rows'] if r['id'] == '17141')
             self.assertEqual(hustle['baseline']['JobNode.NodeTalentTriggerEffect'], '17030')
+            face_rows = face['grids'][0]['rows']
+            armwork = [r for r in face_rows if 17200 <= int(r['id']) <= 17205]
+            self.assertEqual([r['id'] for r in armwork], [str(i) for i in range(17200, 17206)])
+            self.assertTrue(all(r['targets']['Talent.MaxCharges']['id'] == '17009' for r in armwork))
+            self.assertEqual(armwork[0]['baseline']['JobNode.TalentDuration'], '1')
+            self.assertEqual(armwork[0]['baseline']['JobNode.NodeTalentAdjustmentId'], '3')
+            self.assertIn('17300', {r['id'] for grid in face['grids'] for r in grid['rows']})
+            unconnected = {'17106', *(str(i) for i in range(17301, 17306))}
+            self.assertFalse(unconnected & {r['id'] for r in face_rows})
+            self.assertEqual({r['id'] for r in face['unconnectedNodes'] if r['shipped']}, unconnected)
+            face_effects = next(grid for grid in face['grids'] if grid['title'] == 'Effects')
+            self.assertFalse({'16018', '16019'} & {r['id'] for r in face_effects['rows']})
+            scourge = app.api_catalog('talent', 'sc', fingerprints)['page']
+            scourge_effects = next(grid for grid in scourge['grids'] if grid['title'] == 'Effects')
+            scourge_names = {r['id']: r['name'] for r in scourge_effects['rows']}
+            self.assertEqual((scourge_names['16018'], scourge_names['16019']), ('Callus 4', 'Callus 5'))
             cells = [
                 {'table': 'DroneChassis', 'id': '1', 'column': 'BaseHP', 'value': '+11'},
                 {'table': 'DroneChassis', 'id': '1', 'column': 'DroneClass', 'value': '2'},
@@ -263,6 +279,18 @@ setTimeout(function() {
  SEL='TalentsFace';render();
  ck('Face uses the normal Talent Balance page', panel.textContent.includes('Insider Hustle')
    && panel.textContent.includes('Digital Coordination'));
+ const unconnected=find(n=>n.getAttribute('data-unconnected-node')==='17304')[0];
+ ck('the shipped unconnected node is labeled outside the Face grid', !!unconnected
+   && unconnected.textContent.includes('Unconnected in shipped game')
+   && !find(n=>n.getAttribute('data-player-row')==='JobNode 17304').length);
+ const removeFace=find(n=>/^Remove Job Node \d+$/.test(n.getAttribute('aria-label') || ''))[0];
+ const removedFaceId=removeFace.getAttribute('aria-label').split(' ').at(-1);
+ removeFace.fire('click');
+ const restore=find(n=>n.getAttribute('data-restore-node')===removedFaceId)[0];
+ ck('manual removals and shipped unconnected nodes share an area', restore.parent===find(n=>n.getAttribute('data-unconnected-node')==='17304')[0].parent);
+ ck('only the manually removed node is submitted', buildEdits().playerBalance.removedJobNodes.includes(removedFaceId)
+   && !buildEdits().playerBalance.removedJobNodes.includes('17304'));
+ restore.fire('click');
  SEL='pb:drones';render();
  const hp=panel.find(n=>n.getAttribute('data-player-target')==='DroneChassis 1.BaseHP')[0];
  const cost=panel.find(n=>n.getAttribute('data-player-target')==='DronePrebuilt 1.Cost')[0];

@@ -376,6 +376,13 @@ effects 11119 and 11120 both carry `EffectGroupId = 11013`.
 mission pay. The shipped codes, the merge modes and what flipping one costs you
 are in [`mission-rewards.md`](mission-rewards.md).
 
+Armwork's base and three chance upgrades (`Effect` 17000–17003) share special
+code 26. Face Persuasion's Legwork bonus (`Effect` 320) uses code 67. [measured]
+See `Official/data.db`. In the shipped `GameAssembly.dll`,
+`EffectModel.CopySpecialCodes` collects values by code and takes the incoming
+merge mode for that code. `EffectModel.GetSpecialCode` then applies the selected
+mode to the whole list. Armwork's base value is part of that list.
+
 ### Enum-coded columns
 
 Il2CppInterop keeps enum constants, so every enum's values can be read offline
