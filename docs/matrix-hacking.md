@@ -36,11 +36,18 @@ locale and the installed game.
   `DataDb.ReadMatrixICDictByPowerLevel`.
 - [measured] Q-Sec escalations use a separate weighted deck. The card reader
   filters by deck ID, Power Level, Response rating, Security rating, and alarm
-  level. The deck can spawn IC or restart existing IC. For example, default
-  deck row 6 requires Power Level 2, Response rating 2, and Security rating 3.
-  Evidence: `MatrixFactory.BuildHostResponseRoller`, `DataDb.ReadMatrixDeckCards`,
-  `MatrixDeckCardModel` row 6, and `Official/en-US.json` keys
-  `Matrix.Host.NewIcCreated` and `Matrix.HostDeck.WakeIC`.
+  level. Default deck row 6 requires Power Level 2, Response rating 2, and
+  Security rating 3. Evidence: `MatrixFactory.BuildHostResponseRoller`,
+  `DataDb.ReadMatrixDeckCards`, and `MatrixDeckCardModel` row 6.
+- [measured] Local and host-wide wake actions clear the disabled flag on
+  affected IC. They preserve its current and maximum HP. The action handler
+  also has code for creating a local or global IC. All shipped spawn cards
+  have `CardTypeId = 1`. In this build, the deck builder prepares their IC payload
+  and advances to the next card. Its weighted insertion runs on the other
+  branch, so those spawn cards stay out of the pool built by that method.
+  Evidence: `View_MatrixPlayer.RunPostActionCheckAndSync` actions 1–4,
+  `MatrixFactory.BuildHostResponseRoller`, and `MatrixDeckCardModel` rows 1–2,
+  13–21 and 100–101. The pool finding comes from the native control flow.
 
 ## Starting IC
 
@@ -48,8 +55,9 @@ locale and the installed game.
   node. For ordinary generated placement, the game takes a count from Matrix
   PL and node type, then draws from a weighted pool for that type. Candidate
   eligibility uses `MatrixICModel.MinPowerLevel`. Security rating changes
-  some candidate pools. The count calculation takes its inputs from PL and
-  the node type. Evidence: `MatrixFactory.ProcessMatrixRequest`,
+  some candidate pools. Each draw removes its entry from that node's roller.
+  The count calculation takes its inputs from PL and the node type. Evidence:
+  `MatrixFactory.ProcessMatrixRequest`,
   `CalculateIceLoadByNode`, `BuildIceRoller`, and
   `DataDb.ReadMatrixICDictByPowerLevel`.
 - [measured] The count starts at 1 for PL 1–3, 2 for PL 4–5, 3 for PL 6–7,
@@ -112,6 +120,13 @@ locale and the installed game.
   `MissionFactory.ProcessMissionRequest`, and
   `SafehouseDataManager.PurchaseModuleTokenOffer`.
   [Unity's integer roll bounds](https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/random/range)
+- [measured] Base sale price multiplies a file's `FilePrice` or an account's
+  base amount by its rarity multiplier, truncates, then applies a minimum of
+  1. It then multiplies that result by `1 + 0.10 × item PL` for files or
+  `1 + 0.05 × item PL` for accounts and truncates again. In rarity order
+  Common, Rare, Epic, Legendary, the first multipliers are 0.40, 1, 1.5 and 2
+  for files and 0.50, 1, 1.5 and 2 for accounts. Evidence:
+  `GameFileDownloadModel.CalculateBasePrice` and `GameBankAccountModel.BasePrice`.
 
 See [Loot](loot.md) for mission loot groups, file sets, and the Hacking Station
 injection families.
