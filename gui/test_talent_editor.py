@@ -88,7 +88,7 @@ class FieldTests(unittest.TestCase):
             fingerprints = app.current_fingerprints(folder)
             index = app.api_catalog('index', None, fingerprints)
             self.assertIsNone(index['error'])
-            self.assertEqual({p['id'] for p in index['pages'] if p['group'] == 'Drones'}, {'drones', 'talents-dp'})
+            self.assertEqual({p['id'] for p in index['pages'] if p['group'] == 'Drones'}, {'drones'})
             module = next(p for p in index['pages'] if p['id'] == 'implant-103')
             self.assertEqual((module['title'], module['navSubgroup']), ('BattleTac System', 'Medium & Bipedal chassis'))
             drone_page = app.api_catalog('player', 'drones', fingerprints)['page']
@@ -98,12 +98,16 @@ class FieldTests(unittest.TestCase):
             self.assertIn(('1', 'Scanbot Pathfinder'), {(r['id'], r['name']) for r in loadouts['rows']})
             self.assertEqual(loadouts['serviceColumn']['options']['15']['references'][0]['id'], '7018')
 
-            pilot = app.api_catalog('player', 'talents-dp', fingerprints)['page']
+            pilot = app.api_catalog('talent', 'dp', fingerprints)['page']
             chaff = next(r for r in pilot['grids'][0]['rows'] if r['id'] == '8320')
             damage = source.connection.execute('SELECT PureDamage FROM Talent WHERE TalentId=8015').fetchone()[0]
             self.assertEqual(chaff['baseline']['Talent.PureDamage'], str(damage))
             self.assertEqual(chaff['targets']['Talent.PureDamage']['id'], '8015')
             self.assertNotIn('overlay', chaff['targets']['Talent.PureDamage'])
+            face = app.api_catalog('talent', 'face', fingerprints)['page']
+            self.assertEqual(face['title'], 'Face')
+            hustle = next(r for r in face['grids'][0]['rows'] if r['id'] == '17141')
+            self.assertEqual(hustle['baseline']['JobNode.NodeTalentTriggerEffect'], '17030')
             cells = [
                 {'table': 'DroneChassis', 'id': '1', 'column': 'BaseHP', 'value': '+11'},
                 {'table': 'DroneChassis', 'id': '1', 'column': 'DroneClass', 'value': '2'},
@@ -251,12 +255,14 @@ setTimeout(function() {
  const help = panel.find(n=>n.tagName==='SUMMARY' && n.textContent==='How to edit')[0];
  ck('editing help is a disclosure beside the grid controls', !!help && !help.parent.open
    && help.parent.textContent.includes('Clear a cell to restore its baseline'));
- SEL='pb:talents-dp';render();
+ SEL='TalentsDronePilot';render();
  const chaff=panel.find(n=>n.getAttribute('data-player-target')==='Talent 8015.PureDamage')[0];
- ck('Drone Pilot uses the joined talent editor from Player Balance', panel.textContent.includes('Drone Pilot') && !!chaff);
+ ck('Drone Pilot uses the normal Talent Balance page', panel.textContent.includes('Drone Pilot') && !!chaff);
  chaff.value='65';chaff.fire('input');
- ck('Drone Pilot edits go to Workshop tuning', buildEdits().playerBalance.cells.some(c=>
-   c.table==='Talent' && c.id==='8015' && c.column==='PureDamage' && c.value==='65'));
+ ck('Drone Pilot edits use its class sheet', W.overlays['ckf.hardmode.d/TalentModel.dp.csv'].cells.some(row=>row.includes('65')));
+ SEL='TalentsFace';render();
+ ck('Face uses the normal Talent Balance page', panel.textContent.includes('Insider Hustle')
+   && panel.textContent.includes('Digital Coordination'));
  SEL='pb:drones';render();
  const hp=panel.find(n=>n.getAttribute('data-player-target')==='DroneChassis 1.BaseHP')[0];
  const cost=panel.find(n=>n.getAttribute('data-player-target')==='DronePrebuilt 1.Cost')[0];

@@ -197,6 +197,12 @@ def send(config_dir, project_dir, mod_dir, database=None):
     live = Path(config_dir).resolve() / 'ckf.hardmode.d'
     inputs = {live / filename: state(live / filename)
               for filename, _prefix, _key in exporter.expected_files()}
+    from talent_catalog import NEW_PACKS
+    for tag in NEW_PACKS:
+        for table in ('EffectModel', 'JobNodeModel', 'TalentModel'):
+            path = live / f'{table}.{tag}.csv'
+            if path not in inputs and path.is_file():
+                raise ValueError('Update the talent repository: its exporter is missing ' + path.name)
     cfg = live.parent / 'ckf.hardmode.cfg'
     inputs[cfg] = state(cfg)
     player_path = Path(config_dir) / player_balance.FILE

@@ -1388,9 +1388,9 @@ def catalog(config_dir, database, document=None):
                 result['pages'].append({'id': pid, 'title': title, 'group': group, 'owner': 'player-balance',
                                         'grids': [g for g in grids if g and (g['rows'] or g.get('warning'))], **kwargs})
 
-            from talent_catalog import WORKSHOP_JOBS
+            from talent_catalog import JOBS
             jobs = {row['JobId']: row for row in source.read('JobModel')[1]}
-            drone_pilot = jobs.get(str(WORKSHOP_JOBS['dp']), {})
+            drone_pilot = jobs.get(str(JOBS['dp']), {})
             drone_type = drone_pilot.get('PetOwnerTypeId')
             chassis = [r for r in allrows['DroneChassis'].values() if r['PetTypeId'] == drone_type]
             chassis_ids = {r['DroneChassisType'] for r in chassis}
@@ -1430,9 +1430,6 @@ def catalog(config_dir, database, document=None):
                     record['fitment'] = chassis_names.get(chassis_id, 'Chassis ' + chassis_id)
                     record['fitmentSource'] = 'DroneChassis ' + chassis_id
                 page('drones', 'Player Drones', 'Drones', [loadout_grid, chassis_grid])
-            if drone_pilot.get('Enabled') == '1':
-                page('talents-dp', drone_pilot['JobName'], 'Drones', [], talentTag='dp')
-
             enemy_weapons = _effective_enemy_ids(source, config_dir, 'WeaponTypeId')
             # Workshop SQL changes official rows even when Hard Mode has
             # repointed its local enemies to cloned weapons.

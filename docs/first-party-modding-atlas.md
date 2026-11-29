@@ -111,7 +111,7 @@ The table below identifies candidates to investigate. “Candidate” means the 
 
 | Current Hard Mode unit | Current implementation | First-party investigation |
 |---|---|---|
-| Direct talent balance, 11 class slices | `EffectModel.<tag>.csv`, `JobNodeModel.<tag>.csv`, `TalentModel.<tag>.csv`, and Hacker `MatrixEffectModel.hkr.csv` through `Overlays.Load` | Candidate native updates to `Effect`, `JobNode`, `Talent`, `MatrixEffect`; keep each class's cross-table edits together. |
+| Direct talent balance | `EffectModel.<tag>.csv`, `JobNodeModel.<tag>.csv`, `TalentModel.<tag>.csv`, and Hacker `MatrixEffectModel.hkr.csv` through `Overlays.Load` | Candidate native updates to `Effect`, `JobNode`, `Talent`, `MatrixEffect`. Keep each class's cross-table edits together. |
 | Enemy gear and archetypes | `ArmorModel.csv`, `WeaponModel.csv`, `MonsterTypeModel.csv`; no independent slice gate | Candidate `Armor`, `Weapon`, `MonsterType` updates/inserts. Preserve row pointers, tier selection and localized names. |
 | Faction spawn pools | `MonsterGroupMemberModel.spawn-*.csv` through `RowClone` where `_clone` is used | Candidate `MonsterGroupMember` insert/update. SQL-side power-level filtering makes this a distinct behavior test; see [cloning rows](cloning-rows.md) and [gotchas](gotchas.md). |
 | Rule constants | `RuleModel.csv` | Candidate `Rule` updates; check the schema's `RuleId`/`Group`/`Name`/`Value` mapping. |

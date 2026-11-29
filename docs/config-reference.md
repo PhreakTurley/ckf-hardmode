@@ -51,6 +51,8 @@ This document is the single destination for the settings prose. A fact that is n
 | [TalentsAEX](#talentsaex) | Agent EX Talent Balance | — | 1 | 1 | 1 |
 | [TalentsCS](#talentscs) | Cybersword Talent Balance | — | 1 | 1 | 1 |
 | [TalentsCyberKnight](#talentscyberknight) | Cyber Knight Talent Balance | — | 1 | 1 | 1 |
+| [TalentsDronePilot](#talentsdronepilot) | Drone Pilot Talent Balance | — | 1 | 1 | 1 |
+| [TalentsFace](#talentsface) | Face Talent Balance | — | 1 | 1 | 1 |
 | [TalentsGunslinger](#talentsgunslinger) | Gunslinger Talent Balance | — | 1 | 1 | 1 |
 | [TalentsHacker](#talentshacker) | Hacker Talent Balance | — | 1 | 1 | 1 |
 | [TalentsSawbones](#talentssawbones) | Scourge Talent Balance | — | 1 | 1 | 1 |
@@ -61,7 +63,7 @@ This document is the single destination for the settings prose. A fact that is n
 | [TalentsWraith](#talentswraith) | Wireghost Talent Balance | — | 1 | 1 | 1 |
 | [Progression](#progression) | Team Power Level Award | `ckf.hardmode.d/teampl.json` | 1 | 3 | 1 |
 
-50 subsystems, 49 cfg keys, 90 fields in total.
+52 subsystems, 51 cfg keys, 92 fields in total.
 
 ## Retroactive controls — read before changing these
 
@@ -120,6 +122,8 @@ One row per `Section.Key` in `ckf.hardmode.cfg`. `schema/check_schema.py` report
 | `Slices.TalentsAEX` | `bool` | `false` | [TalentsAEX](#talentsaex) | Enable Agent EX Talent Balance |
 | `Slices.TalentsCS` | `bool` | `false` | [TalentsCS](#talentscs) | Enable Cybersword Talent Balance |
 | `Slices.TalentsCyberKnight` | `bool` | `false` | [TalentsCyberKnight](#talentscyberknight) | Enable Cyber Knight Talent Balance |
+| `Slices.TalentsDronePilot` | `bool` | `false` | [TalentsDronePilot](#talentsdronepilot) | Enable Drone Pilot Talent Balance |
+| `Slices.TalentsFace` | `bool` | `false` | [TalentsFace](#talentsface) | Enable Face Talent Balance |
 | `Slices.TalentsGunslinger` | `bool` | `false` | [TalentsGunslinger](#talentsgunslinger) | Enable Gunslinger Talent Balance |
 | `Slices.TalentsHacker` | `bool` | `false` | [TalentsHacker](#talentshacker) | Enable Hacker Talent Balance |
 | `Slices.TalentsSawbones` | `bool` | `false` | [TalentsSawbones](#talentssawbones) | Enable Scourge Talent Balance |
@@ -129,7 +133,7 @@ One row per `Section.Key` in `ckf.hardmode.cfg`. `schema/check_schema.py` report
 | `Slices.TalentsWarMachine` | `bool` | `false` | [TalentsWarMachine](#talentswarmachine) | Enable Warmachine Talent Balance |
 | `Slices.TalentsWraith` | `bool` | `false` | [TalentsWraith](#talentswraith) | Enable Wireghost Talent Balance |
 
-49 key(s).
+51 key(s).
 
 ## Every sidecar field
 
@@ -3028,6 +3032,84 @@ Outside every chain in this document sits `[General] Enabled`, the master switch
 | `Slices.TalentsCyberKnight` | Turn this off and the mod skips this page's files, so nothing on this page is applied. |
 
 1 of 1 fields carry a `uiDoc`; the rest show their `doc` with the citations and evidence tags stripped.
+
+### Invariants
+
+None declared.
+
+---
+
+## TalentsDronePilot
+
+**Drone Pilot Talent Balance** &nbsp;·&nbsp; `.cfg` section `[TalentsDronePilot]` &nbsp;·&nbsp; declared in `schema/talentsdronepilot.schema.json`
+
+Direct overlays for the Drone Pilot talent tree (JobModel 8 in Official/data.db [measured]). Hard Mode reads these sheets when both TalentsDronePilot and ModelRules are on.
+
+### Files this subsystem writes
+
+| Role | File |
+|---|---|
+| `cfg` | `ckf.hardmode.cfg` |
+| `overlays` | `['ckf.hardmode.d/EffectModel.dp.csv', 'ckf.hardmode.d/JobNodeModel.dp.csv', 'ckf.hardmode.d/TalentModel.dp.csv']` |
+
+### Enable chain
+
+Every link is AND-ed with the ones before it. The first link that reads false stops everything to its right, and nothing further down the chain is consulted.
+
+```text
+  cfg      [Slices] TalentsDronePilot = true  ckf.hardmode.cfg — a BepInEx bind, read before anything else on disk
+```
+
+**One gate only.** This subsystem reads nothing but the master switch, so there is no second gate.
+
+Outside every chain in this document sits `[General] Enabled`, the master switch in `ckf.hardmode.cfg`. Its bail-out in `Plugin.Load()` sits above every subsystem init, so `Enabled = false` stops every subsystem.
+
+### Fields
+
+1 field(s). `Absent` is deliberately a column of its own: it says what an omitted value means when that differs from the default, and the two are not interchangeable. The `optional` flag is a third, separate thing again: it says the omission is allowed at all. A field may carry both, either or neither.
+
+| Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `Slices.TalentsDronePilot` | cfg | `bool` | `form` | `false` |  |  |  |  | Enable Drone Pilot Talent Balance | Apply the Drone Pilot sheets through Hard Mode when ModelRules is enabled. |
+
+### Invariants
+
+None declared.
+
+---
+
+## TalentsFace
+
+**Face Talent Balance** &nbsp;·&nbsp; `.cfg` section `[TalentsFace]` &nbsp;·&nbsp; declared in `schema/talentsface.schema.json`
+
+Direct overlays for the Face talent tree (JobModel 17 in Official/data.db [measured]). Hard Mode reads these sheets when both TalentsFace and ModelRules are on.
+
+### Files this subsystem writes
+
+| Role | File |
+|---|---|
+| `cfg` | `ckf.hardmode.cfg` |
+| `overlays` | `['ckf.hardmode.d/EffectModel.face.csv', 'ckf.hardmode.d/JobNodeModel.face.csv', 'ckf.hardmode.d/TalentModel.face.csv']` |
+
+### Enable chain
+
+Every link is AND-ed with the ones before it. The first link that reads false stops everything to its right, and nothing further down the chain is consulted.
+
+```text
+  cfg      [Slices] TalentsFace = true        ckf.hardmode.cfg — a BepInEx bind, read before anything else on disk
+```
+
+**One gate only.** This subsystem reads nothing but the master switch, so there is no second gate.
+
+Outside every chain in this document sits `[General] Enabled`, the master switch in `ckf.hardmode.cfg`. Its bail-out in `Plugin.Load()` sits above every subsystem init, so `Enabled = false` stops every subsystem.
+
+### Fields
+
+1 field(s). `Absent` is deliberately a column of its own: it says what an omitted value means when that differs from the default, and the two are not interchangeable. The `optional` flag is a third, separate thing again: it says the omission is allowed at all. A field may carry both, either or neither.
+
+| Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `Slices.TalentsFace` | cfg | `bool` | `form` | `false` |  |  |  |  | Enable Face Talent Balance | Apply the Face sheets through Hard Mode when ModelRules is enabled. |
 
 ### Invariants
 

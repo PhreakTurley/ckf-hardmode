@@ -17,10 +17,9 @@ import static_data
 
 import modkit
 
-JOBS = {'ck': 1, 'wm': 2, 'cs': 3, 'aex': 5, 'sol': 7, 'sn': 11,
-        'vg': 12, 'hkr': 13, 'gs': 14, 'sc': 15, 'wg': 19}
-WORKSHOP_JOBS = {'dp': 8}
-EDITOR_JOBS = {**JOBS, **WORKSHOP_JOBS}
+JOBS = {'ck': 1, 'wm': 2, 'cs': 3, 'aex': 5, 'sol': 7, 'dp': 8, 'sn': 11,
+        'vg': 12, 'hkr': 13, 'gs': 14, 'sc': 15, 'face': 17, 'wg': 19}
+NEW_PACKS = {'dp', 'face'}
 KEYS = {'JobModel': 'JobId', 'JobNodeModel': 'JobNodeId', 'TalentModel': 'TalentId',
         'EffectModel': 'EffectId', 'MatrixEffectModel': 'MatrixEffectId'}
 TALENT_LINKS = ('NodeTalent1Id', 'NodeTalentAdjustmentId', 'NodeTalentTriggerId')
@@ -53,6 +52,15 @@ EFFECT_TUNING = ATTRIBUTES + (
 CATALOG_COLUMNS = {'JobNodeModel': NODE_TUNING,
                    'EffectModel': EFFECT_TUNING}
 REGULAR, ATTRIBUTE = 'Talents and upgrades', 'Attribute nodes'
+
+
+def empty_sheet(table):
+    columns = (KEYS[table],)
+    if table == 'TalentModel':
+        columns += ('ApCost', 'Range', 'RangeAoE', 'MaxCharges', 'RechargeTurns',
+                    'PureDamage', 'PhysicalDamage', 'BallisticDamage',
+                    'TargetEffectDuration', 'SelfDuration', 'TokenDuration', 'MatrixDuration')
+    return (','.join(columns) + '\n').encode('utf-8')
 
 
 def natural_key(name):
@@ -297,6 +305,8 @@ def complete(config, dump, project):
     for p in files:
         if p.exists():
             originals[p] = p.read_bytes()
+        elif p.name.split('.')[1] in NEW_PACKS:
+            originals[p] = empty_sheet(p.name.split('.')[0])
         elif p.name == 'EffectModel.hkr.csv':
             originals[p] = b'EffectId,_comment\n'
         elif p.name == 'TalentModel.wg.csv':

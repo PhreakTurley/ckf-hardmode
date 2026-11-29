@@ -171,6 +171,14 @@ TalentsCyberKnight = false
 
 # Setting type: Boolean
 # Default value: false
+TalentsDronePilot = false
+
+# Setting type: Boolean
+# Default value: false
+TalentsFace = false
+
+# Setting type: Boolean
+# Default value: false
 TalentsGunslinger = false
 
 # Setting type: Boolean

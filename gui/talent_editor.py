@@ -24,6 +24,9 @@ NODE_METADATA = {'JobVersion', 'JobId', 'DisplayCol', 'DisplayRow', 'NodeReq1', 
 # consumes captured links/baselines, as that exporter does, not display names.
 ATTRIBUTE_ICONS = {'AttStrong': 'Strength', 'AttFast': 'Reaction',
                    'AttWill': 'Will', 'AttTech': 'Tech'}
+FACE_ICONS = {'AttStrong': 'Attribute_Persuasion', 'AttFast': 'Attribute_Cunning',
+              'AttWill': 'Attribute_Handling', 'AttTech': None}
+FACE_ATTRIBUTES = {'AttStrong': 'Persuasion', 'AttFast': 'Cunning', 'AttWill': 'Handling'}
 
 
 def icon_rules(overlays):
@@ -43,12 +46,13 @@ def icon_rules(overlays):
                 continue
             baseline = json.loads(raw.get('_shipped') or '{}')
             owners = json.loads(raw.get('_attribute_nodes') or '[]')
+            icons = FACE_ICONS if rel.endswith('.face.csv') else ATTRIBUTE_ICONS
             for node in owners:
-                rules[str(node)] = {'effect': eid, 'baseline': baseline}
+                rules[str(node)] = {'effect': eid, 'baseline': baseline, 'icons': icons}
     for rule in rules.values():
         rule['attributes'] = [{'icon': icon, 'baseline': rule['baseline'].get(name),
                                'cells': effects.get(rule['effect'], {}).get(name, [])}
-                              for name, icon in ATTRIBUTE_ICONS.items()]
+                              for name, icon in rule.pop('icons').items()]
         del rule['baseline']
     return rules
 
@@ -80,20 +84,19 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                         row[col] = str(int(pb.effective(document, 'Talent', row, col)))
             by_sheet = {(ov['table'].removesuffix('Model'), rel.split('.')[-2]): (rel, ov)
                         for rel, ov in overlays.items() if ov.get('catalogOrder', 100) < 100}
-            jobs = tc.EDITOR_JOBS.items() if tag is None else ((tag, tc.EDITOR_JOBS[tag]),)
+            jobs = tc.JOBS.items() if tag is None else ((tag, tc.JOBS[tag]),)
+            saved_tables = (document or {}).get('tables', {})
             for tag, job in jobs:
-                job_row = tables['Job'].get(str(job), {})
-                workshop_only = tag in tc.WORKSHOP_JOBS
-                if workshop_only and job_row.get('Enabled') != '1':
+                job_row = tables['Job'].get(str(job))
+                if not job_row:
                     continue
                 nodes, parents, owners = tc.catalog({t + 'Model': r for t, r in topology.items()}, job)
                 carry = {rid for rid, r in nodes.items() if int(r['CarryItemClass']) > 0}
                 carry.update(r['SubTree'] for rid, r in nodes.items() if rid in carry and int(r['SubTree']) > 0)
                 attributes = {rid for rid, r in nodes.items() if tc.is_attribute(r, {t + 'Model': v for t, v in tables.items()})} | carry
                 root = job_row['DefaultNode1']
-                page = {'id': 'talents-' + tag, 'title': '', 'group': 'Talents', 'grids': [], 'talents': True}
-                if workshop_only:
-                    page.update(title=job_row['JobName'], group='Drones', owner='player-balance')
+                page = {'id': 'talents-' + tag, 'title': job_row['JobName'], 'group': 'Talents',
+                        'grids': [], 'talents': True}
 
                 def grid(title, blocks, records):
                     g = {'key': title, 'table': blocks[0][0] if len(blocks)==1 else 'JobNode', 'title': title, 'joined': True,
@@ -130,6 +133,8 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                                                 'TargetEffect':'Target effect', 'MatrixEffect':'Matrix effect'}[name]
                                 col.update(always=True, options=[{'value': '0', 'label': '0 · None'}] + options[target])
                             if table == 'Effect' and title == 'Attributes':
+                                if tag == 'face' and name in FACE_ATTRIBUTES:
+                                    col['label'] = FACE_ATTRIBUTES[name]
                                 col['defaultExcluded'] = name not in attribute_columns
                                 if name in attribute_always:
                                     col['always'] = True
@@ -151,7 +156,8 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                             users = owners.get(table + 'Model', {}).get(rid, [])
                             target['sharedWith'] = [nodes[n]['JobNodeName'] for n in users if n != node_id]
                             sheet = by_sheet.get((table, tag))
-                            if sheet:
+                            # Keep a previously saved Workshop cell editable when a native sheet gains its column.
+                            if sheet and name not in saved_tables.get(table, {}).get(rid, {}):
                                 rel, ov = sheet
                                 ci = next((i for i, c in enumerate(ov['columns']) if c['name'] == name), None)
                                 ri = next((i for i, r in enumerate(ov['rows']) if r['cells'][0] == rid), None)

@@ -2111,7 +2111,8 @@ function playerExportIcon(target, baseline) {
     });
     if (changed && values.some(Number.isNaN)) return {icon:'Unresolved',detail:'The exporter requires all four captured attribute baselines and integer assignments.'};
     const largest=Math.max(...values), winners=values.filter(function(v) {return v===largest;});
-    if (changed && largest>0 && winners.length===1) {icon=rule.attributes[values.indexOf(largest)].icon;automatic=true;}
+    const winner=changed && largest>0 && winners.length===1 && rule.attributes[values.indexOf(largest)].icon;
+    if (winner) {icon=winner;automatic=true;}
   }
   if (manual && authored)
     return {icon:'Export conflict',detail:'Both native and Workshop tuning assign this icon. Clear one override before exporting.'};
@@ -4720,18 +4721,16 @@ function renderPanelContents() {
   const playerPage = ((MODEL.playerBalance || {}).pages || []).find(function (page) {return SEL === 'pb:' + page.id;});
   if (playerPage || (MODEL.deferredCatalogs && SEL && SEL.startsWith('pb:'))) {
     const page=playerPage && playerPage.grids
-      ? (playerPage.talentTag ? MODEL.talentBalance.pages[playerPage.talentTag] : playerPage)
+      ? playerPage
       : deferredCatalog(p,'player',SEL.slice(3),playerPage ? playerPage.title : 'catalog page');
     if (page) renderPlayer(p,page);
-    else if (playerPage && playerPage.talentTag && MODEL.talentBalance.error)
-      p.appendChild(banner('err','Talent editor unavailable',[MODEL.talentBalance.error]));
     return;
   }
   const sec = sectionOf(SEL);
   if (!sec) return;
-  const talentSchema=schemasOf(sec).find(function(s) {return overlaysOf(s).some(function(rel) {return (overlayEntry(rel) || {}).catalogOrder===1;});});
+  const talentSchema=schemasOf(sec).find(function(s) {return s.subsystem.startsWith('Talents');});
   if (talentSchema && (MODEL.talentBalance || MODEL.deferredCatalogs)) {
-    const rel=overlaysOf(talentSchema).find(function(r) {return (overlayEntry(r) || {}).catalogOrder===1;});
+    const rel=overlaysOf(talentSchema).find(function(r) {return r.startsWith('ckf.hardmode.d/JobNodeModel.');});
     const key=rel.split('.').slice(-2)[0];
     const page=MODEL.deferredCatalogs ? deferredCatalog(p,'talent',key,sec.title)
       : MODEL.talentBalance.pages[key];

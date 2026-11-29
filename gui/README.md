@@ -169,8 +169,8 @@ The editor does not edit Workshop metadata, subscriptions, activation or saves.
 Steam can replace local test files when it downloads a Workshop update; export
 again to restore the current authoring values.
 
-The export includes the eleven native talent packs even when their BepInEx
-slice switches are off, plus saved Drone Pilot and player drone edits.
+The export includes the native talent packs, including Face and Drone Pilot,
+even when their BepInEx slice switches are off, plus saved player drone edits.
 Keep those talent slices off when testing the Workshop package to
 avoid applying both implementations. The handoff uses the standalone exporter
 for native talent field mappings and `player_balance.py` for the additional
@@ -264,8 +264,8 @@ reachability or drop probabilities. Hover a name to inspect its source reference
 Under **Player Balance → Drones**, **Player Drones** shows editable chassis and
 prebuilt loadouts with their official names. Loadout references offer named
 suggestions for chassis, jobs, weapons, armor, modules and effects. The Service
-column resolves the loadout's service ID against drone sales. **Drone Pilot**
-uses the joined talent editor when the selected database enables the class.
+column resolves the loadout's service ID against drone sales. The Drone Pilot
+class is in **Talent Balance**.
 Both pages save to Player Balance tuning and export with the Workshop mod.
 
 Shared weapons and armor remain editable and carry an **Also used by enemies** marker.

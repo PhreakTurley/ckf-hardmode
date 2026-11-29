@@ -1,0 +1,25 @@
+{
+  "subsystem": "TalentsFace",
+  "title": "Face Talent Balance",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg",
+    "overlays": [
+      "ckf.hardmode.d/EffectModel.face.csv",
+      "ckf.hardmode.d/JobNodeModel.face.csv",
+      "ckf.hardmode.d/TalentModel.face.csv"
+    ]
+  },
+  "enable": { "cfg": "Slices.TalentsFace" },
+  "doc": [
+    "Direct overlays for the Face talent tree (JobModel 17 in Official/data.db [measured]).",
+    "Hard Mode reads these sheets when both TalentsFace and ModelRules are on."
+  ],
+  "fields": [
+    {
+      "path": "Slices.TalentsFace", "in": "cfg", "type": "bool",
+      "default": false, "ui": "form",
+      "label": "Enable Face Talent Balance",
+      "doc": "Apply the Face sheets through Hard Mode when ModelRules is enabled."
+    }
+  ]
+}

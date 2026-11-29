@@ -261,7 +261,7 @@ SECTION_GROUPS = [
         'TalentsSoldier', 'TalentsWarMachine', 'TalentsSniper',
         'TalentsSawbones', 'TalentsVanguard', 'TalentsHacker',
         'TalentsGunslinger', 'TalentsAEX', 'TalentsCyberKnight',
-        'TalentsCS', 'TalentsWraith',
+        'TalentsCS', 'TalentsWraith', 'TalentsFace', 'TalentsDronePilot',
     ]},
     {'id': 'game-constants', 'title': 'Game Constants', 'sections': [
         'RuleModel',
@@ -5290,10 +5290,6 @@ class App:
                 self.editor_catalog_key = identity
                 self.editor_catalogs = {}
             catalogs = self.editor_catalogs
-            if kind == 'player' and isinstance(key, str) and key.startswith('talents-'):
-                tag = key.removeprefix('talents-')
-                if tag in talent_editor.tc.WORKSHOP_JOBS:
-                    kind, key = 'talent', tag
             if kind in ('index', 'player'):
                 if 'player' not in catalogs:
                     catalogs['player'] = self.player_catalog(cd)
@@ -5309,7 +5305,7 @@ class App:
                     catalogs[kind] = enemy_armor.model(cd, source, {})
                 result = dict(catalogs[kind], sourceDir=self.settings.get('enemySourceDir', ''),
                               modkitDir=self.settings.get('enemyModkitProjectDir', ''))
-            elif kind == 'talent' and isinstance(key, str) and key in talent_editor.tc.EDITOR_JOBS:
+            elif kind == 'talent' and isinstance(key, str) and key in talent_editor.tc.JOBS:
                 cache_key = (kind, key)
                 if cache_key not in catalogs:
                     player = self.editor_player_document(cd, current)
@@ -8715,7 +8711,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
         _consts = _by_pack_id['game-constants']
         t.check('the pack group holds one section per class, each its own '
                 'subsystem, and none of them is absent',
-                len(_packs['sections']) == 11 and not _packs['absent']
+                len(_packs['sections']) == len(talent_editor.tc.JOBS) and not _packs['absent']
                 and all(len(_sec_by_id[s]['subsystems']) == 1
                         for s in _packs['sections']),
                 (len(_packs['sections']), _packs['absent']))

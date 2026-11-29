@@ -52,7 +52,7 @@ These files are data for the rule engine. General overlays require `ModelRules`;
 | `ConsumablesChems`, `ConsumablesDevices`, `ConsumablesGrenades`, `ConsumablesMatrix`, `ConsumablesMedical`, `ConsumablesSploitkits` | `Consumables.cs` | `consumables-<family>.csv` | Lever sheets. Each row can expand into rules on up to four tables: `ItemModel`, `TalentModel`, `EffectModel` and `MatrixEffectModel`. |
 | `RuleModel` | `Overlays.cs` | `RuleModel.csv` | Direct overlay of the game's rule constants. |
 | `SpawnWeights` | `Overlays.cs` | `MonsterGroupMemberModel.spawn-*.csv` (12 files) | Direct overlays for the faction spawn pools declared by `spawnweights.schema.json`. |
-| `Talents<Class>` (11) | `Overlays.cs` | `EffectModel.<tag>.csv`, `JobNodeModel.<tag>.csv`, `TalentModel.<tag>.csv`, and `MatrixEffectModel.hkr.csv` for the Hacker | Direct overlays for one class's talent rebalance. Tags: `aex ck cs gs hkr sc sn sol vg wg wm`. |
+| `Talents<Class>` | `Overlays.cs` | `EffectModel.<tag>.csv`, `JobNodeModel.<tag>.csv`, `TalentModel.<tag>.csv`, and `MatrixEffectModel.hkr.csv` for the Hacker | Direct overlays for one class's talent rebalance. Tags are listed in the [config reference](../../docs/config-reference.md). |
 | `LimitBreakTraits` | `Overlays.cs` | `EffectModel.limitbreak.csv` | Direct overlay of the `EffectModel` rows behind the shipped Stress Limit Break traits, which is what a limit-break trait does to the merc carrying it. Its own switch rather than `Fatigue`'s: that one decides who is granted a trait and when. |
 | `LegacyEnemyData` | `Overlays.cs` | `ArmorModel.csv`, `WeaponModel.csv`, `MonsterTypeModel.csv` | Older enemy overlays. Disabled by default. |
 

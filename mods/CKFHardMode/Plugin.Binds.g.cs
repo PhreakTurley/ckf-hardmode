@@ -99,7 +99,7 @@ namespace CKFHardMode
             internal override Type ValueType { get { return typeof(T); } }
         }
 
-        /// <summary>Every key in ckf.hardmode.cfg, 49 of them.</summary>
+        /// <summary>Every key in ckf.hardmode.cfg, 51 of them.</summary>
         internal static readonly Def[] All =
         {
             new Def<bool>("General", "Enabled",               true),
@@ -144,6 +144,8 @@ namespace CKFHardMode
             new Def<bool>("Slices",  "TalentsAEX",            false),
             new Def<bool>("Slices",  "TalentsCS",             false),
             new Def<bool>("Slices",  "TalentsCyberKnight",    false),
+            new Def<bool>("Slices",  "TalentsDronePilot",     false),
+            new Def<bool>("Slices",  "TalentsFace",           false),
             new Def<bool>("Slices",  "TalentsGunslinger",     false),
             new Def<bool>("Slices",  "TalentsHacker",         false),
             new Def<bool>("Slices",  "TalentsSawbones",       false),
