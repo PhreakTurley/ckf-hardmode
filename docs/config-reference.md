@@ -961,7 +961,7 @@ None declared.
 
 **Enemy AI** &nbsp;·&nbsp; `.cfg` section `[EnemyAI]` &nbsp;·&nbsp; declared in `schema/enemyai.schema.json`
 
-Lets a guard with spendable movement points make one planning pass after spotting a merc during its turn. Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance.
+Defers turn completion when a merc sighting has already queued planning and the guard still has spendable movement. Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance.
 
 ### Files this subsystem writes
 
@@ -987,7 +987,7 @@ Outside every chain in this document sits `[General] Enabled`, the master switch
 
 | Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `Slices.EnemyAI` | cfg | `bool` | `form` | `true` |  |  |  |  | Enable Enemy AI | On enables mid-turn sighting replans and nav-path pursuit. Off restores the original planning rules after relaunch. |
+| `Slices.EnemyAI` | cfg | `bool` | `form` | `true` |  |  |  |  | Enable Enemy AI | On protects pending sighting replans from premature turn completion and enables nav-path pursuit. Off restores the original planning rules after relaunch. |
 
 ### Invariants
 

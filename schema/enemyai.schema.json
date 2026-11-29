@@ -4,7 +4,7 @@
   "targets": {"cfg": "ckf.hardmode.cfg"},
   "enable": {"cfg": "Slices.EnemyAI"},
   "doc": [
-    "Lets a guard with spendable movement points make one planning pass after spotting a merc during its turn.",
+    "Defers turn completion when a merc sighting has already queued planning and the guard still has spendable movement.",
     "Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance."
   ],
   "fields": [
@@ -15,7 +15,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable Enemy AI",
-      "doc": "On enables mid-turn sighting replans and nav-path pursuit. Off restores the original planning rules after relaunch."
+      "doc": "On protects pending sighting replans from premature turn completion and enables nav-path pursuit. Off restores the original planning rules after relaunch."
     }
   ]
 }

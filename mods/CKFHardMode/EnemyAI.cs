@@ -8,18 +8,18 @@ namespace CKFHardMode
     {
         private static bool replanEnabled, pursuitEnabled;
         private static PropertyInfo activity, turnState, alarm, actionPoints, initiative,
-            enemyOfDispatcher, enemyOfPlanner, dispatcher, game, players, playerCount, playerAt,
+            enemyOfDispatcher, enemyOfPlanner,
             targetCount, targetAt, plannedReposition, pointer;
-        private static MethodInfo spotted, canMove, canSpend, canSee, validateAttack,
+        private static MethodInfo canMove, canSpend, validateAttack,
             isHunter, isVipHunter, isVip, isBodyguard,
             runsWhenAlerted, turnLog;
         private static object planning;
         private static int patrol, chasing, hunting, spottedLevel;
 
-        // The game has one active unit turn. Keep at most one sighting for it,
-        // including after the extra pass, so repeated sight checks cannot extend the turn.
-        private static IntPtr sighting;
-        private static bool passGranted, passUsed;
+        // The game has one active unit turn. Protect its first sighting-driven
+        // return to Planning. That protection expires as soon as Planning starts.
+        private static IntPtr pendingSighting;
+        private static bool endDeferred, sightPlanningStarted;
 
         internal static void Init(Harmony harmony)
         {
@@ -42,13 +42,10 @@ namespace CKFHardMode
             {
                 var events = RequireType("RPG.Control.AIEventsResponseDispatcher");
                 var merc = RequireType("RPG.Control.PlayerController");
-                var manager = RequireType("RPG.Core.GameManager");
                 var points = RequireType("RPG.Core.ActionPoints");
                 var proxy = RequireType("Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase");
                 pointer = RequireProperty(proxy, "Pointer");
                 activity = RequireProperty(ai, "CurrentUnitAIState");
-                if (activity.GetSetMethod(true) == null)
-                    throw new MissingMethodException(ai.FullName, "set_CurrentUnitAIState");
                 planning = Enum.Parse(activity.PropertyType, "Planning");
                 patrol = ActivityCode("Patrol");
                 chasing = ActivityCode("Chasing");
@@ -59,14 +56,8 @@ namespace CKFHardMode
                 actionPoints = RequireProperty(ai, "UnitActionPoints");
                 initiative = RequireProperty(points, "TurnInitiative");
                 canSpend = RequireMethod(points, "CheckActionOrMovePoints");
-                canSee = RequireMethod(ai, "IsTargetVisible", merc, typeof(bool));
                 enemyOfDispatcher = RequireProperty(events, "ai");
-                dispatcher = RequireProperty(ai, "eventsResponseDispatcher");
-                game = RequireProperty(manager, "In");
-                players = RequireProperty(manager, "PlayerList");
-                playerCount = RequireProperty(players.PropertyType, "Count");
-                playerAt = RequireProperty(players.PropertyType, "Item", typeof(int));
-                spotted = RequireMethod(events, "CreateSpottedEvent", merc);
+                var spotted = RequireMethod(events, "CreateSpottedEvent", merc);
                 var startTurn = RequireMethod(ai, "StartUnitTurn");
                 var readyToEnd = RequireMethod(ai, "ReadyToEndTurn");
                 var enterPlanning = RequireMethod(ai, "PlannerExecuteTalentInvestigateAction");
@@ -76,7 +67,7 @@ namespace CKFHardMode
                 harmony.Patch(readyToEnd, postfix: Hook(nameof(AfterReadyToEnd)));
                 harmony.Patch(enterPlanning, prefix: Hook(nameof(BeforeInvestigateTalent)));
                 replanEnabled = true;
-                Plugin.Log.LogInfo("EnemyAI: mid-turn sighting hooks installed.");
+                Plugin.Log.LogInfo("EnemyAI: turn-end deferral hooks installed.");
             }
             catch (Exception e) { ReplanFailed(e); }
         }
@@ -118,85 +109,58 @@ namespace CKFHardMode
 
         private static void BeforeStartTurn()
         {
-            sighting = IntPtr.Zero;
-            passGranted = false;
-            passUsed = false;
+            pendingSighting = IntPtr.Zero;
+            endDeferred = false;
+            sightPlanningStarted = false;
         }
 
         private static void AfterSpot(object __instance, object __0)
         {
-            if (!replanEnabled || __0 == null) return;
+            if (!replanEnabled || sightPlanningStarted || __0 == null) return;
             try
             {
                 var ai = enemyOfDispatcher.GetValue(__instance);
-                RememberSight(ai);
+                if (IsActiveTurn(ai) && IsTravelState(ai)
+                    && Convert.ToInt32(alarm.GetValue(ai)) >= spottedLevel)
+                    pendingSighting = (IntPtr)pointer.GetValue(ai);
             }
             catch (Exception e) { ReplanFailed(e); }
         }
 
         private static void AfterReadyToEnd(object __instance, ref bool __result)
         {
-            if (!replanEnabled || !__result || passUsed) return;
+            if (!__result) return;
             try
             {
-                var ai = __instance;
-                if (!IsActiveTurn(ai)) return;
-                var state = activity.GetValue(ai);
-                bool travelling = IsTravelState(ai);
-                if ((!travelling && !Equals(state, planning)) || !HasSpendableMovement(ai)) return;
+                if (!HasPendingPlanning(__instance) || !HasSpendableMovement(__instance)) return;
 
-                var owner = (IntPtr)pointer.GetValue(ai);
-                if (owner == IntPtr.Zero) return;
-                // ReadyToEndTurn precedes the normal visibility check. Give a
-                // stopped patrol its merc sight check while move points remain.
-                if (sighting != owner && travelling) CheckForMerc(ai);
-                if (!replanEnabled || sighting != owner || !HasSpendableMovement(ai)) return;
-
-                if (travelling) activity.SetValue(ai, planning);
-                passGranted = true;
+                // Update asks ReadyToEndTurn before dispatching Planning.
+                // Defer the end transition while the native replan is waiting.
+                endDeferred = true;
                 __result = false;
             }
             catch (Exception e) { ReplanFailed(e); }
         }
 
-        private static void CheckForMerc(object ai)
-        {
-            var manager = game.GetValue(null);
-            var list = manager == null ? null : players.GetValue(manager);
-            var response = dispatcher.GetValue(ai);
-            if (list == null || response == null) return;
-            int count = (int)playerCount.GetValue(list);
-            for (int i = 0; i < count; i++)
-            {
-                var merc = playerAt.GetValue(list, new object[] { i });
-                if (merc == null || !(bool)canSee.Invoke(ai, new[] { merc, (object)false })) continue;
-                spotted.Invoke(response, new[] { merc });
-                RememberSight(ai);
-                return;
-            }
-        }
-
-        private static void RememberSight(object ai)
-        {
-            if (IsActiveTurn(ai) && IsTravelState(ai)
-                && Convert.ToInt32(alarm.GetValue(ai)) >= spottedLevel)
-                sighting = (IntPtr)pointer.GetValue(ai);
-        }
-
-        // AIController.Update calls this after entering Planning and checking
-        // the scheduler. Leave the allowance pending while a delay or queue blocks entry.
+        // Update calls this inside Planning after checking the scheduler.
+        // Retire the sighting even if native planning started without a deferral.
         private static void BeforeInvestigateTalent(object __instance)
         {
-            if (!replanEnabled || !passGranted || passUsed) return;
             try
             {
-                if (!IsActiveTurn(__instance) || !Equals(activity.GetValue(__instance), planning)
-                    || sighting != (IntPtr)pointer.GetValue(__instance)) return;
-                passUsed = true;
-                WriteTurnLog(__instance, "Mid-turn merc sighting kept one planning pass for remaining movement points.");
+                if (!HasPendingPlanning(__instance)) return;
+                pendingSighting = IntPtr.Zero;
+                sightPlanningStarted = true;
+                if (endDeferred)
+                    WriteTurnLog(__instance, "Deferred turn end until planning began after a mid-turn merc sighting.");
             }
             catch (Exception e) { ReplanFailed(e); }
         }
+
+        private static bool HasPendingPlanning(object ai)
+            => replanEnabled && pendingSighting != IntPtr.Zero && IsActiveTurn(ai)
+                && pendingSighting == (IntPtr)pointer.GetValue(ai)
+                && Equals(activity.GetValue(ai), planning);
 
         private static void BeforeReposition(object __instance, object __0, ref bool __1, ref bool __4)
         {
