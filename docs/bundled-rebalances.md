@@ -81,9 +81,8 @@ with that prose, the name of the affected talent group, and a list of supported
 adjustments. That list includes AP and omits duration and `TalentCount`.
 The talent group name is shared with other Combat Drug descriptions, including
 Armwork. The node descriptions render separately from the overview.
-Metabolize's prose ends with a TextMeshPro alpha tag that hides the uncolored
-group label. The game's stock green and yellow AP highlights restore opacity
-for learned and previewed AP. This changes only the Metabolize locale key.
+The shared template inserts two line breaks between the prose and the group
+name. The Metabolize locale entry supplies the prose only.
 The overview's triggered-effect list reads saved `GameCharacterTalentTrigger`
 rows. `GameDataManager.BuildJobNode` writes those rows at training time.
 `PlayerDataManager.PopulateSingleTalent` also puts charge-triggered effects on

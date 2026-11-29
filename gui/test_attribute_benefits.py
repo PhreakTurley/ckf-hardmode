@@ -204,7 +204,7 @@ class AttributeBenefitsTests(unittest.TestCase):
                 'Job.Effects.SpecialCodes.FaceFieldLeverage1': 'capacity for 3 more Leverage upgrades',
                 'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage plus 1 bonus Room Token',
                 'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token',
-                'JobNode.Desc.16200': source.locale['JobNode.Desc.16200'] + '\n\nCombat Drug effects last 1 Turn longer.<alpha=#00>'})
+                'JobNode.Desc.16200': source.locale['JobNode.Desc.16200'] + '\n\nCombat Drug effects last 1 Turn longer.'})
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)
