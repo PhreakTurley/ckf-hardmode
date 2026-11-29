@@ -98,7 +98,13 @@ This section works through Paula Law's and Dr. Ocular's Parts I–V. All eight s
 | 30003 | 6030–6034 | 6035–6039 |
 | 30004 | 6069–6073 | 6074–6078 |
 
-**(b) Matrix host stocking.** Hosts draw from a `MatrixFileGroupIds` pool, not a loot group. The gate is `MatrixFileModel.MinimumPowerLevel`: Part I at PL 2, Part II at PL 3, Parts III–V at PL 4.
+**(b) Matrix placement.** [measured] When the mission factory places a loot-list
+file in a Matrix node, it raises the generated file's PL to at least
+`MatrixFileModel.MinimumPowerLevel`. That floor is PL 2 for Part I, PL 3 for
+Part II, and PL 4 for Parts III–V. Evidence: native
+`MissionFactory.TryToPlaceLootListInMatrixNodes` and `MatrixFileModel` rows
+149–158. See [Matrix hacking](matrix-hacking.md#loot-quality) for ordinary
+node stocking.
 
 ### Availability across loot groups
 
@@ -122,7 +128,8 @@ through the safehouse and V-Chip groups [measured].
 1. Add `MissionLootModel` rows (`LootTypeId = 3`, `LootKey` 149–158) to an existing group. For example, adding them to 3001 gives the same criminal-file exposure Keros and Samdara have.
 2. Duplicate rows to reweight, as the shipped data does for Samdara in 30003/30004.
 3. Raise `PowerLevel` / `Rarity` on the V-Chip rows. This gates parts rather than loosening them.
-4. Lower `MatrixFileModel.MinimumPowerLevel`. This affects Matrix host stocking only.
+4. Adjust `MatrixFileModel.MinimumPowerLevel` to change the file PL floor for
+   Matrix loot-list placement.
 5. Edit `MatrixFileSetModel`. Setting `MatrixFileId4/5` to 0 turns a five-part chip into a three-part chip.
 
 Both drop paths write to per-save `GameDb` tables (`GameMissionLootModel`, `GameMatrixHostFileModel`, `GameFileDownloadModel`).

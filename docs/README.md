@@ -72,6 +72,7 @@ Always run pointer validation before launching a configuration that changes IDs 
 | Enemy turn behavior and observed planner traces | [Enemy AI](enemy-ai.md) |
 | Security tally, levels, and card decks | [Security escalation](escalation.md) |
 | Mid-mission reinforcement data | [Reinforcements](reinforcements.md) |
+| Matrix host ratings, IC, and node loot | [Matrix hacking](matrix-hacking.md) |
 | Loot tables and V-Chip parts | [Loot](loot.md) |
 | Limit-break trait rows | [Limit-break traits](limit-break-traits.md) |
 | Talent tally values and special-code weights | [Talent values and special codes](talent-value-specialcodes.md) |
