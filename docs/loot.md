@@ -186,6 +186,45 @@ of ending with one, two or three Tier 3 entries are **56.25%**,
 slot, it gets all six. Mission-specific items can add entries apart
 from the tier passes.
 
+#### How maps and routes change the haul
+
+[measured] Of the 17 layouts with a listed minimum of PL 1, 2 or 3,
+16 have authored physical lockers. All 16 have Tier 3 and Tier 4 slots
+somewhere in their full layout. Slumroad Junction has no authored
+lockers. When the game generates a mission, it picks a route layout
+for the map. That layout decides which lockers are active before loot
+is placed. Some routes on a map with both tiers lose one or both.
+
+[measured] These counts are ordinary loot slots. A locker can have
+several slots, and included Gold Key lockers still need to be opened.
+The full-layout rows count all slots authored for the map.
+
+| Map and layout | Lockers | Tier 1 | Tier 2 | Tier 3 | Tier 4 |
+|---|---:|---:|---:|---:|---:|
+| Dusted Hover-Evac, one route | 9 | 10 | 3 | 2 | 2 |
+| River Street Bridge, one route | 9 | 3 | 5 | 4 | 4 |
+| Hovertruck Repair Depot, route with Gold Key lockers | 8 | 5 | 6 | 4 | 3 |
+| Hovertruck Repair Depot, route with regular lockers only | 5 | 3 | 4 | 2 | 0 |
+| Cargo Field, routes with one locker | 1 | 1 | 1 | 0 | 0 |
+| Cargo Field, route with ten lockers | 10 | 9 | 12 | 1 | 2 |
+| Street Palisade, full layout | 5 | 6 | 4 | 6 | 0 |
+| Abandoned Construction, full layout | 5 | 5 | 2 | 0 | 0 |
+
+[measured] The two nine-locker routes above attempt **13** Tier 1 and 2
+draws at Dusted Hover-Evac and **8** at River Street Bridge. Both can
+hold all the room's ordinary Tier 3 and 4 prizes. All of Hovertruck
+Repair Depot's Tier 4 slots are in Gold Key lockers. The five-locker
+route has nowhere to place Tier 4. At PL 3, a military-security room
+with the ordinary Tier 4 recipe enabled requests five or six such
+prizes. A route with zero Tier 4 slots loses every prize that recipe
+successfully picked.
+
+[measured] This happened in play. A Street Palisade Kill Boss job
+reported Tier 4 loot with no matching locker. A River Street Bridge
+Treaty Battle and Treaty Siege Battle reported the same failure for
+both tiers. Those captures establish that the loot can go unplaced.
+They are from a later campaign and give no PL 3 frequency.
+
 #### Tier 1 and Tier 2
 
 [measured] These are the odds for the first draw from each ordinary room
@@ -509,6 +548,21 @@ value multiplier or observed drop rate remains [unverified] in this capture.
   uses `RandomElement` on its tier's list, which selects an index with
   `Random.Range(0, Count)` and leaves the list intact. The separate
   `RoomLootStoryRandom` pass removes Gold boxes from its destination list.
+- The map comparison joins `RoomTypeModel.LevelGUID` to
+  `LootBoxDataModel.LevelGUID`, then counts all four assignment columns.
+  `ProcGenerateRoomRequest` uses the job's route override or picks
+  from its allowed options. `ProcessMissionRequest` keeps a locker
+  if its base path is zero or
+  matches the stage, or if a supplemental `LootBoxAltPathDataModel`
+  row matches the stage. A negative row for that path then removes
+  it. The supplemental join uses both `LevelGUID` and `LootBoxId`.
+  The table's routes appear in `PlayerSpawnModel` rows 170 (Dusted
+  Hover-Evac), 319 (River Street Bridge), 69 and 74 (Hovertruck Repair
+  Depot), and 518–520 (Cargo Field). The full-layout examples are
+  `RoomTypeModel` rows 86 and 81 with `LootBoxDataModel` rows
+  271–275 and 147–151 respectively. Captured warnings are in
+  `Logs/Nov7f.txt` rows 408 and 420, `Logs/Nov7c.txt` rows 441 and
+  446–452, and `Logs/Nov7d.txt` rows 437 and 449–454.
 
 ## Loot group IDs
 
