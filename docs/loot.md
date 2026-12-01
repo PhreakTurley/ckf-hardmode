@@ -140,6 +140,52 @@ Locker - Gamma have Tier 2 + Tier 3 and Tier 2 + Tier 4 respectively.
 Higher-tier slots also appear in regular lockers on this map.
 The mission and path determine which authored slots are in play.
 
+#### How many items go in one locker
+
+[measured] The first pass attempts **one loot entry per active slot**.
+A Tier 1 + Tier 2 locker normally gets one entry from each pool. A Tier 4
+slot tries to place one of the room's Tier 4 prizes, and it stays empty
+if that list has run out. Up to four assignment slots are authored on a
+locker. A loot entry can itself be a stack, such as five crafting cubes.
+
+| PL 3 target | Tier 1 starting candidates | Tier 2 starting candidates | Tier 3 prizes requested per room | Tier 4 prizes requested per room |
+|---|---:|---:|---:|---:|
+| Corporate, including KEMCO | 35 | 58–314 | 5–7 | 4–6 |
+| Military security | 46 | 33–401 | 6 | 5–6 |
+| Gang or syndicate | 34 | 50–327 | 5 | 6 |
+
+[measured] Tiers 1 and 2 share their candidate pools across the stage's
+lockers. The candidate counts include repeated entries, and each active
+slot attempts one draw. The Tier 2 recipe rolls which categories go
+in, so its starting pool size varies.
+
+[measured] Tiers 3 and 4 first build a room-wide list of prizes. The
+table counts requested prizes for the ordinary recipe when that tier
+is enabled. For example, military security's six Tier 3 prizes are
+**one research file, two stacks of crafting cubes, two CredChips, and
+one piece of gear**. If a category has no eligible item at the
+requested PL, that request can produce fewer prizes. The ordinary
+Tier 4 recipe trims its request list to six before choosing items.
+
+[measured] After the first pass, an ordinary leftover Tier 3 or Tier 4
+prize picks randomly among slots that successfully placed an item of
+that tier. Each filled slot gives its box one chance to receive the
+next extra, and the chosen slot stays eligible. A box can receive
+several extras. If a tier has only one successful slot, it gets every
+ordinary leftover of that tier. A tier with no successful slot has no
+destination for its ordinary leftovers. Key items have their own
+fallback rules.
+
+For example, River Street Bridge has four authored Tier 3 slots. On a
+PL 3 military security job with all four eligible and the ordinary six
+Tier 3 prizes, each slot gets one prize in the first pass. The two
+remaining prizes independently pick among the four filled slots. A
+locker with one such slot averages **1.5 Tier 3 entries**. Its chances
+of ending with one, two or three Tier 3 entries are **56.25%**,
+**37.5%** and **6.25%**. If the path leaves just one successful Tier 3
+slot, it gets all six. Mission-specific items can add entries apart
+from the tier passes.
+
 #### Tier 1 and Tier 2
 
 [measured] These are the odds for the first draw from each ordinary room
@@ -163,15 +209,15 @@ CredChip. The gang or syndicate Tier 1 denominations are $1k, $5k and $10k.
 
 | Tier 2 target | Blueprint | Ready-to-use gear | File | Consumable | CredChip or crafting cubes |
 |---|---:|---:|---:|---:|---:|
-| Corporate, including KEMCO | 52.5% | 22.8% | 14.4% | 4.6% | 5.7% |
-| Military security | 42.9% | 37.5% | 11.5% | 8.1% | 0.0% |
-| Gang or syndicate | 42.1% | 13.6% | 30.8% | 12.5% | 0.9% |
+| Corporate, including KEMCO | 43.1% | 27.3% | 17.3% | 5.5% | 6.8% |
+| Military security | 39.4% | 39.8% | 12.2% | 8.6% | 0.0% |
+| Gang or syndicate | 38.0% | 14.5% | 33.0% | 13.5% | 1.0% |
 
 [measured] Building the Tier 2 pool adds a ready-to-use gear category on
 every corporate or military security room using the ordinary recipe.
 Gangs and syndicates add one about half the time. The military security
-pick favours weapons. Weapons alone make up **17.4%** of its first Tier 2
-draw, compared with **6.6%** for corporate and **2.7%** for gang or syndicate.
+pick favours weapons. Weapons alone make up **18.5%** of its first Tier 2
+draw, compared with **7.9%** for corporate and **2.9%** for gang or syndicate.
 Weapon, attachment, armor and blueprint entries drawn from Tier 1 or
 Tier 2 leave the pool. A second entry for the same item can still roll.
 Files, consumables, CredChips and cubes return to the pool.
@@ -325,9 +371,10 @@ assignment slots are:
 | Basic, 478 boxes | 245 | 123 | 63 | 40 | 7 |
 | Gold Key, 47 boxes | 11 | 9 | 13 | 14 | 0 |
 
-[measured] The factory places a stage's explicit `RoomLootStoryRandom`
-entries in Gold Key boxes when those boxes are available. There is also
-Gold-specific handling for Tier 3 picks. If the Tier 3 roller returns one
+[measured] The stage's explicit `RoomLootStoryRandom` entries use
+regular lockers. The factory removes Gold Key boxes from that pass's
+destination list. Gold boxes have special handling for Tier 3 picks.
+If the Tier 3 roller returns one
 of the key-item rows 1–3 for a Gold box, that slot skips it. The leftover
 Tier 3 pass sends those key rows to basic boxes when a compatible one is
 available. Ordinary files inside Gold lockers still go through
@@ -448,6 +495,20 @@ value multiplier or observed drop rate remains [unverified] in this capture.
   Class is `MissionLootModel` row 101010. The same ordinary weapon
   group contributes 16 of 39 rows at PL 4+ for corporate targets,
   7 of 30 for military security, and 0 of 25 for gangs or syndicates.
+- PL 3 candidate counts use each selected group's complete starting list
+  in `ProcessMissionRequest`, before any draw. For Tier 2, enumerate the
+  recipe's category branches in `ProcGenerateLootLists` and resolve each
+  group with `ReadMissionLootsByGroup`. The blueprint helper
+  `ProcGenerateBlueprintLoot` writes its third argument to
+  `MissionGroupCount`. Its result uses the default `PowerLevelOffset`
+  of zero. The Tier 3 and 4 request counts
+  sum `MissionGroupCount` in those recipes after the request-list trim.
+  River Street Bridge has Tier 3 slots in `LootBoxDataModel` rows 284,
+  286, 287 and 290. For overflow, `ProcessMissionRequest` records one
+  box-list entry per successful assignment. Each surplus non-key prize
+  uses `RandomElement` on its tier's list, which selects an index with
+  `Random.Range(0, Count)` and leaves the list intact. The separate
+  `RoomLootStoryRandom` pass removes Gold boxes from its destination list.
 
 ## Loot group IDs
 
