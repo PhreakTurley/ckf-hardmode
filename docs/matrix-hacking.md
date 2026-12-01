@@ -105,12 +105,23 @@ locale and the installed game.
   `TryToPlaceLootListInMatrixNodes`, and
   `RulesUtil.CalculateMatrixLootItemsPerDatawarehouse` and
   `CalculateMatrixLootItemsPerFinancial`.
-- [measured] Ordinary rolled file and account PL comes from unscaled mission
-  PL `P`. The factory uses `max(1, floor(0.75P) + d(floor(0.25P)))`,
-  with zero added for a zero-sided die. For example, unscaled PL 7 rolls PL 6
+- [measured] To stock an ordinary file, the factory uses unscaled mission
+  PL `P` and rolls `max(1, floor(0.75P) + d(floor(0.25P)))`, with zero
+  added for a zero-sided die. For example, unscaled PL 7 rolls PL 6
   and unscaled PL 9 rolls PL 7–8. A template can set file PL explicitly.
-  Evidence: `MatrixFactory.ProcessMatrixRequest`,
-  `GameMissionModelBase.PowerLevelUnscaled`, and `MathUtil.RollWeightedHeavy`.
+  Evidence is `MatrixFactory.ProcessMatrixRequest` and
+  `MathUtil.RollWeightedHeavy`.
+- [measured] The factory seeds ordinary accounts with the same PL roll.
+  When a node is read for download, the query joins the host row to
+  the authored account. Both tables name the column `PowerLevel`.
+  The later column wins, so the downloaded account carries its own
+  authored PL and the ordinary sale value stays flat across mission PL.
+  Files preserve the rolled PL because their authored column is
+  `MinimumPowerLevel`. Evidence is `GameDb.ReadGameMatrixHostAccounts`
+  (node overload), `ReadGameMatrixHostFilesByNode`,
+  `SQLiteStatement.GetColumnIndex`, and the account download in
+  `View_MatrixPlayer.ConnectToMatrixNode`.
+  [Average values by target](loot.md#average-value-of-a-matrix-drop)
 - [measured] The ordinary file and account rarity calls take zero gameplay
   inputs. Each call makes up to three 1–100 draws and advances the rarity
   one tier on 50 or higher. Per draw through this helper, that gives 49.00%
