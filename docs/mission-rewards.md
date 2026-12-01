@@ -55,7 +55,10 @@ Evidence tags: [measured] means reproduced from a dump or probe. [fitted] means 
 - **XP is per merc.** A 1-merc mission also loses the SimStream share (`Mission.Completion.SimStream.TooFew`).
 - **The Bonus column.** `CalculateMissionBonus` is the unit that secondary objectives are denominated in.
 - **Loot tiers.** The same sweep records loot tiers per PL (Datawarehouse 1→4, Processor 0→2, Financial 1→4, Manufactorium 1→3 across PL 0–10).
-- **Matrix loot values.** [measured] `CalcluateMatrixLootFileValue` and `CalculateMatrixLootAccountValue` are identity functions. Matrix file and account credit value does not scale with power level. Do not patch them (see [`gotchas.md`](gotchas.md)).
+- [measured] The `RulesUtil.CalcluateMatrixLootFileValue` and
+  `CalculateMatrixLootAccountValue` helpers return their base values unchanged.
+  Cold Storage base prices are computed separately when selling.
+  [Matrix sale prices](matrix-hacking.md#loot-quality)
 
 ### Payout composition
 

@@ -5,37 +5,174 @@ token-inject families. Mission payment is a separate path documented in
 [`mission-rewards.md`](mission-rewards.md). Rule-engine row editing is documented
 in [`rule-engine.md`](rule-engine.md) and [`overlays.md`](overlays.md).
 
-Facts here are [measured] from the dumped tables and `_id_constants.csv` unless tagged otherwise.
+## Mission generation
 
-## Data tables
+The native findings are [measured] from the Windows `GameAssembly.dll` in
+Steam build 27018064. Static rows come from the developer's
+[content database](static-data.md), `Official/data.db`. The campaign examples
+come from the September `sheets/raw-save` capture.
 
 | Table | Database | Holds |
 |---|---|---|
-| `MissionLootModel` | DataDb | The drop table: what a mission can drop |
-| `LootBoxDataModel` | DataDb | Placement only: where crates sit and their tier |
-| `LootBoxAltPathDataModel` | DataDb | Alt-path variants of the above. CKFDataDump skips it while `[Dump] SkipIrrelevantTables` is on (the default) |
-| `GameMissionLootModel` | GameDb | What this save's missions actually dropped |
-| `GameMissionRewardModel` | GameDb | Per-save mission rewards |
+| `MissionLootModel` | DataDb | Candidate rows keyed by `MissionLootId`, grouped by `LootGroupId` |
+| `LootBoxDataModel` | DataDb | Box placement, map box ID, box type, four assignment slots and an optional loot ID |
+| `LootBoxAltPathDataModel` | DataDb | Alternate-path box membership by map GUID and box ID |
+| `GameMissionLootModel` | GameDb | Generated locker contents by mission, room and box |
+| `GameMatrixHostFileModel`, `GameMatrixHostAccountModel`, `GameMatrixHostBlueprintModel` | GameDb | Generated contents by host and node |
 
-Loot lists are rolled when a mission is generated. An edit applies only to missions generated after it, not to missions already on the board.
+The `LootAssignmentType` enum is Red Key (1), Blue Key (2), Gold Key (3),
+Random Tier 1 (4), Exact (5), None (6), Random Tier 2 (7), Random Tier 3 (8)
+and Random Tier 4 (9). These are assignment slots on a box placement.
 
-### `MissionLootModel`
+[measured] For procedural jobs, `MissionFactory.ProcGenerateLootLists` builds
+the room's requests. `ProcessMissionRequest` resolves the pools, matches
+placements on the selected map and path, and persists the contents. Opening a
+locker reads its existing rows through `BasicLootBox.GetLootBoxItems` and
+`GameDb.ReadGameMissionLootsByLootBox`. Trese Brothers also confirmed that
+jobs generated before a loot-table update keep their existing loot.
+[Developer confirmation](https://steamcommunity.com/app/1021210/eventcomments/4522262793490092735/#c4522263004097452180)
 
-- **Rows.** A row is a `(LootGroupId, LootTypeId, LootKey)` triple. `LootTypeId = 3` is `LootTypes.File`, and `LootKey` is then a `MatrixFileId`.
-- **Filters.** `PowerLevel` (PL 0–10 in shipped data) and `Rarity` (0–3) act as filters. `0` means no gate.
-- **Weighting.** Weighting is by row count: a duplicate row doubles that entry's share. The shipped data already does this.
+### Faction affinity
 
-### `LootBoxDataModel`
+[measured] The ordinary physical recipe branches on the opposing faction's
+`FactionClass`. For example, the Tier 1 corporate branch requests corporate
+files (3000, 3003), nano items (1009, with a +2 PL offset), CredChips (4000)
+and NBS (5002). The criminal branch requests criminal files (3001, +1),
+street drugs (1003, +1), lower-denomination CredChips (4001) and NBS (5001).
+These are inputs to the tier pool. The box's assignment slots draw from that
+pool. Evidence is `MissionFactory.ProcGenerateLootListsFromProcGenRequest`
+and `ProcGenerateLootLists`, `FactionModel` rows 4 and 15, and the named
+`MissionLootModel` groups. The developer's faction rebalance gives a
+separate Milsec example with more ready-to-use gear and fewer blueprints.
+[Trese Brothers' loot rebalance](https://steamcommunity.com/games/1021210/announcements/detail/580514905803724097)
 
-- **Contents.** 490 rows. The table does not name a loot group.
-- **`LootAssignmentType`** is one of: `RedKey = 1`, `BlueKey = 2`, `GoldKey = 3`, `RandomTier1 = 4`, `Exact = 5`, `None = 6`, `RandomTier2 = 7`, `RandomTier3 = 8`, `RandomTier4 = 9`.
-- **Usage:** RandomTier1 244, RandomTier2 124, RandomTier3 66, RandomTier4 49, RedKey 6, BlueKey 1.
-- **`MissionLootId`.** It is 0 on 486 rows; the four exceptions are the key items.
-- **Tier to group.** The tier becomes a concrete `LootGroupId` at generation time, in `ProcGenerateLootLists` / `ProcGenerateLootListsFromProcGenRequest`. That choice is made in code, not data.
+### Power Level and rarity
+
+- [measured] A group request looks up `PowerLevelUnscaled +
+  MissionLootRequestModel.PowerLevelOffset`, with the lookup ceiling clamped
+  to 0–10. For the initial lookup, the candidate band is as follows. Rows
+  with `MissionLootModel.PowerLevel = 0` are always eligible for that group.
+  Evidence is `MissionFactory.ProcessMissionRequest` and
+  `DataDb.ReadMissionLootsByGroup`.
+
+  | Lookup PL after applying the group offset | 0–1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | Initial candidate PL band | 0–1 | 0–2 | 1–3 | 2–4 | 2–5 | 3–6 | 4–7 | 5–8 | 6–9 | 6–10 |
+
+- [measured] On a sparse pool, the factory retries the same group with a
+  wider window, which can lower the floor. Room Tier 1 retries at three rows
+  or fewer. The Room Tier 3 and Tier 4 group paths retry on an empty pool.
+  The November capture logged nine retries for group 2000. Evidence is
+  `MissionFactory.ProcessMissionRequest`, `DataDb.ReadMissionLootsByGroup`,
+  and `Logs/Nov29.txt` lines 4057–4065.
+  [Trese Brothers' high-PL loot update](https://steamcommunity.com/games/1021210/announcements/detail/571520933631623654)
+- [measured] `MissionLootModel.Rarity` controls a candidate's weight in the
+  physical tier rollers. The weights are 6 at rarity 0, 3 at rarity 1, 2
+  at rarity 2 or 3, and 1 otherwise. File candidates enter those rollers
+  at weight 3. The rollers key on candidate position, so two otherwise
+  identical rows contribute twice the initial weight of one where both
+  enter the roller. Evidence is `MissionFactory.ProcessMissionRequest`
+  and `CalculateLootWeightFromRarity`.
+- [measured] A physical file gets a fresh rarity roll and its own item PL
+  from unscaled mission PL `P`. The ordinary roll is
+  `max(1, floor(0.75P) + d(floor(0.25P)))`, with zero added for a
+  zero-sided die. At mission PL 7 that gives file PL 6. The file's stored
+  faction is the opposing faction. Evidence is
+  `MissionFactory.FinalizeMissionLootModel`, `MathUtil.RollWeightedHeavy`
+  and `MathUtil.RollRarity`.
+
+### What sets a locker's value
+
+[measured] The room request supplies the candidate groups and, for Tier 3
+and Tier 4 group requests, the number of picks. The map supplies compatible
+slots. Boxes can carry several entries because the factory processes up to
+four assignment slots per box. It also has a pass for placing leftover
+Tier 3 and Tier 4 picks. A missing tier slot can leave authored loot without
+a matching box. Evidence is `MissionFactory.ProcessMissionRequest`,
+`LootBoxDataModel`, and `Logs/Nov7f.txt` line 420.
+
+[measured] CredChip group 4001 contains $1k, $5k and $10k. Group 4002
+contains $5k, $10k and $25k. Group 4003 contains $10k, $25k, $50k and
+$100k. All those rows have PL 0. At victory the Credits branch pays the
+row's `LootKey` directly. The File branch uses the key as a `MatrixFileId`
+and stores ordinary files in the same model as Matrix downloads. File PL
+and rarity enter the Cold Storage base price. Evidence is
+`MissionLootModel` rows 406–415, the `CredChip.Name.*` locale keys,
+`View_MissionRoomVictoryReward.UpdateLoots` and
+`GameFileDownloadModel.CalculateBasePrice`.
+[Cold Storage pricing](matrix-hacking.md#loot-quality)
+
+### Gold Key areas
+
+[measured] `GoldKeyLootBox` is the map box type. The `GoldKey` assignment
+enum is a separate slot for the key item. The static data has 47 Gold Key
+boxes across 16 map GUIDs, with 2–4 authored boxes on each. The primary
+assignment slots are:
+
+| Box type | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Red or Blue Key |
+|---|---:|---:|---:|---:|---:|
+| Basic, 478 boxes | 245 | 123 | 63 | 40 | 7 |
+| Gold Key, 47 boxes | 11 | 9 | 13 | 14 | 0 |
+
+[measured] The factory places a stage's explicit `RoomLootStoryRandom`
+entries in Gold Key boxes when those boxes are available. There is also
+Gold-specific handling for Tier 3 picks. If the Tier 3 roller returns one
+of the key-item rows 1–3 for a Gold box, that slot skips it. The leftover
+Tier 3 pass sends those key rows to basic boxes when a compatible one is
+available. Ordinary files inside Gold lockers still go through
+`FinalizeMissionLootModel` and its normal file rarity roll. Evidence is
+`MissionFactory.ProcessMissionRequest`, its Gold-box predicate, and
+`MissionLootModel` rows 1–3.
+
+[measured] In the captured PIANO RUN, Gold box 9 on River Street Bridge
+contained a Common (rarity 0) Underworld Analysis file at PL 6. The join is
+`GameMissionLootModel` row 1851 to `GameMissionRoomModel` row 131,
+`RoomTypeModel` row 119 and `LootBoxDataModel` row 290 at map GUID
+`8e8b23d9`. The shipped locale describes pre-mission Leverage as the
+route to the Gold Key. Trese Brothers described Common loot in these boxes
+as unintended and has shown that a Gold Key area can also contain a
+Matrix host. Evidence for access is
+`Official/en-US.json`, `Mission.Doors.GoldKey.LeverageRule`.
+[Developer response on Common drops](https://steamcommunity.com/app/1021210/discussions/0/845132622315295371/#c845132622315298684)
+[Hovertruck Repair Depot announcement](https://steamcommunity.com/games/1021210/announcements/detail/505066838869148161)
+
+### Physical loot versus Matrix hosts
+
+| | Physical locker | Matrix host |
+|---|---|---|
+| Ordinary pool | Room tier and faction-class recipe, drawing from `MissionLootModel` | Host and node type, drawing from faction-appropriate file/account groups and lootable blueprints |
+| Stocking | Physical gear, consumables, CredChips, NBS, file chips and blueprints | File, account and blueprint slots, plus authored or supplemental placements |
+| Item PL | Group offset changes eligibility. Physical files get a separate PL roll | Ordinary files and accounts use the same unscaled PL roll as physical files. Blueprint rows carry their own PL |
+| Specific faction | Physical file provenance is set from `AgainstFactionId` | Ordinary blueprints allow `BlueprintModel.Faction = 0` or the exact `AgainstFactionId` |
+
+- [measured] For ordinary Matrix files, corporate classes 1 and 2 use file
+  group 1, with KEMCO using group 5 instead. For other corporate targets,
+  group 6 (source code) opens above unscaled PL 5. Criminal classes 4 and 5
+  use group 3. Milsec class 3 draws from groups 2 and 4. The ordinary
+  Matrix blueprint cap is unscaled PL +1 for corporate classes 1 and 2
+  and −2 for criminal classes 4 and 5, clamped to 1–10 for those branches.
+  Evidence is `MatrixFactory.ProcessMatrixRequest`, `BuildFileRoller`,
+  `BuildAccountRoller`, `BuildBlueprintRoller`,
+  `DataDb.ReadBlueprintsByPowerLevel`, and `FactionModel` rows 4, 7, 15
+  and 16. [Matrix node stocking and sale prices](matrix-hacking.md#loot-quality)
+- [measured] ALLEYWAY CALL had unscaled PL 9 and scaled PL 18. Its basic
+  box 4 and Matrix host 137 both held Research Report IV at PL 8. The
+  physical copy was rarity 1 and the host copy was rarity 0. Evidence is
+  `GameMissionModel` row 118, `GameMissionRoomModel` row 136,
+  `GameMissionLootModel` row 1904, `GameMatrixHostModel` row 137,
+  `GameMatrixHostFileModel` row 791, `LootBoxDataModel` row 105,
+  `MissionLootModel` row 3013 and `MatrixFileModel` row 74.
+
+The campaign capture establishes stored outcomes. Its table sweep retains
+observed rows, with no roll-by-roll trace or repeated sample of otherwise
+identical Gold Key and ordinary locker assignments. A universal Gold Key
+value multiplier or observed drop rate remains [unverified] in this capture.
 
 ## Loot group IDs
 
-`_id_constants.csv` lists 62 groups: 48 `MissionLootGroupIds` and 14 `MatrixMissionLootGroupIds`. Read it before picking a `LootGroupId`. Other families:
+[measured] The shipped `MissionLootModel` has 186 distinct group IDs.
+The capture's `_id_constants.csv` names 48 `MissionLootGroupIds` and
+14 `MatrixMissionLootGroupIds`.
 
 | Family | Ids |
 |---|---|
@@ -126,8 +263,8 @@ through the safehouse and V-Chip groups [measured].
 ### Rule-engine levers
 
 1. Add `MissionLootModel` rows (`LootTypeId = 3`, `LootKey` 149–158) to an existing group. For example, adding them to 3001 gives the same criminal-file exposure Keros and Samdara have.
-2. Duplicate rows to reweight, as the shipped data does for Samdara in 30003/30004.
-3. Raise `PowerLevel` / `Rarity` on the V-Chip rows. This gates parts rather than loosening them.
+2. Duplicate candidate rows to increase their pool weight. Groups 30003/30004 already contain repeated Samdara entries.
+3. Raise `PowerLevel` to change candidate eligibility. Raising `Rarity` only changes weight in rollers that use the row's rarity.
 4. Adjust `MatrixFileModel.MinimumPowerLevel` to change the file PL floor for
    Matrix loot-list placement.
 5. Edit `MatrixFileSetModel`. Setting `MatrixFileId4/5` to 0 turns a five-part chip into a three-part chip.
