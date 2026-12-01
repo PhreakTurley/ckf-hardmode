@@ -4,10 +4,10 @@ The host's color is its Security rating. Q-Sec AI is its Response rating.
 Procedural generation uses Matrix Power Level for both ratings and for the
 starting IC. Ordinary file and account rarity uses a separate roll.
 
-Native findings below are [measured] from the shipped Windows
-`GameAssembly.dll` in Steam build 26999301. Table findings use the maintainer's
-developer-provided [static data](static-data.md). Names come from its English
-locale and the installed game.
+Native findings are [measured] from the shipped Windows `GameAssembly.dll`.
+The defense analysis uses Steam build 26999301. Ordinary stocking and
+host values use build 27018064. Table findings use the developer-provided
+[static data](static-data.md) and its English locale.
 
 ## What the host color changes
 
@@ -89,15 +89,32 @@ locale and the installed game.
 
 ## Loot quality
 
-- [measured] Ordinary node stocking combines template placements with random
-  draws. Data and financial nodes draw from file and account groups suited to
-  the opposing faction. Manufacturing nodes can draw blueprints, and SPUs
-  have a mixed loot path. Random blueprints use a pool of lootable blueprint rows
-  capped by unscaled mission PL with a faction-class adjustment. Each blueprint
-  carries the PL and rarity authored on its `BlueprintModel` row. Evidence:
-  `MatrixFactory.ProcessMatrixRequest`, `BuildFileRoller`,
-  `BuildAccountRoller`, `BuildBlueprintRoller`, and
-  `DataDb.ReadBlueprintsByPowerLevel`.
+[measured] The game stocks the host when it generates the job. The
+template supplies the node layout and can specify fixed loot. The
+ordinary pass then makes these rolls, drawing from one host-wide pool
+for each loot type. A random pick leaves its pool for the rest of
+that host.
+
+| Node | Ordinary stock |
+|---|---|
+| Data Warehouse or Data Fortress | One file draw |
+| Financial Hub or Financial Fortress | One account draw |
+| Manufacturing Store or Manufacturing Vault | One blueprint draw |
+| SPU | 25% file, 12.5% account, 12.5% blueprint, 50% empty |
+
+[measured] A roll is empty if its pool runs out. This can happen on
+account-heavy layouts against gangs and syndicates, which have six
+ordinary account candidates. The first three pairs of nodes each use
+the same ordinary loot rule as their counterpart. Host Security and
+Response ratings control defenses.
+
+Evidence is `MatrixFactory.ProcessMatrixRequest`, the node dispatch at
+RVA CD7AA5, the SPU roll at CD7ACE, and the three host-wide builders
+`BuildFileRoller`, `BuildAccountRoller` and `BuildBlueprintRoller`.
+The seven node names come from `MatrixNodeTypeModel` rows 8–10, 12
+and 16–18 and their English names. The six-account pool comes from
+`BankAccountModel` and `DataDb.ReadBankAccounts`.
+
 - [measured] Supplemental loot lists also use unscaled mission PL for
   per-node placement limits. For data warehouse and financial nodes,
   the limit is 1 at PL 1–3, 2 at PL 4–5, 3 at PL 6–8, and 4 at PL 9–10.
@@ -138,6 +155,103 @@ locale and the installed game.
   Common, Rare, Epic, Legendary, the first multipliers are 0.40, 1, 1.5 and 2
   for files and 0.50, 1, 1.5 and 2 for accounts. Evidence:
   `GameFileDownloadModel.CalculateBasePrice` and `GameBankAccountModel.BasePrice`.
+
+### Ordinary blueprint value by opponent
+
+[measured] For blueprints, the game samples up to 50 lootable plans
+at or below a faction-adjusted ceiling. From that sample it retains
+plans available to every faction and plans tagged to the exact
+target. Each retained plan has equal weight and keeps its own PL
+and rarity. The ceiling is mission PL +1 for corporate targets and
+KEMCO, mission PL for military security, and mission PL −2 for gangs
+and syndicates, within PL 1–10.
+
+[measured] The table gives the mean base sale price in thousands of
+credits for a fresh blueprint, by representative opponent. Files
+and accounts have their own [per-drop averages](loot.md#average-value-of-a-matrix-drop).
+
+| Mission PL | Warner-Braun | Brave Star | Que Milieu | KEMCO Salvage |
+|---:|---:|---:|---:|---:|
+| 1 | 6.3 | 5.8 | 5.8 | 6.3 |
+| 2 | 9.2 | 6.3 | 5.8 | 9.2 |
+| 3 | 14.7 | 9.2 | 5.8 | 14.7 |
+| 4 | 20.7 | 15.2 | 6.3 | 20.7 |
+| 5 | 31.4 | 21.7 | 9.2 | 30.7 |
+| 6 | 38.3 | 31.5 | 14.7 | 37.7 |
+| 7 | 48.1 | 38.4 | 20.7 | 47.6 |
+| 8 | 55.0 | 48.1 | 30.7 | 54.4 |
+| 9 | 70.1 | 54.9 | 37.7 | 69.7 |
+| 10 | 70.1 | 70.0 | 47.6 | 69.7 |
+
+[measured] The value includes all remaining uses on a fresh plan.
+Weapons, merc armor and attachments are priced at 20% of listed
+blueprint cost. Consumable plans use 30% of listed cost per remaining
+use. The other lootable blueprint classes use 30% of listed cost.
+The game truncates the result. At PL 10 the six megacorps span
+$69.7k–$73.4k per plan, with Rook at $73.4k.
+
+Evidence is `BuildBlueprintRoller`, the 50-row overload of
+`DataDb.ReadBlueprintsByPowerLevel`, `BlueprintModel` in
+the official database, the blueprint download callback of
+`View_MatrixPlayer.ConnectToMatrixNode` and
+`GameBlueprintModel.get_BaseSalePrice`. The download sets the
+use counter to zero. The figures average the base sale figure
+of eligible plans, since each retained plan is equally likely.
+
+### Ordinary haul by host layout
+
+[measured] Once the size of a procedural loot host is set, the game
+picks uniformly from that size's templates. Security-control and
+CPU-objective hosts can use other template lists. The following
+counts include the SPU odds and average over the plain loot
+templates of each size.
+
+| Loot host layout | Templates | Files | Accounts | Plans |
+|---|---:|---:|---:|---:|
+| Small | 7 | 1.86 | 1.43 | 0.71 |
+| Medium | 9 | 3.81 | 2.07 | 1.40 |
+| Large | 7 | 3.75 | 2.80 | 2.23 |
+| Edge Processing Host example | 1 | 1.25 | 2.13 | 0.13 |
+| Data Cache Host example | 1 | 4.75 | 1.38 | 2.38 |
+
+[measured] The table below estimates the total base sale value of all
+ordinary downloads in thousands of credits. Each cell is **small /
+medium / large**. It combines file and account prices with fresh plan
+prices, and assumes a full clear of the chosen layout.
+
+| Mission PL | Warner-Braun | Brave Star | Que Milieu | KEMCO Salvage |
+|---:|---:|---:|---:|---:|
+| 1 | 53.7 / 99.7 / 112.4 | 46.4 / 85.5 / 97.4 | 46.5 / 84.1 / 97.5 | 40.1 / 71.9 / 85.0 |
+| 2 | 55.7 / 103.8 / 118.9 | 46.7 / 86.2 / 98.5 | 46.5 / 84.1 / 97.5 | 42.2 / 75.9 / 91.4 |
+| 3 | 62.7 / 117.7 / 137.3 | 51.3 / 95.3 / 110.0 | 48.8 / 88.8 / 102.1 | 47.7 / 87.1 / 107.1 |
+| 4 | 73.2 / 138.9 / 163.3 | 60.8 / 114.4 / 133.9 | 53.9 / 99.1 / 112.7 | 55.9 / 103.4 / 128.3 |
+| 5 | 80.9 / 153.9 / 187.2 | 65.4 / 123.6 / 148.4 | 55.9 / 103.2 / 119.1 | 63.0 / 117.4 / 150.6 |
+| 6 | 91.9 / 176.1 / 214.9 | 75.4 / 143.4 / 176.3 | 62.6 / 116.5 / 136.9 | 83.1 / 158.1 / 196.7 |
+| 7 | 101.6 / 195.4 / 242.2 | 82.3 / 157.1 / 195.6 | 68.7 / 128.6 / 154.0 | 92.4 / 176.5 / 223.1 |
+| 8 | 111.3 / 214.8 / 267.1 | 93.0 / 178.5 / 225.0 | 79.3 / 149.7 / 183.3 | 101.2 / 194.2 / 246.5 |
+| 9 | 122.1 / 236.0 / 300.9 | 97.9 / 188.1 / 240.2 | 84.3 / 159.5 / 198.9 | 112.1 / 215.6 / 280.4 |
+| 10 | 125.3 / 242.6 / 307.4 | 111.2 / 214.4 / 278.9 | 93.6 / 178.1 / 225.6 | 114.7 / 221.0 / 285.8 |
+
+[measured] A captured PL 9 Warner-Braun job had two different
+layouts in one room. The **Security Badge AccessPort** layout has
+two data nodes, three manufacturing nodes and two SPUs. Its
+ordinary haul averages **$305.4k** at that PL. The **Systems
+Control Host** layout has two data nodes, five financial nodes,
+two manufacturing nodes and one SPU, for **$275.3k**. The first
+layout offers fewer downloads on average and its extra blueprint
+slot is worth more. These are estimates for the recorded layouts
+using ordinary stocking and base sale prices.
+
+Layout evidence is build 27018064's
+`MissionFactory.ProcGenerateMatrixHosts`,
+`ProcGenerateHostLootTemplate` and the native `MatrixFactory`
+template builders for each selected key. The four example layouts
+match every node in order in the repository's September
+`GameMatrixHostModel` and `GameMatrixNodeModel` captures for host
+rows 133–134 and 137–138. `GameMissionModel` row 118 gives the
+shared opponent and mission PL for the last two. Expected counts
+cap each draw type at the size of its host pool, including the
+random number of eligible blueprints in the 50-row sample.
 
 See [Loot](loot.md) for mission loot groups, file sets, and the Hacking Station
 injection families.
