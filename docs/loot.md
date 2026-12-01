@@ -446,6 +446,45 @@ and rarity enter the Cold Storage base price. Evidence is
 `GameFileDownloadModel.CalculateBasePrice`.
 [Cold Storage pricing](matrix-hacking.md#loot-quality)
 
+### When missions raise loot PL
+
+[measured] The verified boosts widen or shift the eligible PL band
+for a particular pool. Weapons, armor and blueprints keep their own
+item PL. Ordinary physical and Matrix loot start from the job's
+unscaled PL, then apply the relevant pool's rules.
+
+| Where | What changes |
+|---|---|
+| Ordinary procedural lockers | The opponent and loot category set the offset. For the shared Tier 4 ready gear roll, corporate targets use mission PL +2, military security +1, and gangs or syndicates +0. |
+| Shadow Site prize lockers | The game rolls +2 or +3 with equal chances for the batch of special prizes selected for the second stage. It chooses a prize from each selected pool using the boosted PL. |
+| Plan B and Black Site Splicing | A special Tier 2 locker pool looks up medical blueprints at mission PL +1. On a PL 3 run the Medical Kit and Medi-Cloud plans qualify at item PL 4. |
+| Ordinary Matrix manufacturing nodes | The blueprint ceiling is mission PL +1 for corporate targets and KEMCO, mission PL for military security, and mission PL −2 for gangs and syndicates. |
+| Extra Matrix stock on procedural jobs | The standard corporate and military-security supplement uses mission PL +1 for its tech and medical plan pool. On a PL 3 military-security job, this admits the PL 4 Medi-Cloud plan. The ordinary manufacturing roll on that host has a PL 3 ceiling. |
+| Cube Run Matrix hosts | The L-Grid Field supplement uses +1 and can include the PL 3 Ion Supercharger plan from mission PL 2. The NanoFab East Apron supplement uses +2 and can include PL 5 Nano-Medical Kit and Bio-Stitch Cloud plans from mission PL 3. |
+
+[measured] For example, a PL 6 Shadow Site rolling the Warner-Braun
+raildart blueprint pool uses a PL 8 or PL 9 lookup. The PL 8 lookup
+can pick a PL 5 Braun Raildart or PL 7 Braun Raildriver blueprint.
+The PL 9 lookup can pick the Raildriver or the PL 9 Braun Railspike
+blueprint. The Railspike has a **25%** chance in this worked pool,
+because the +3 roll and the pick from the two eligible plans each
+have a one-half chance.
+
+[measured] For Matrix files, an ordinary roll gets its own file PL.
+Extra files placed from a loot list can instead pick up a minimum
+PL from the file's definition. In a PL 3 KEMCO host the ordinary
+KEMCO Invoices III is PL 2. The same file placed from the supplemental
+list has a floor of PL 4. Averaging over ordinary rarities, those
+two item PLs are worth $14.50k and $17.05k at base sale prices.
+A pool offset alone can have zero effect. In Loophole Heist, the
+extra host stock looks up +2, and all entries in those pools
+qualify at every lookup PL.
+
+Trese Brothers raised the starting floor of the standard loot lookup
+for high-PL jobs in Update #49. The [shipped lookup bands](#power-level-and-rarity)
+give the current floors. The ordinary Matrix blueprint roller uses
+its own ceiling-only lookup.
+
 ### Gold Key areas
 
 [measured] `GoldKeyLootBox` is the map box type. The `GoldKey` assignment
@@ -631,6 +670,31 @@ value multiplier or observed drop rate remains [unverified] in this capture.
   The corporate consumable plan start levels are from groups
   2000–2002 with the +1 offset. Cash and NBS stacks come from
   `MissionLootModel` rows 400–405, 409–415 and 500–511.
+- For the Shadow Site examples, `BuildMissionRequest_M_PGen_Blacksite`
+  rolls the bonus before it loops through the prize pools. It queries
+  `ReadMissionLootsByGroup` with the unscaled mission PL plus that
+  bonus, picks a random eligible row, and passes the exact loot ID
+  to the second stage. The Raildart, Raildriver and Railspike are
+  `MissionLootModel` rows 9000–9002 joined to `BlueprintModel`
+  and `WeaponModel`.
+- `BuildMissionRequest_M_SynDebts_M0` and
+  `BuildMissionRequest_M_Amnesia_M0` put a +1 medical plan request
+  in Room Tier 2. The two eligible item-PL 4 plans are
+  `MissionLootModel` rows 108 and 111. `ProcGenerateLootLists`
+  adds +1 to the supplemental plan pool shared by corporate and
+  military-security rooms. The PL 4 Medi-Cloud entry is row 311.
+- `BuildMissionRequest_M_BroDear_M1` adds +1 to the first room's
+  Matrix list and +2 to the second room's list. The Ion Supercharger
+  and two PL 5 plans are `MissionLootModel` rows 156, 168 and 169.
+  `BuildMissionRequest_M_SynDebts_M3` requests the two Loophole
+  pools at +2. Both lists contain only PL 0 eligibility rows.
+  `ProcessMissionRequest` resolves those requests against unscaled
+  mission PL plus the offset. `TryToPlaceLootListInMatrixNodes`
+  applies the file minimum before inserting the host row.
+  `MissionLootModel` row 243 points to `MatrixFileModel` row 59
+  for KEMCO Invoices III. `BuildFileRoller` supplies its ordinary
+  KEMCO pool. Its expected sale prices use the ordinary rarity roll
+  and `GameFileDownloadModel.CalculateBasePrice`.
 
 ## Loot group IDs
 
