@@ -1,13 +1,76 @@
 # Matrix hacking
 
 The host's color is its Security rating. Q-Sec AI is its Response rating.
-Procedural generation uses Matrix Power Level for both ratings and for the
-starting IC. Ordinary file and account rarity uses a separate roll.
+Matrix Power Level controls procedural host size and ratings. The
+starting IC count and health use the Matrix difficulty calculation
+during stocking. Ordinary file and account rarity uses a separate roll.
 
 Native findings are [measured] from the shipped Windows `GameAssembly.dll`.
 The defense analysis uses Steam build 26999301. Ordinary stocking and
 host values use build 27018064. Table findings use the developer-provided
 [static data](static-data.md) and its English locale.
+
+## Matrix PL and host size
+
+[measured] Procedural host sizing and the two host ratings use the
+job's scaled **Matrix Power Level**. The difficulty setting of the same
+name supplies the flat Matrix bonus, and Power Level Scale applies
+after that bonus. Some jobs then add their own boost to that Matrix PL,
+with a ceiling of 10.
+
+| Job | Extra Matrix PL |
+|---|---:|
+| Buttoned-Up Havoc | +1 |
+| Pandora's Suitcase | +1 |
+| Cluster Drop | +2 |
+| Midair Bedlam | +2 |
+| Unsecured Assets | +2 |
+
+[measured] The size roll uses that adjusted Matrix PL when the job
+leaves the host's size open.
+
+| Matrix PL | Small | Medium | Large |
+|---|---:|---:|---:|
+| 0–3 | 100% | 0 | 0 |
+| 4–5 | ⅓ | ⅔ | 0 |
+| 6–7 | ⅓ | ⅓ | ⅓ |
+| 8–9 | 0 | ⅔ | ⅓ |
+| 10 | 0 | 0 | 100% |
+
+[measured] A job can set a specific size. The Hacking Station's
+**Counter-intel 1, 2 and 3** loot jobs use **Small, Medium and Large**
+respectively, while their ratings still roll from Matrix PL. The Heist
+CPU variants of Skyrise Data Site and Skyrise Haven force their
+secondary control host to Small. A map can also name a fixed
+template. The Hospital Rooftop's authored host uses a Medium corporate
+layout.
+
+[measured] With size set, the host's purpose selects the layout pool.
+Standard loot, solo Spike CPU, and the different security-control
+host combinations have separate pools. The game chooses a template
+uniformly from the eligible pool. The standard loot pools have
+7 Small layouts with 9–14 nodes, 9 Medium layouts with 16–19 nodes,
+and 7 Large layouts with 19–23 nodes.
+
+[measured] Ordinary file and blueprint rolls still use unscaled
+mission PL, and account values use the account's own PL. A boost
+from Matrix PL 3 to 5 changes an open size roll from guaranteed Small
+to a two-thirds chance of Medium. This changes the number and mix of
+downloads by changing layouts.
+
+Evidence is Steam build 27018064's
+`ConfigureProcGenPowerLevels`, `GameDifficultyModel.CalculatePowerLevel`,
+`AdjustScaledMatrixPowerLevel`, and `ProcGenerateMatrixHosts`.
+`BuildMissionRequest_M_PGen_Hack` applies the first three named boosts.
+`BuildProcRequestFromDatabase` reads the last two from
+`Official/data.db` `MissionModel` rows 8 and 10. The size roll is
+`ProcGenerateMatrixHostSize` with a d3 and its PL jump table.
+`BuildMissionRequest_M_PGen_HackingStation` assigns the loot tier,
+and `ProcGenerateSpecificRoom` writes that tier into the loot host's
+size. Its Skyrise secondary-host branches write Small. The fixed
+Hospital Rooftop template is `MatrixHostDataModel` row 3 joined to
+`RoomTypeModel` row 115 by `LevelGUID`. The ordinary layout lists
+are in `ProcGenerateHostLootTemplate`.
 
 ## What the host color changes
 
@@ -200,11 +263,8 @@ of eligible plans, since each retained plan is equally likely.
 
 ### Ordinary haul by host layout
 
-[measured] Once the size of a procedural loot host is set, the game
-picks uniformly from that size's templates. Security-control and
-CPU-objective hosts can use other template lists. The following
-counts include the SPU odds and average over the plain loot
-templates of each size.
+[measured] These counts include SPU odds and average over the
+standard loot templates for each [host size](#matrix-pl-and-host-size).
 
 | Loot host layout | Templates | Files | Accounts | Plans |
 |---|---:|---:|---:|---:|
