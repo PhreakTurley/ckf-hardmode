@@ -125,6 +125,95 @@ consumable on this draw. The corporate chance is 16.5% and the
 gang or syndicate chance is 14.6%. The full job haul also depends on
 how many slots and nodes the map gives you.
 
+### PL 3 locker odds by faction
+
+[measured] The map gives each locker up to four assignment slots.
+A slot can request one of four loot tiers or a key or other specific
+item. The room builds the loot pools for the mission's target. Multiple
+slots on one locker can draw from the same tier, or from different
+tiers.
+
+On **River Street Bridge**, whose map minimum is PL 3, the Security
+Cabinet has a Tier 1 and a Tier 2 slot. The ordinary Secured Box has a
+single Tier 4 slot. Behind the Gold Key door, the two lockers labelled
+Locker - Gamma have Tier 2 + Tier 3 and Tier 2 + Tier 4 respectively.
+Higher-tier slots also appear in regular lockers on this map.
+The mission and path determine which authored slots are in play.
+
+#### Tier 1 and Tier 2
+
+[measured] These are the odds for the first draw from each ordinary room
+pool at mission PL 3. The Tier 2 figures average over the possible room
+recipes. Mission objectives and Leverage can add loot.
+
+| Tier 1 target | File | Consumable | CredChip | Crafting cubes |
+|---|---:|---:|---:|---:|
+| Corporate, including KEMCO | 60.6% | 16.5% | 16.5% | 6.4% |
+| Military security | 28.6% | 50.0% | 10.7% | 10.7% |
+| Gang or syndicate | 57.1% | 21.9% | 11.4% | 9.5% |
+
+[measured] A file entry gets three tickets. For the other entries in these
+pools, Common gets six tickets, Rare gets three and Epic or Legendary
+gets two. Repeated rows each get tickets. The military security pool has
+three Common U-Suture entries. Together they have 18 of the 168 tickets,
+so the first Tier 1 draw has a **10.7%** chance of an U-Suture. That's
+the same combined chance as all six CredChip denominations in that pool.
+The corporate and military security Tier 1 pools can both roll a $100k
+CredChip. The gang or syndicate Tier 1 denominations are $1k, $5k and $10k.
+
+| Tier 2 target | Blueprint | Ready-to-use gear | File | Consumable | CredChip or crafting cubes |
+|---|---:|---:|---:|---:|---:|
+| Corporate, including KEMCO | 52.5% | 22.8% | 14.4% | 4.6% | 5.7% |
+| Military security | 42.9% | 37.5% | 11.5% | 8.1% | 0.0% |
+| Gang or syndicate | 42.1% | 13.6% | 30.8% | 12.5% | 0.9% |
+
+[measured] Building the Tier 2 pool adds a ready-to-use gear category on
+every corporate or military security room using the ordinary recipe.
+Gangs and syndicates add one about half the time. The military security
+pick favours weapons. Weapons alone make up **17.4%** of its first Tier 2
+draw, compared with **6.6%** for corporate and **2.7%** for gang or syndicate.
+Weapon, attachment, armor and blueprint entries drawn from Tier 1 or
+Tier 2 leave the pool. A second entry for the same item can still roll.
+Files, consumables, CredChips and cubes return to the pool.
+
+#### Tier 3 and Tier 4
+
+[measured] Stronger slots work from prizes the room has already picked.
+For each category requested, the factory draws the listed number of
+eligible rows with equal weight and without replacement within that
+request. It then allocates those picks to lockers. As a result, the
+richest CredChip is just as likely as the least valuable one **within
+one cash request**. This differs from the Tier 1 weighted CredChip draw.
+
+| Tier 3 target | Cash requested for the whole PL 3 room |
+|---|---|
+| Corporate, including KEMCO | About half the time it adds one chip. The possible amounts are $1k, $5k, $10k, $25k, $50k and $100k. The average when it adds one is $31.83k. |
+| Military security | Two picks, each from $10k, $25k, $50k and $100k. Combined expected value is $92.50k if both are placed and collected. |
+| Gang or syndicate | One pick from $5k, $10k and $25k. The average is $13.33k. |
+
+[measured] The other Tier 3 picks also follow the target. Corporate
+rooms request research files, blueprints and an attachment. Military
+security requests a research file, two high-value crafting cubes and
+a piece of ready gear. Gangs and syndicates get a criminal file, a
+crafting cube, a blueprint and a ready weapon or attachment.
+
+[measured] If the mission enables Tier 4, the shared gear part of the
+recipe initially requests a weapon about 62.5% of the time, an attachment
+50% and armor 37.5%. Some outcomes request two types. This is one part of
+the room's recipe and precedes any trimming or box placement. When it
+requests a weapon on a PL 3 job, the starting weapon range is **PL 2–5
+corporate, PL 2–4 military security, or PL 1–3 gang or syndicate**. That
+changes which identical gear items can show up. A PL 5 Guardian Class
+assault rifle fits the corporate range in this roll. Among the weapon
+rows that fit, **41.0%** are PL 4 or 5 for corporate targets, **23.3%**
+are PL 4 for military security, and **0%** are PL 4 or 5 for gangs
+and syndicates.
+
+The factory can distribute spare Tier 3 or 4 picks among compatible
+boxes. The chances above describe the first slot draw or the requested
+room prizes as labelled. Finding a specific item across an entire
+mission also depends on the map slots and any extra loot the job adds.
+
 [Sources and calculation](#gear-and-file-evidence)
 
 ## Mission generation
@@ -336,6 +425,29 @@ value multiplier or observed drop rate remains [unverified] in this capture.
   `MatrixFileSetModel` rows are 3, 18–20 and 30–31. Nuke II (FAS) is
   `CyberdeckProgramModel` row 52 with `ServiceOptionId = -1`. The
   three-file limit first appears in `SafehouseModuleModel` row 25.
+- PL 3 map examples use `RoomTypeModel` row 119 and
+  `LootBoxDataModel` rows 282, 283, 289 and 290. The four slot fields
+  are read in `MissionFactory.ProcessMissionRequest`.
+- The PL 3 first-draw tables combine the ordinary faction recipes in
+  `MissionFactory.ProcGenerateLootLists` with the candidate windows of
+  `DataDb.ReadMissionLootsByGroup` and the weights of
+  `CalculateLootWeightFromRarity`. Tier 1 total weights for file,
+  consumable, CredChip and cube are 66/18/18/7 corporate, 48/84/18/18
+  military security, and 60/23/12/10 gang/syndicate. Tier 2 probabilities
+  average each normalized pool over the `MathUtil.NextDice` and
+  `NextBool` branches and the weighted category choices in
+  `ProcGenerateBlueprintLoot`. Mission and stage additions are outside
+  this comparison. The lower-tier roller removes the entry, then
+  explicitly reinserts reusable item types in `ProcessMissionRequest`.
+- Tier 3 cash amounts are `MissionLootModel` rows 400–405 and 409–415.
+  Tier 3 and Tier 4 request quantities are applied when
+  `ProcessMissionRequest` calls `RandomElementWithRemove` on each
+  request's group. The four-way Tier 4 gear roll and its faction offsets
+  are in `ProcGenerateLootLists`. The same method can trim its Tier 4
+  request list to six before resolving it against a map. The Guardian
+  Class is `MissionLootModel` row 101010. The same ordinary weapon
+  group contributes 16 of 39 rows at PL 4+ for corporate targets,
+  7 of 30 for military security, and 0 of 25 for gangs or syndicates.
 
 ## Loot group IDs
 
