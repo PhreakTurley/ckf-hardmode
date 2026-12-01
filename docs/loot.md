@@ -5,6 +5,66 @@ token-inject families. Mission payment is a separate path documented in
 [`mission-rewards.md`](mission-rewards.md). Rule-engine row editing is documented
 in [`rule-engine.md`](rule-engine.md) and [`overlays.md`](overlays.md).
 
+## What to look for on a job
+
+[measured] Lockers are where you find ready-to-use weapons, armor, weapon
+attachments, consumables and CredChips. They can also hold blueprints and
+files. Matrix hosts add more chances at files, accounts and blueprints.
+The job rolls its loot when it appears. A higher difficulty setting makes
+enemies or host defenses stronger. Loot uses mission Power Level before
+those difficulty adjustments. Gold Key rooms open up extra lockers that
+often have higher-tier slots.
+
+### Gear as Power Level rises
+
+[measured] These are named items from the ordinary locker pools. The number
+in the first column is the level printed on the item. The job's target,
+map and loot rolls determine which of these can show up on a particular
+run. Some lockers can draw gear above the job's own level.
+
+| Item PL | What appears in the pool |
+|---|---|
+| 1–3 | Jaguar Lightsuit at PL 1, Mindscape Silencer and StreetDragon assault rifle at PL 2, and the Legendary Omaha Rifle at PL 3 |
+| 4–5 | Nimbus X-Sheathe stealth armor, Malloy Silencer and Legendary Neo Razor at PL 4. Bunker Series heavy armor and the Daystar Silencer at PL 5 |
+| 6 | Legendary RX-77 Matchmaker urban assault rifle, Bunker Series 2X heavy armor and Wolfram Longshot optic. Ordinary loose attachments top out here |
+| 7–8 | MATS Toughsuit and the Berserker Blade at PL 7. Legendary light, stealth and heavy armor at PL 8, including Haze Lattice |
+| 9–10 | SplinterShot XT sniper rifle at PL 9. ScopeTek Headshot sniper rifle and Legendary Warframe Suit at PL 10. PL 10 plans include Armor Pen 3, a bonus you can build permanently into a weapon when crafting it |
+
+[measured] The same general-use blueprint enters corporate Matrix loot
+earlier. A PL 6 RX-77 Matchmaker plan can appear on a PL 5 corporate job,
+a PL 6 military security job, or a PL 8 gang or syndicate job. For the
+PL 8 Haze Lattice plan, those thresholds are PL 7, 8 and 10. For a
+faction-specific plan, target its owner. For example, the PL 6 EagleSight
+assault rifle plan can enter Warner-Braun's ordinary Matrix loot at
+mission PL 5. These levels give the plan a chance to appear.
+[How Matrix hosts stock loot](matrix-hacking.md#loot-quality)
+
+### Source Code starts at PL 6
+
+[measured] Starting at mission PL 6, ordinary corporate hosts can yield
+Source Code parts, including KEMCO Salvage hosts. Each set takes three
+parts. Cold Storage upgrade level 2 lets you mint the set, and the
+completed file can create a cyberdeck program or be sold. The six sets
+yield Nuke I (FAS), Nuke II (FAS), Nuke II (HOT), Attack III (FAS),
+Threaded Quantum Compressor and Dragline I. Nuke II (FAS) has no regular
+market service in the shipped data.
+
+### What each target is good for
+
+| Target | What makes its loot valuable |
+|---|---|
+| Military security, such as Brave Star and Arrowhead | More ready-to-use weapons, armor and attachments, plus CredChips. Military invoice files VI–X mint into MilSec Invoices Gamma, with a $165k base value |
+| Megacorps, such as Warner-Braun and UltraTek | Earlier high-level Matrix blueprints, corporate research files, and Source Code at PL 6. A Q-Anomaly Report has a $50k base value. Research Reports IV–VI mint into Research Compendium Alpha at $160k base |
+| Gangs and syndicates, such as Blue Ox and Que Milieu | Lockers favor street drugs and smaller CredChips in their basic mix. Their ordinary Matrix files top out at $24k base, but UKF Fight Sims I–IV mint into UKF Combat Library at $120k base. Their bank accounts reach $18k base, close to the $17k corporate ceiling |
+| KEMCO Salvage | The ordinary salvage files have $8k–$14k base values. Salvage Maps I–IV mint into Master Salvage Map at $65k base. Source Code and earlier Matrix blueprints still follow the corporate rules |
+
+[measured] File and account amounts above are base values. Item PL, rarity
+and buyer terms affect the sale price. Cold Storage upgrade levels 2, 5
+and 7 unlock minting for three-, four- and five-piece sets, respectively.
+[Trese Brothers' loot rebalance](https://steamcommunity.com/games/1021210/announcements/detail/580514905803724097)
+
+[Sources for gear, Source Code and file values](#gear-and-file-evidence)
+
 ## Mission generation
 
 The native findings are [measured] from the Windows `GameAssembly.dll` in
@@ -146,8 +206,8 @@ Matrix host. Evidence for access is
 | Specific faction | Physical file provenance is set from `AgainstFactionId` | Ordinary blueprints allow `BlueprintModel.Faction = 0` or the exact `AgainstFactionId` |
 
 - [measured] For ordinary Matrix files, corporate classes 1 and 2 use file
-  group 1, with KEMCO using group 5 instead. For other corporate targets,
-  group 6 (source code) opens above unscaled PL 5. Criminal classes 4 and 5
+  group 1, with KEMCO using group 5 instead. Both corporate paths share
+  the [Source Code unlock](#source-code-starts-at-pl-6). Criminal classes 4 and 5
   use group 3. Milsec class 3 draws from groups 2 and 4. The ordinary
   Matrix blueprint cap is unscaled PL +1 for corporate classes 1 and 2
   and −2 for criminal classes 4 and 5, clamped to 1–10 for those branches.
@@ -167,6 +227,35 @@ The campaign capture establishes stored outcomes. Its table sweep retains
 observed rows, with no roll-by-roll trace or repeated sample of otherwise
 identical Gold Key and ordinary locker assignments. A universal Gold Key
 value multiplier or observed drop rate remains [unverified] in this capture.
+
+### Gear and file evidence
+
+- Locker examples join `MissionLootModel.LootKey` to the appropriate
+  equipment table. The weapon examples are loot rows 101002, 102012,
+  105010, 105017, 106009, 106015 and 106016. The armor examples are rows
+  90012, 90063, 90121, 90305, 90309, 90310 and 90314. The attachments
+  are rows 70037, 70049, 70056 and 70140. Ordinary attachment group 8000
+  and the regular attachment blueprint group 60000 both end at PL 6.
+  Loot row 1895 points to the PL 10 Armor Pen 3 intrinsic blueprint.
+  The rule for using it is `Crafting.WeaponMod.BlueprintIntrinsic.Rule`
+  in `Official/en-US.json`.
+- The ordinary Matrix examples are `BlueprintModel` rows 102012
+  (RX-77 Matchmaker), 309211 (Haze Lattice) and 101013 (EagleSight).
+  Their eligibility uses `MatrixFactory.BuildBlueprintRoller` and
+  `DataDb.ReadBlueprintsByPowerLevel`. The query samples a limited
+  number of plans before the exact-faction filter.
+- In `MatrixFactory.BuildFileRoller`, KEMCO and the other corporate
+  factions share the unscaled PL >5 Source Code branch. The six
+  `MatrixFileSetModel` rows are 3, 18–20 and 30–31. Each output's
+  `MatrixFileModel.FileActionTypeId` creates a program. Nuke II (FAS) is
+  `CyberdeckProgramModel` row 52 with `ServiceOptionId = -1`.
+- File prices are in `MatrixFileModel` rows 37, 77, 1006, 1007, 1009
+  and 1011. File-set recipes are rows 7, 8, 10 and 12 of
+  `MatrixFileSetModel`. Ordinary account ceilings come from
+  `MatrixFactory.BuildAccountRoller` and
+  `BankAccountModel` groups 1 and 3. The Cold Storage limits are
+  `SafehouseModuleModel` rows 25, 28 and 30 and
+  `GameSafehouseModel.GetMaximumFilesetSize`.
 
 ## Loot group IDs
 
