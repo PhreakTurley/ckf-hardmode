@@ -276,11 +276,8 @@ one cash request**. This differs from the Tier 1 weighted CredChip draw.
 | Military security | Two picks, each from $10k, $25k, $50k and $100k. Combined expected value is $92.50k if both are placed and collected. |
 | Gang or syndicate | One pick from $5k, $10k and $25k. The average is $13.33k. |
 
-[measured] The other Tier 3 picks also follow the target. Corporate
-rooms request research files, blueprints and an attachment. Military
-security requests a research file, two high-value crafting cubes and
-a piece of ready gear. Gangs and syndicates get a criminal file, a
-crafting cube, a blueprint and a ready weapon or attachment.
+See the [room's full request recipes](#tier-3-and-tier-4-requests-by-mission-pl)
+for the other Tier 3 picks.
 
 [measured] If the mission enables Tier 4, the shared gear part of the
 recipe initially requests a weapon about 62.5% of the time, an attachment
@@ -300,6 +297,57 @@ room prizes as labelled. Finding a specific item across an entire
 mission also depends on the map slots and any extra loot the job adds.
 
 [Sources and calculation](#gear-and-file-evidence)
+
+### Tier 3 and Tier 4 requests by mission PL
+
+[measured] These are the ordinary procedural room's item requests when
+both tiers are enabled. Each listed item counts once, including a
+stack of cubes. The table describes the categories before the game
+trims an overloaded request list or looks up eligible items.
+
+| Target and tier | Items requested at PL 1–3 | Changes starting at PL 4 |
+|---|---|---|
+| Corporate, including KEMCO, Tier 3 | One research file, one cube stack (blue ×2, ×5 or ×8, or red ×2, ×4 or ×6), one expanded equipment plan, one ready attachment and one medical, tech or grenade plan (equal chances, +1 PL). Independent 50% chances for a ready weapon (+1 PL) and a CredChip ($1k, $5k, $10k, $25k, $50k or $100k). | Adds a 50% chance of a broad equipment plan. |
+| Military security, Tier 3 | One research file, two stacks of five cubes, two CredChips ($10k, $25k, $50k or $100k each) and one ready gear pick. Gear is 50% weapon (+1 PL), 33⅓% attachment (+2 PL), 16⅔% armor (+2 PL). | One CredChip has a 50% chance of being replaced by an expanded equipment plan. |
+| Gang or syndicate, Tier 3 | One criminal file, one stack of two cubes, one CredChip ($5k, $10k or $25k), one standard equipment plan and one ready gear pick (+1 PL). Gear is ⅓ weapon and ⅔ attachment. | Adds a 50% chance of an expanded equipment plan. |
+| Corporate, including KEMCO, Tier 4 | One stack of five cubes, one standard equipment plan and one research file. Independent 50% chances for a corporate file and for each of two broad equipment plans. Also rolls the shared ready gear below. | The research file is replaced by an expanded equipment plan. |
+| Military security, Tier 4 | One CredChip ($5k, $10k or $25k), one corporate file, one ready attachment (+2 PL), one standard equipment plan and a 50% chance of a broad equipment plan. Also rolls the shared ready gear below. | Adds two independent 50% chances, one for a weapon or drone weapon plan and one for another standard equipment plan. |
+| Gang or syndicate, Tier 4 | One tech consumable (+2 PL), one stack of two cubes, one criminal finance file, one standard equipment plan and one ready attachment (+1 PL). Also rolls the shared ready gear below. | The dedicated ready attachment has a 50% chance of being replaced by an attachment plan. |
+
+[measured] The **shared Tier 4 ready gear** roll asks for a weapon
+(50% of rolls), an attachment (25%) or armor (25%). Each outcome has
+a 50% chance of adding a second piece. A weapon adds an attachment,
+an attachment adds armor and armor adds a weapon. The table below
+gives the initial item PL band for this roll. The first two numbers
+in each faction cell are the total item requests for Tier 3 and
+Tier 4 after trimming, before checking the item pools.
+
+| Mission PL | Corporate T3 / T4 | Corporate gear | Military T3 / T4 | Military gear | Gang T3 / T4 | Gang gear |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 5–7 / 4–6 | 1–3 | 6 / 5–6 | 1–2 | 5 / 6 | 1 |
+| 2 | 5–7 / 4–6 | 2–4 | 6 / 5–6 | 1–3 | 5 / 6 | 1–2 |
+| 3 | 5–7 / 4–6 | 2–5 | 6 / 5–6 | 2–4 | 5 / 6 | 1–3 |
+| 4 | 5–7 / 4–6 | 3–6 | 6 / 5–6 | 2–5 | 5–6 / 6 | 2–4 |
+| 5 | 5–7 / 4–6 | 4–7 | 6 / 5–6 | 3–6 | 5–6 / 6 | 2–5 |
+| 6 | 5–7 / 4–6 | 5–8 | 6 / 5–6 | 4–7 | 5–6 / 6 | 3–6 |
+| 7 | 5–7 / 4–6 | 6–9 | 6 / 5–6 | 5–8 | 5–6 / 6 | 4–7 |
+| 8 | 5–7 / 4–6 | 6–10 | 6 / 5–6 | 6–9 | 5–6 / 6 | 5–8 |
+| 9 | 5–7 / 4–6 | 6–10 | 6 / 5–6 | 6–10 | 5–6 / 6 | 6–9 |
+| 10 | 5–7 / 4–6 | 6–10 | 6 / 5–6 | 6–10 | 5–6 / 6 | 6–10 |
+
+[measured] Standard equipment plans can be weapons, drone weapons,
+attachments, built-in weapon upgrades or Rare merc armor. Expanded
+adds higher-rarity merc armor plans. Broad also adds PL 6–8
+stealth and heavy armor plans and PL 1–4 drone armor plans. PL 5 reweights the plan
+categories across these rolls. PL 7 reweights the broad roll again.
+For example, the three extra categories in a broad roll together
+get 6.2% of the category draws at PL 5–6 and 8.7% at PL 7+, before
+checking which items are eligible. The game chooses a category first.
+If the category has no eligible item even after widening the band,
+that request can produce nothing. Corporate Tier 3 tech and grenade
+plans can resolve as early as mission PL 1. The medical plan first
+has eligible items at mission PL 3. The files in these recipes
+include reports, dossiers, invoices, and V-Chip parts.
 
 ## Mission generation
 
@@ -563,6 +611,26 @@ value multiplier or observed drop rate remains [unverified] in this capture.
   271–275 and 147–151 respectively. Captured warnings are in
   `Logs/Nov7f.txt` rows 408 and 420, `Logs/Nov7c.txt` rows 441 and
   446–452, and `Logs/Nov7d.txt` rows 437 and 449–454.
+- The per-PL tables are the ordinary `ProcGenerateLootLists` branches
+  selected by the target's `FactionClass` (official `FactionModel`,
+  including rows 4, 7, 9 and 16). `ProcGenerateLootListsFromProcGenRequest`
+  passes `UnscaledMissionPowerLevel` and the two tier flags. Classes 1/2,
+  3/6 and 4/5 share the three recipes. In the shipped executable the
+  three Tier 3 branches start at RVAs E0553C, E05AE9 and E0586A,
+  and Tier 4 at E05D69, E0617A and E05FB1 respectively. The Tier 4
+  gear roll begins at E063D4. Both lists are ordered by a fresh
+  `NextBool` per request before trimming. At eight ordinary Tier 3
+  requests the game removes one, and Tier 4 keeps at most six.
+  Tier 3 Military has two items in its high-value cube request.
+  `ProcGenerateBlueprintLoot` sets the category weights and the
+  requested item count. Its second argument 0/1, 2 or 3 corresponds
+  to standard, expanded or broad. The broad extra categories use
+  `MissionLootModel` groups 40003, 40007 and 40011. Join to
+  `BlueprintModel` by blueprint ID and `ArmorModel` by output ID.
+  The three groups contain stealth, heavy and drone armor respectively.
+  The corporate consumable plan start levels are from groups
+  2000–2002 with the +1 offset. Cash and NBS stacks come from
+  `MissionLootModel` rows 400–405, 409–415 and 500–511.
 
 ## Loot group IDs
 
