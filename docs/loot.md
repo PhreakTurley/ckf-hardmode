@@ -55,9 +55,95 @@ The Matrix column applies to blueprints any faction can stock.
 - [measured] The **PL 6 RX-77 Matchmaker blueprint** can appear in the
   Matrix at mission PL **5 corporate, 6 military security, and 8
   gang/syndicate**. The **PL 8 Haze Lattice blueprint** starts at **7,
-  8 and 10** respectively. A branded plan can also require a specific
-  target. The PL 6 EagleSight plan requires Warner-Braun in this Matrix
-  roll and first fits at mission PL 5.
+  8 and 10** respectively.
+
+### Equipment and blueprint catalogues by target
+
+[measured] These are eligible drops across mission PL 1–10 for ordinary
+procedural loot. A locker still needs a room that rolls the category and
+a slot where the result can fit. Authored prizes and supplemental Matrix
+stock have [their own lookup rules](#when-missions-raise-loot-pl).
+
+#### Lootboxes
+
+[measured] All three target types draw from the same 99 ready weapons,
+57 sets of armor (45 merc and 12 drone) and 123 removable attachments.
+The PL bands and frequency of gear rolls differ. Ready consumables
+and consumable plans have distinct selections.
+
+| Target | Ready consumables across all tiers | Consumable blueprint selections |
+|---|---|---|
+| Corporate, including KEMCO | 11. Nano-Stimkit is unique to this selection. It also includes First Aid Kit and tech such as Dazzler. | Medical, tech and explosives. The tech selection includes Advanced Dazzler and Patch X-Kit Ultra. |
+| Military security | 22, including three levels of U-Suture. Medical Kit, Nano-Medical Kit and Advanced Medi-Cloud are also unique to this selection. It shares grenades with gangs. | Medical, street drugs and explosives. Examples include Medical Kit, Valhalla Sunshine and XTE Grenade. |
+| Gangs and syndicates | 19. Blue Juice, Turqo Juice and Niznitrate Hogobloxin are unique to this selection. It also includes grenades and tech. | Street drugs and explosives. Examples include Bliss, Bloodshot and XTE Grenade. |
+
+[measured] Seven ready consumables appear across all three. They are
+Bio Recycler, Bio-Stitch Bandages, Dazzler, Ion Supercharger, Patch X-Kit,
+Shock Mine and Smoke Grenade. Corporate and military security can get
+those from the Tier 2 tech roll. The gang recipe includes the same tech
+selection in Tier 4.
+
+[measured] All three target types share plans for merc weapons and armor,
+drone weapons, removable attachments and permanent weapon upgrades.
+Corporate and military-security recipes also include 13 drone armor
+plans and six extra Epic or Legendary stealth and heavy armor plans at
+item PL 6–8. A gang locker can hold ready drone armor. Its ordinary plan rolls
+omit drone armor and those six merc armor plans.
+
+#### Matrix hosts
+
+[measured] Ordinary manufacturing nodes give blueprints. Equipment and
+consumables downloaded from these nodes are crafting plans. Every target
+type draws from the same neutral blueprint catalogue, up to its item PL
+ceiling. At mission PL 3 the ceilings are item PL 4 for corporations
+and KEMCO, PL 3 for military security and PL 1 for gangs and syndicates.
+
+| Blueprint type | Full shared catalogue | Corporate and KEMCO at mission PL 3 | Military security at mission PL 3 | Gangs and syndicates at mission PL 3 |
+|---|---:|---:|---:|---:|
+| Merc weapons | 95 | 25 | 19 | 0 |
+| Merc armor | 37 | 20 | 14 | 5 |
+| Consumables | 47 | 35 | 24 | 5 |
+| Weapon attachments and built-in upgrades | 284 | 194 | 131 | 19 |
+| Drone modules | 99 | 69 | 53 | 2 |
+| Drone weapons | 40 | 16 | 12 | 4 |
+| Drone armor | 17 | 17 | 13 | 5 |
+| **Total** | **619** | **376** | **266** | **40** |
+
+[measured] The first neutral merc weapon plans are item PL 2. The
+FK-17 Blink fits at mission PL 1 corporate or KEMCO, PL 2 military
+security and PL 4 gang or syndicate. All six other families have some
+plans as early as mission PL 1 against every target. The 99 drone
+module plans are available in ordinary Matrix hosts, and ordinary
+lockers have no drone module plans. The shared PL 5 Nano-Medical Kit
+plan reaches corporate hosts at mission PL 4, military security at
+PL 5 and gangs at PL 7. Gang hosts top out at item PL 8 in the
+ordinary roll. The PL 10
+Armor Pen 3 plan reaches corporate hosts at mission PL 9 and military
+security at PL 10. A PL 10 gang job can roll it in an ordinary locker.
+
+[measured] Another 48 plans are reserved for the exact host target.
+These are all merc weapons and merc armor. The counts cover every PL.
+Each target adds only the plans that fit its current ceiling.
+
+| Target | Extra weapon plans | Extra armor plans |
+|---|---:|---:|
+| Matsumoto Global | 2 | 3 |
+| UltraTek | 4 | 3 |
+| Jupiter Group | 4 | 1 |
+| Warner-Braun Global | 1 | 2 |
+| Rook Technologies | 7 | 10 |
+| McKellen Heavy Industries | 3 | 2 |
+| Brave Star | 3 | 3 |
+
+[measured] KEMCO, the other military-security targets, and gangs and
+syndicates add no branded plans to this roll. The exact-target rule is
+specific to the ordinary Matrix roll. The PL 6 EagleSight needs
+Warner-Braun at mission PL 5 or later in the Matrix. Its ordinary
+locker blueprint is eligible at mission PL 6 against any of the three
+target types. Cyberdeck programs from [Source Code](#source-code-starts-at-pl-6)
+come through file sets.
+
+[Sources and calculation](#gear-and-file-evidence)
 
 ### Average value of a Matrix drop
 
@@ -554,6 +640,30 @@ value multiplier or observed drop rate remains [unverified] in this capture.
 
 ### Gear and file evidence
 
+- The catalogue counts unique ready item keys within each target's
+  ordinary recipe. In `MissionFactory.ProcGenerateLootLists`, the
+  consumable requests reference groups 1009 and 1001 for corporate,
+  1000, 1002 and 1001 for military security, and 1003, 1002 and 1001 for
+  gangs. Join `MissionLootModel` type 2 to `ItemModel.ItemTypeId`.
+  Consumable plans use 2000–2002 for corporate, 2000, 2002 and 2003 for
+  military security, and 2002–2003 for gangs. Join type 1 to
+  `BlueprintModel.BlueprintId` and class 3 output to `ItemModel.ItemTypeId`.
+  The broad blueprint helper adds 40003, 40007 and 40011. All three
+  target recipes include the weapon plan group 50000 and the two weapon
+  modification plan groups 60000–60001 through the helper. Sample
+  `MissionLootModel` rows are 737 (EagleSight), 750 (FK-17 Blink),
+  1895 (Armor Pen 3) and 12122 (Haze Lattice). The physical loot query is
+  `DataDb.ReadMissionLootsByGroup` and selects by group and PL.
+- The Matrix catalogue counts `BlueprintModel` rows with `Lootable = 1`
+  by blueprint class and target. The PL 3 columns count neutral rows
+  with item PL at or below 4, 3 and 1 respectively. The named-faction table
+  groups the remaining rows by `Faction`, joined to `FactionModel`.
+  The ordinary routine in `MatrixFactory.BuildBlueprintRoller` reads the
+  target and sets the ceiling at RVA C1BF1D–C1BFC2, samples the PL-qualified
+  list through the 50-row `DataDb.ReadBlueprintsByPowerLevel` overload,
+  and keeps neutral or exact-target plans at C1C033–C1C08C. Sample
+  `BlueprintModel` rows are 24 (Nano-Medical Kit), 101013 (EagleSight),
+  102007 (FK-17 Blink), 200117 (Armor Pen 3) and 309211 (Haze Lattice).
 - The ready-to-use gear counts group the ordinary `MissionLootModel`
   weapon (100000), armor (6000) and attachment (8000) entries by
   `PowerLevel`. `LootKey` identifies the item in its own equipment table.
