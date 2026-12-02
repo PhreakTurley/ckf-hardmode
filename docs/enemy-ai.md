@@ -100,6 +100,59 @@ saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
 `AIEventsResponseDispatcher.RespondToEvent`, shipped locale
 `Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
+### Merc detection rollback and decay
+
+The installed v3.0.17 (Steam build 27018064) has two paths in `GameAssembly.dll`.
+
+- **A witness dies before its sighting is saved.** A full sighting adds a pending
+  Spotted (3) report for that merc, keyed by the reporting guard's ID. The merc's
+  effective status is the highest of its saved status and reports from guards
+  that are still on the enemy list and alive. Removing the last guard with a
+  pending sighting exposes the previous status, which can be Hidden or Hunted.
+  A surviving report can still hold the status up. At the global turn boundary
+  the game saves any increase and clears the pending reports.
+  [measured, `AIEventsResponseDispatcher.CreateSpottedEvent` and
+  `IncreasePlayerAlarmLevel`, `PlayerController.IncreaseAlarmLevelFromAI`,
+  `PlayerAlarmLevel.GetUnitAlarmLevel` and `UpdateCurrentTurnAlarmLevel`,
+  `GameManager.<OnEvent_NewTurnCommand>.MoveNext`]
+- **Spotted was already saved.** The passive drop to Hunted is checked at the
+  merc's next turn start with `TurnFlagFirstTurn` set. It applies only at
+  effective status 3. A stun that ends the activation early can skip the check.
+  Any entry in `GameManager.EnemyList` with raw AI alarm **2 or higher** blocks
+  it, including guards that display as **Suspicious** at raw 2 and hunters at
+  raw 5 or 6. The scan uses the raw alarm alone. A dead enemy can still count
+  until it leaves the list. Each merc runs the check separately on their own
+  turn, so removing the last blocker between activations can leave two mercs
+  at different statuses. This check leaves Hunted unchanged.
+  [measured, `PlayerController.StartUnitTurn` and `EndUnitTurn`,
+  `AIController.get_UnitAlarmLevel` and `GetAiMapHoverText`,
+  `K.Z.Monsters`, `GameManager.ProcessCommandQueue` and
+  `OnSignal_RemoveFromEnemyList`]
+
+The Pitched Battle and Live Wire Negotiation security profiles can start
+mercs at internal status **Marked (4)**. The merc hover also labels level 4
+**Spotted**, and the passive check applies only to level 3.
+[measured, `Constants.SecurityAI.SecurityDecks`, `GameManager.AddPlayerCharacter`,
+`OnEvent_TurnCommandLoadLevelFinalize`, `PlayerController.StartUnitTurn`,
+`OnMapCharacterHoverView.UpdatePlayerCharacter`, `K.Z.Characters`]
+
+Fleeting and the drone-targeted Blackout cap saved detection at Hunted and
+clear pending guard reports when effective detection exceeds Hunted.
+[measured, `PlayerController.AddEffect`, `PlayerAlarmLevel.ResetAITurnAlarmLevel`,
+`Official/data.db` (`Talent`, 11007) → (`Effect`, 11006) and
+(`Talent`, 8019) → (`Effect`, 8311)]
+
+Trese Brothers described ordinary recovery as Spotted to Hunted after a turn
+without Alerted enemies. The v2.2.11 notes describe restoring the prior status
+when a witness dies before reporting. The v3.0.11 notes list a separate fix for
+Spotted mercs failing to drop to Hunted after all Alerted enemies are removed.
+[Developer replies, February and September 2025](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/),
+[v2.2.11 patch notes](https://steamcommunity.com/games/1021210/announcements/detail/787688820859470126),
+[v3.0.11 patch notes](https://steamcommunity.com/games/1021210/announcements/detail/708914968608638109).
+
+`Logs/Nov29.txt` rows 605–610 record death cleanup removing an enemy. The
+capture does not record the merc's detection before and after the removal.
+
 ### Investigation decisions at levels 0–4
 
 The alarm value and the investigation destination are separate. The regular
