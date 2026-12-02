@@ -57,16 +57,19 @@ function renderWeightEditor() {
    a.key.localeCompare(b.key));
  const levels = comparisonLevels(NEW_PLS);
  const scroll = $('weight-grid');
- const {scrollLeft,scrollTop} = scroll;
- let html = '<table aria-describedby="weight-help"><thead><tr><th scope="col">Enemy</th>';
+ const scrollLeft = scroll.scrollLeft;
+ const columnCount = levels.length+3;
+ let html = '<table aria-describedby="weight-help"><thead><tr><th scope="col">Enemy</th>' +
+  '<th scope="col" class="num">HP · PL 5</th><th scope="col" class="num">Armor · PL 5</th>';
  html += levels.map(pl => '<th scope="col" class="cell">PL '+pl+'</th>').join('');
  html += '</tr></thead>';
  for (const slot of new Set(lanes.map(({row}) => row.Slot))) {
-  html += '<tbody><tr class="section-row"><th scope="rowgroup" colspan="'+(levels.length+1)+'">Slot '+slot+'</th></tr>';
+  html += '<tbody><tr class="section-row"><th scope="rowgroup" colspan="'+columnCount+'">Slot '+slot+'</th></tr>';
   for (const {row,key,weights} of lanes.filter(lane => lane.row.Slot===slot)) {
    const unit = DATA.units[row.MonsterType];
    const label = assignmentLabel(row);
-   html += '<tr><th scope="row">'+esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>';
+   html += '<tr><th scope="row">'+esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>' +
+    stats(row.MonsterType);
    for (const pl of levels) {
     const value = draft[key]?.[pl];
     const description = unit.name+', slot '+slot+', '+label+', PL '+pl;
@@ -78,10 +81,9 @@ function renderWeightEditor() {
   }
   html += '</tbody>';
  }
- if (!lanes.length) html += '<tbody><tr><td colspan="'+(levels.length+1)+'" class="empty">No assignments match the current filters.</td></tr></tbody>';
+ if (!lanes.length) html += '<tbody><tr><td colspan="'+columnCount+'" class="empty">No assignments match the current filters.</td></tr></tbody>';
  scroll.innerHTML = html+'</table>';
  scroll.scrollLeft=scrollLeft;
- scroll.scrollTop=scrollTop;
  updateRosterActions();
 }
 

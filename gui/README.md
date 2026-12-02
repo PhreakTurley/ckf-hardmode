@@ -630,10 +630,11 @@ or retired combat-rule cells. It refuses to overwrite existing player tuning.
 ## Enemy Rosters
 
 Open **Enemy Balance → Enemy Rosters**, choose a faction and pool, then enter
-raw weights for PL 1–20. Switch between unit and category comparisons or view
-the shipped roster and gates. The **New distributions** table updates as you
-type. Clear a cell to restore its starting weight or enter zero to remove that
-assignment for the level.
+raw weights for PL 1–20 beside each unit's official PL 5 HP and armor. Switch
+between unit and category comparisons or view the shipped roster and gates.
+**As shipped** and **New distributions** appear side by side on desktop, and
+the new weights update as you type. Clear a cell to restore its starting weight
+or enter zero to remove that assignment for the level.
 
 Each grid row keeps the member's pool, slot, faction, security band and
 Exclusive value. A shared assignment changes the same row for every faction

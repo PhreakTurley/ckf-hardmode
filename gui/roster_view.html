@@ -25,15 +25,24 @@ body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surf
 .roster-editing :is(h1,h2,h3,h4,.metagroup h2){font-family:system-ui,sans-serif}
 .roster-editing .legend{display:none}
 .roster-editing .table-scroll{scrollbar-color:var(--line) var(--surface)}
-.roster-editing .compare-grid>[data-side="created"]{order:-1}
 .roster-editing .wrap{max-width:none}
-.roster-editing .compare-grid{grid-template-columns:minmax(0,1fr)}
-.roster-editing #squad-controls{grid-area:auto}
+.roster-editing .comparison-table{min-width:880px}
+.roster-editing .comparison-table col.category{width:225px}
+.roster-editing #comparison-panel:has(#compare-pl-window:checked) .comparison-table{min-width:450px}
+@media(min-width:960px){
+  .roster-editing .compare-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+}
+.roster-editing .comparison-table thead th:first-child,
+.roster-editing .comparison-table tbody th[scope="row"]{
+  position:sticky;left:0;background:var(--surface);z-index:1
+}
+.roster-editing .comparison-table thead th:first-child{background:var(--surface-2);z-index:3}
 #weight-editor .phead{align-items:center}
 #weight-editor .context{max-width:none}
-#weight-editor .table-scroll{max-height:34vh}
+#weight-grid{max-height:none}
 #weight-editor table{width:max-content;min-width:100%}
 #weight-editor th,#weight-editor td{padding:4px 5px;vertical-align:middle}
+#weight-editor .stat{font-size:13px}
 #weight-editor th:first-child{position:sticky;left:0;background:var(--surface);z-index:1;padding-left:12px}
 #weight-editor thead th:first-child{background:var(--surface-2);z-index:3}
 #weight-editor tbody th{min-width:190px;max-width:300px}
@@ -364,13 +373,13 @@ function renderEligibleUnits(sourceRows,newRows){
 }
 function alignCategoryRows(){
  if($('category-comparison').hidden||$('comparison-panel').hidden)return;
- const pairs=new Map();
- $('category-tables').querySelectorAll('tr[data-category]').forEach(row=>{
+ const grid=$('category-tables'),[shipped,created]=grid.children,pairs=new Map();
+ grid.querySelectorAll('tr[data-category]').forEach(row=>{
   row.style.height='';
   const key=row.dataset.category+':'+row.dataset.slot+':'+row.dataset.security;
   if(!pairs.has(key))pairs.set(key,[]);pairs.get(key).push(row);
  });
- if(window.matchMedia('(max-width:1540px)').matches)return;
+ if(!shipped||!created||shipped.offsetTop!==created.offsetTop)return;
  for(const rows of pairs.values()){
   const height=Math.max(...rows.map(row=>row.getBoundingClientRect().height));
   rows.forEach(row=>row.style.height=height+'px');
