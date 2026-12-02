@@ -45,6 +45,22 @@ The Security AI belongs to the mission room. It determines which responses can e
 
 [measured] **Scrambled Protocols** acts after selection. A reinforcement card can still take the draw, including on the priority path, and the game then suppresses the spawn. The handler does not draw a substitute card. Its in-game rule covers two turns of Sec AI reinforcements. Head Hunters, VIP Hunters and VIP bodyguards have separate arrival paths. **Suppress Escalation** and **Suppressed Alarm** act earlier, at the draw itself. Tally removal such as **Blip** and **Misdirection** acts on the tally track. Sources are `OnEvent_NewTurnCommand`, `ProcessSecurityDeckCard` and the named advantage rules in `Official/data.db` and `Official/en-US.json`.
 
+## Empty STREET and SYNDICATE draws
+
+[measured] An increase in Security Level can leave the weighted pool empty. STREET and SYNDICATE each have six shipped responses, and each can lose its whole pool through the following checks. The game commits the higher Security Level, logs an empty draw and continues with its normal security dispatch. Sources are `DataDb.ReadSecurityDeckCards`, the new-turn coroutine in `GameAssembly.dll` and the named `SecurityDeckCard` rows in `Official/data.db`.
+
+| Response | What keeps it in the draw |
+|---|---|
+| Rabble Roused on STREET and Heightened Alert on SYNDICATE | Security Levels **1–3** and room turn **2+**, with automatic tally enabled. |
+| Minefield Pulse or Minefield Surge | At least one sleeping proximity mine whose configured wake threshold has been reached. The first pulse sets the flag that admits the surge on subsequent draws. |
+| Reinforcement Nearby or Reinforcement Arriving | Nearby starts at Security Level **1**, room turn **3**. Arriving starts at Level **2**, turn **6**. The delay setting can remove both. In the normal pool, both also share the repeat gate and require a Security entry point. |
+| Hype Rips on STREET | Security Level **2+** and an enemy at Spotted or higher. |
+| Reboot Protocol on SYNDICATE | Room turn **5+**, an actively jammed device in the room and an open reboot repeat gate. The code calls `ISecurityComponent.get_IsJammed` both when checking eligibility and when selecting devices to re-enable. |
+
+[measured] For example, at Security Level 5, an escalation can produce an empty STREET draw with no eligible sleeping mines, nobody at Spotted or higher, and reinforcement delay still in force. The equivalent SYNDICATE draw can be empty when no jammed devices can be rebooted. An outnumbered priority draw can also select a reinforcement card on a map with no usable entry point. The spawn selector then ends without placing units. Sources are the new-turn coroutine, `GameManager.ProcessSecurityDeckCard` and `GameManager.FindMonsterSpawner`.
+
+[measured] `Logs/Run77.log` lines 20469–20476 and 22850–22857 record two such empty pools, at Security Levels **6 → 7** and **8 → 9**. In both cases, the game reads five options and zero survive. [fitted] All eight candidate counts in that mission fit either STREET or SYNDICATE using the shipped level and turn thresholds. The logged counts don't distinguish the two or identify which individual prerequisites failed.
+
 ## What distinguishes the shipped profiles
 
 [measured] The table lists their strongest weighted tactical options, subject to the room-state checks above. Each number in parentheses is a weight. The seven named profiles below plus the Demo profile account for all 81 shipped tactical card rows. Sources are `Official/data.db` → `SecurityDeckCard` and the response labels in `Official/en-US.json`.
@@ -55,7 +71,7 @@ The Security AI belongs to the mission room. It determines which responses can e
 | SYNDICATE | Initial proximity-mine arming (10), follow-up (6) and +1 automatic tally (2). It can also reboot disabled devices. |
 | SIGMA 5 | Initial proximity-mine arming (10), follow-up (6), faster body timers (6), single-turret activation (4) and waking sleeping devices (2). |
 | SIGMA 7 | Initial proximity-mine arming (10), follow-up (6), faster body timers (6), single-turret activation (6) and a weight-1 two-turret alternative at Security Level 5+. |
-| SIGMA 9 | Initial shock-field arming (10), follow-up (6), faster body timers (6) and single-turret activation (8). Combat and armored enemies can enable team-wide debuffs. |
+| SIGMA 9 | Initial shock-field arming (10), follow-up (6), faster body timers (6) and single-turret activation (8). Combat and armored enemies can enable debuffs on exposed mercs. |
 | SIGMA X-TECH | Single-turret activation (10), faster body timers (6) and two weight-1 entries for two-turret activation. It has no reinforcement response in the shipped deck. |
 | SIGMA BLACK | Single-turret activation (12), initial proximity-mine arming (10), faster body timers (10), follow-up mine arming (6) and two-turret activation (4). It has +2 automatic tally and the two Double Reinforcement responses. |
 | Demo profile | Waking sleeping devices (10). Its other five responses have weight 1. |
@@ -64,7 +80,25 @@ The Security AI belongs to the mission room. It determines which responses can e
 
 [measured] The body-timer response shortens every undiscovered enemy body timer that is running, flooring each at one turn. The response subtracts three turns under SIGMA 5 even though its locale text says “up to 1 Turn.” SIGMA 7 and 9 subtract two, X-TECH subtracts one and BLACK subtracts three. Sources are `GameManager.ProcessSecurityDeckCard`, the body-timer rows in `Official/data.db` and the SIGMA 5 response text in `Official/en-US.json`.
 
-[measured] The five authored combat effects last two turns. **Buffed Firing Accuracy** applies Marked Targets to the player team, increasing their critical-hit vulnerability by 15. **Buffed Anti-Armor Nano** applies Armor Piercing to the player team, reducing both physical and ballistic armor by 10. The X-TECH message **Debuffed AP / MP** applies Nausea Field, which reduces Move Speed by 15 and Initiative by 8. Guard movement responses apply Forced March (+20 Move Points) or Motivation Field (+20 Move Speed and +20 Move Points) to the guard side. Sources are `GameManager.ProcessSecurityDeckCard` and the linked `SecurityDeckCard` and `Effect` entries in `Official/data.db`.
+## Matrix Lockdown
+
+[measured] SIGMA 5, 7, 9, X-TECH and BLACK can draw Matrix Lockdown when the room contains a Matrix host. It has weight **1** and leaves the Security Level and room-turn thresholds open. The game displays **Matrix high-alert!** and attempts to add **twice the mission's Power Level** to the Matrix Tally on up to three room hosts. The handler edits freshly loaded host records and then discards them. A live Matrix session uses its own record, and a later connection reads from the database again. In this build the tactical card therefore has no effect on the live or saved host. Sources are `GameManager.ProcessSecurityDeckCard`, `GameDb.ReadGameMatrixHostsByMissionRoom`, `GetRowGameMatrixHostModel`, `View_MatrixPlayer.ConnectToMatrix` and the five named cards in `Official/data.db`.
+
+[measured] An actual Matrix escalation uses the hacker's active host Tally and the threshold set by that host's Q-Sec Response rating. The Matrix handler runs its own weighted response and saves the host record. Source is `View_MatrixPlayer.RunPostActionCheckAndSync`. [Matrix security and Q-Sec](matrix-hacking.md#what-the-host-color-changes)
+
+## Guard buffs and anti-merc debuffs
+
+[measured] Hype Rips, Forced March and Motivation Field each have weight **1**, start at Security Level **2**, and have an authored duration of **two turns**. At least one enemy at Spotted or higher qualifies the card. The effect handler then gives the buff to every present non-drone guard from the mission's opposing faction, regardless of each recipient's own alert state. The eligibility check scans the wider enemy list. A Spotted drone or a guard from a different faction can qualify the card even when the effect has no recipients. Nearby or line-of-sight checks play no part in distributing these buffs. Sources are the combat prerequisite in `OnEvent_NewTurnCommand`, `GameManager.ProcessSecurityDeckCard` and the linked `SecurityDeckCard` and `Effect` entries in `Official/data.db`.
+
+| Card | Security AI | Effect |
+|---|---|---|
+| Hype Rips | STREET | +2 displayed Move Points. Uses the same effect as Forced March. |
+| Forced March | SIGMA 9 and BLACK | +2 displayed Move Points. |
+| Motivation Field | SIGMA 7, 9 and BLACK | +2 displayed Move Points and +20% Move Speed. |
+
+[measured] The first application adds Move Points to the guard's current budget and includes the effect in subsequent turn refreshes while active. A repeat of the same effect replaces the old instance and renews its duration. Forced March and Motivation Field can overlap and add their movement bonuses. The authored value behind +2 displayed Move Points is 20. `ActionPoints.PrintActionPointsWithDecimal` divides by ten. `AIController.RefreshMovementSpeed` applies the speed field as a percentage. Other sources are `AIController.AddEffect`, `GameDb.InsertAndDeleteMonsterEffect`, `EffectModel` addition and the guard turn refresh in `OnEvent_NewTurnCommand`.
+
+[measured] **Marked Targets** and **Anti-Armor Nano** on SIGMA 9 and BLACK, and **Nausea Field** on X-TECH, use a separate player-targeting branch that skips mercs in Hidden status. The cards have weight **1**, start at Security Level **2**, and last **two turns**. Marked Targets needs an enemy at Spotted or higher and raises crit vulnerability by 15. Anti-Armor Nano needs an armored enemy and reduces Kinetic and Ballistic Protection by 10 each. Nausea Field reduces Move Speed by 15% and Initiative by 8. Its alert says “Debuffed AP / MP,” but the linked effect carries only the speed and initiative changes. Sources are `GameManager.ProcessSecurityDeckCard`, `GameCharacterModel.IsStatusHidden`, and the linked card and effect rows in `Official/data.db`.
 
 ## Evidence
 
