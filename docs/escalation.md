@@ -1,357 +1,71 @@
-# Security escalation and Sec AI decks
+# Security AIs and escalation
 
-Use this page to trace Security Tally into Security Level, deck filtering, and
-card effects. Reinforcement cards and candidate spawn pools are documented
-separately in [`reinforcements.md`](reinforcements.md).
+The Security AI belongs to the mission room. It determines which responses can enter the escalation draw. The opposing faction and effective enemy mission Power Level determine who can answer a reinforcement call. See [Reinforcements](reinforcements.md) for entry points and squads.
 
-Terms are the game's own, from `MissionAdvantageModel.AdvantageRule`: **Sec
-Tally** (yellow marks = created this turn, blue marks = committed by earlier
-turns), **Security Level**, **Escalation** [measured].
+## How a room gets its Security AI
 
-## Turn sequence
+[measured] Mission generation sets a default Security AI on the mission request. A room can supply an override. The generator saves the resolved choice on the room, and the turn code reads it from that room whenever Security escalates. A multi-stage mission can therefore change Security AI between stages. The mission's opposing faction is stored separately. Native sources are `MissionFactory.ProcGenerateRoomRequest`, `MissionFactory.ProcessMissionRequest` and the new-turn coroutine in `GameAssembly.dll`.
 
-The game prints the whole thing to the Unity log (off by default — see
-[`gotchas.md`](gotchas.md), `WriteUnityLog`). One block per turn:
+[measured] The shared faction-and-theme selection logic appears in the procedural builders for Power Plays, Treaty, Ward War and Hacking Station missions. It reads the **opposing** faction class after checking for the hacking-only and battle objectives. The selection branch reads no Power Level. Native sources are `MissionFactory.ProcGenerateUpdateFactionAgainst` and the corresponding branches in the four mission builders. Faction categories and display names come from `Official/data.db` → `Faction` and `Official/en-US.json`.
 
-```
- [-] Alarm Reduced by 0
-====== MONSTER EVENT LIST ====
-[+] Increased security Tally by 3 for Monster Event 4 from Monster Nel (MK HeavyLift)
-====== SECURITY EVENT LIST ====
-[+] Increased security Tally by 1 for Security Event 7 from Security Event List
-====== SECURITY ESCALATION CHECK===
-[+] Added Tally Per Turn +10
-[?] Old Sec Level 12 VS. New Sec Level 13
-[C] Read 11 Security Deck Cards
-[C] After Filter, remaining 6 Security Deck Cards
-```
-
-`[C]` lines appear only when the level rose. **One card per turn, not one per
-level**: turns that jumped two levels (13→15, 3→5, 6→8) still printed a single
-Read/After Filter pair [measured, `Logs/PlayedLogA.txt`, `Logs/Run71.log`].
-
-## Tally
-
-`Added Tally Per Turn` = the sum of the `[+]` lines **plus a per-turn base**.
-The base was constant inside each mission and differed between them: **+4**
-across 7 turns of `PlayedLogA.txt`, **+2** across 6 turns of `Run71.log`
-[measured]. `GameMissionRoomModel.AlarmLevelPerTurn` is 1–3 across the four
-rooms in the save dump, which is the shape of that base [fitted]; the two
-captures do not pin it, because an `IncreaseTallyPerTurn` card drawn earlier
-would also raise it.
-
-Event costs seen in those two captures [measured]. Ids decode against
-`RPG.Core.Constants.MonsterAI.EventTypes` and
-`RPG.Core.Constants.SecurityAI.EventTypes`, 1-based in declaration order
-[fitted — the ordering reproduces every observed cost sensibly, but the
-literals are const ints the interop assembly does not carry]:
-
-| Monster event | Id | Tally |
-|---|--:|--:|
-| PlayerSpotted | 1 | 2 |
-| GunShotNoiseDetected | 3 | 2 |
-| BodyDiscovered | 4 | 3 |
-| SomethingSpotted | 6 | 2 |
-| BodyDiscoveredPrevoiuslyKnown | 9 | 0 |
-| HuntTarget | 10 | 0 |
-| HuntMove | 16 | 0 |
-
-| Security event | Id | Tally |
-|---|--:|--:|
-| NoiseDetected | 3 | 1 |
-| AgentMissing | 7 | 1 |
-| BioScaneField | 10 | 1 |
-
-The cost tables themselves are `MonsterAI.EventAlarmCosts` and
-`SecurityAI.SecurityEventAlarmCosts` (11 and 12 members); their values are not
-readable from the interop assembly.
-
-## Security Level from cumulative tally
-
-**Level = floor(cumulative tally ÷ 10).** Divisor 10 is the only value in 1–30
-consistent with both captures (13 turns, levels 0→8 and 12→19); the two
-captures independently pin the running totals to 82–85 and exactly 190
-[measured]. `GameMissionRoomModel.AlarmResponseRate` is 10 on every row of the
-save dump, and `MissionAdvantageModel` calls one Escalation's worth of tally
-"one entire Escalation (blue marks)" that "reduces the current Security Level
-by 1" [measured]. The level can gain 2 in a turn.
-
-[measured] Security Level reached 19 in `PlayedLogA.txt`.
-`GameMissionRoomModel.MaxAlarmLevel` is 0 on every dumped row; the captures do
-not establish an upper runtime cap.
-
-## Gate 1: deck-row filtering
-
-`DataDb.ReadSecurityDeckCards` returns the room's deck already filtered by the
-row's own columns. Against the six reads in `Run71.log` the gate is exactly:
-
-```
-SecurityDeckId = room deck
-MinAlarmLevel  <= new level
-MaxAlarmLevel  = 0 or >= new level
-MinRoomTurn    <= room turn
-MaxRoomTurn    = 0 or >= room turn      (inert: 0 on all 81 rows)
-MinPowerLevel  <= mission PL            (inert: 0 on all 81 rows)
-```
-
-That model reproduces 4, 8, 8, 10, 11, 11 cards at levels 1, 2, 3, 5, 6, 8 with
-room turns 1–6, and deck 2 / turn-offset 1 is the **only** (deck, offset) pair in
-the whole table that fits [measured]. It also reproduces `PlayedLogA.txt`'s
-constant 11 at levels 13–19. Note the gate reads the **new** level, so the level
-gained this turn is the one that decides which cards are on the table.
-
-## Gate 2: runtime-state filtering
-
-`After Filter, remaining N` drops more cards. Three columns feed it:
-
-- **`PreReq`** — a world-state check from `SecurityAI.CardPreReqs`
-  (`SleepingProxMines`, `TurretsReady`, `BodyTimersActive`, …). No sleeping
-  mines in the room, no mine card.
-- **`ExclusiveReq`** — 1 on exactly the 16 reinforcement cards. The enum has one
-  member, `NoEnemiesAlive`. Which way the gate points is [unverified].
-- **`PreCheck`** — a state token: `NOT_TEMP_SecAI_Rein`,
-  `HAS_TEMP_SecAI_ProxMineMinor`. `PostRun` writes the token
-  (`ADD_TEMP_SecAI_Rein`), `PostCheck` clears it (`DEL_TEMP_SecAI_Rein`). The
-  `TEMP_` prefix and the `StateName`/`StateValue` shape of `GameStateModel` put
-  these in the save's state table for the duration of the mission [fitted].
-
-The token pairs are what make some cards escalate in stages: card 104 fires
-`ProxMinesWakeup ×3` and sets `ProxMineMinor`, after which 104 is locked out and
-card 110 — gated on `HAS_ProxMineMinor` — becomes the mine card.
-
-Observed filter survivors were 1, 5, 4, 6, 4, 5 of 4–11 read (Run71) and
-6, 5, 2, 4, 5 of 11 (PlayedLogA) [measured].
-
-## Selection
-
-`CardWeight` ranges from 1–12, with 54 of 81 cards at 1. [unverified] Whether
-selection is a weighted roll among survivors; no captured line names the drawn
-card. What happens with zero survivors is also unlogged.
-
-`CardTypeId` is 1 and `FilterTypeId`, `Cooldown`, `MaxRoomTurn`, `MinPowerLevel`
-are 0 on all 81 rows — inert in the shipped data.
-
-## Card-event dispatch
-
-`CardEventId` → `RPG.Core.Constants.SecurityAI.CardEventIds`, 1-based in
-declaration order [fitted, same caveat as the event ids — but every id present in
-the table lands on an event whose name matches the card's own text]:
-
-| Id | Event | `CardEventQty` is |
-|--:|---|---|
-| 1 | SpawnRandomMonster | unused (0) |
-| 2 | SpawnRandomMonsterDouble | unused (0) |
-| 3 | SpawnCloseMonster | unused (0) |
-| 4 | SecurityDeviceReboot | devices rebooted (4–6) |
-| 5 | SecurityDeviceMoreLethal | devices switched to lethal (3–6) |
-| 6 | IncreaseMatrixHostSecurity | 2 |
-| 7 | ApplyUniversalGuardBuff | unused — carries `CardEffectId` |
-| 9 | ApplyUniversalPlayerDebuff | unused — carries `CardEffectId` |
-| 11 | IncreaseTallyPerTurn | tally added per turn from now on (1–2) |
-| 12 | SecurityDeviceWakeup | devices woken (3) |
-| 13 | ProxMinesWakeup | mines armed (1–10) |
-| 14 | BodyTimerReduce | see below |
-| 16 | TurretSpawn | turrets (1–2) |
-| 17 | SpawnRandomMonsterDoubleClose | unused (0) |
-| 18 | ShockFieldWakeup | fields armed (2–4) |
-
-Ids 8 (`ApplyUniversalDroneBuff`), 10 (`ApplyCyberKnightDebuff`) and 15
-(`TurretActivate`) exist in the enum and are used by no shipped card.
-
-`BodyTimerReduce` is the one place the name and the quantity disagree: card 109
-is `Qty=3` titled "up to 1 Turn", card 405 is `Qty=1` titled "up to 1 Turn",
-card 812 is `Qty=3` titled "up to 3 Turns". Either `Qty` is bodies and the turn
-figure is baked into the string, or one of the rows is wrong. Not resolved.
-
-## Five effect cards
-
-Buff and debuff cards carry `CardEffectId` → `EffectModel`, always
-`CardEffectDuration = 2` turns [measured]:
-
-| Effect | Name | Does | Applied to |
-|--:|---|---|---|
-| 65001 | Marked Targets | `CritVulnerable +15` | the player team (`ApplyUniversalPlayerDebuff`) |
-| 65002 | Armor Piercing | `PhysicalArmor -10`, `BallisticArmor -10` | the player team |
-| 65003 | Nausea Field | `MoveSpeedDebuff -15`, `InitBonus -8` | the player team |
-| 65004 | Forced March | `MovePoints +20` | all guards (`ApplyUniversalGuardBuff`) |
-| 65005 | Motivation Field | `MoveSpeed +20`, `MovePoints +20` | all guards |
-
-Card 403 is titled "Debuffed AP / MP" and points at 65003, which touches neither
-AP nor MP.
-
-## Deck assignment
-
-`RPG.Core.Constants.SecurityAI.SecurityDecks`, ids 0-based in declaration order
-[fitted; the eight ids used by cards all land on a named deck, and the deck-2
-fit above confirms the *index*, not the name]: 0 None, 1 SigmaFive, 2 SigmaSeven,
-3 SigmaNine, 4 SigmaTech, 5 StreetGangSecurity, 6 StoryPitchedBattle,
-7 HackingOnly, 8 DemoDeck, 9 SyndicateSecurity, 10 StoryLiveWireNegotiation,
-11 SigmaBlack.
-
-Four of the twelve carry no cards: 0 None, 6 StoryPitchedBattle, 7 HackingOnly,
-10 StoryLiveWireNegotiation. `RoomFlagTypes` names five
-security systems (`SecuritySystemSigma5` 600 … `SecuritySystemGang` 604).
-
-A room's deck: `MissionModel.SecurityDeckId`, overridden by
-`MissionRoomModel.SecurityDeckOverride`, landing on
-`GameMissionRoomModel.SecurityDeckId`. `MissionProcGenRequest.SecurityDeckId` and
-`MissionRoomProcGenRequest.SecurityDeckOverride` carry it through procgen.
-
-## Player counterplay
-
-`MissionAdvantageModel`, `AdvantageActionIds` = `TallyPotential` (yellow),
-`TallyCommitted` (blue), `TallyEscalation`:
-
-| Advantage | Rule text |
+| What the shared selector sees | Security AI it assigns |
 |---|---|
-| Blip | erases up to 4 potential tally this turn |
-| SensorNet DDOS | erases up to 5 potential tally this turn |
-| Misdirection | erases up to 4 committed tally |
-| Sigma 6 / 7 / X Sploitkit | erases one whole Escalation and blocks the next |
-| Suppressed Alarm, Alarm Malfunction | no Escalation until end of next turn |
-| Suppress Escalation | no Escalation for 2 turns |
+| Gang opponents, such as the Fenians, Blue Ox or Free Streets Compact | STREET |
+| Syndicate opponents, such as Que Milieu, the Electric Jackals, Seven Dragons or Ricksham | SYNDICATE |
+| Corp or Milsec opponents, such as KEMCO, Brave Star or Arrowhead | SIGMA 5 |
+| Megacorp opponents, such as Matsumoto, UltraTek, Jupiter, Warner-Braun, Rook or McKellen | SIGMA 7 on the ordinary theme branch, SIGMA 9 on the luxury Skyrise theme branch |
+| Hacking-only objective | Hacking-only profile |
+| Pitched battle, siege battle or battle boss objective | Pitched-battle profile |
 
-`GameManager` exposes the same split: `GetPotentialSecurityTallyWithReduction`,
-`GetPotentialSecurityTallyWithoutReduction`, `GetPotentialSecurityTallyReduction`,
-`GetCommittedSecurityTallyInCurrentEscalation`, `IsSecurityEscalatingThisTurn`,
-`ProcessSecurityDeckCard`.
+[measured] Faction classes outside that switch keep the value already on the request. The request constructor starts at SIGMA 5. Individual mission builders can set another profile. Shadow-site and cybersite jobs explicitly set **SIGMA BLACK**. **Transatlantic Fall** explicitly sets STREET for a gang opponent and SYNDICATE otherwise. The authored room data for **Ghost Launch** specifies the pitched-battle profile for both of its room entries. The pitched-battle and hacking-only profiles have no tactical response cards in the shipped card table. The normal tactical tally-increase handler also skips those profiles. Setting up a Matrix host follows its own [Q-Sec rules](matrix-hacking.md). Native sources are the `MissionProcGenRequest` constructor, `BuildMissionRequest_M_PGen_Blacksite`, `BuildMissionRequest_M_PGen_Cybersite`, `BuildMissionRequest_M_PGen_KillBossBattle` and `GameManager.OnSignal_IncreaseRoomAlarmLevel`. Authored sources are the `MissionRoom` entries for Ghost Launch and the `SecurityDeckCard` table.
 
-`GameDifficultyModel` carries `SecurityTallyMod`, `SecurityTallyPerHeat` (25 in
-the dumped save), `SecurityTallyMaxPerTurn`, `MatrixTallyMaxPerTurn`,
-`MissionReinforcementMinWait`. `GameDifficulty.SecurityTallyMode` names the
-presets: ZeroTally, NoTally, ReducedTally, Standard, Hardcore.
+[measured] **Black Site Splicing**, the opening Amnesia mission, uses the Demo profile. **Southie Strut** uses a special negotiation profile with no tactical response cards. These are explicit room choices in `BuildMissionRequest_M_Amnesia_M0` and `BuildMissionRequest_M_HerrPiggy_LiveWire`. Mission and response names come from `Official/en-US.json` and `Official/data.db`.
 
-## Open questions
+[measured] All shipped escalation cards have a minimum mission PL of zero. PL affects the draw through what the room contains. For instance, procedural turret placement has a scaled mission PL 3 floor and also checks the room's profile, configuration and map. The turret response requires a ready turret point. Reinforcement roster choices and unit variants use effective **enemy** mission PL. Native sources are `DataDb.ReadSecurityDeckCards`, `MissionFactory.ProcGenerateTurrets` and `GameManager.LoadCacheBySpawner`.
 
-- [unverified] Which card a selection picked; no captured line names it.
-- [unverified] Whether `CardWeight` is a weighted roll or a sort key.
-- [unverified] What builds the per-turn tally base.
-- [unverified] The direction of `ExclusiveReq` / `NoEnemiesAlive`.
-- [unverified] `PostCheck` versus `PostRun` ordering: several cards both `DEL_`
-  and `ADD_` the
-  same token.
-- [unverified] Every `EventAlarmCosts` value not seen firing in the two
-  captures.
+[unverified] Trese Brothers' Skyrise launch notes describe entry stages using SIGMA 5 or 7 depending on faction and PL, with SIGMA 9 on the upper stage. The shared faction/theme branch is verified above. A current generated Skyrise mission with both room assignments and its exact entry-stage PL rule still needs verification. SIGMA X-TECH's current mission assignment also remains unverified. [Trese Brothers' NEW HEIGHTS announcement](https://store.steampowered.com/news/posts/?enddate=1766264143&feed=steam_community_announcements)
 
-## The card table
+## When Security rolls a response
 
-### Deck 1 — SigmaFive (11 cards)
+[measured] The turn transition commits event tally plus the room's automatic Tally per Turn, after subtracting pending reductions and flooring that turn's addition at zero. The HUD distinguishes pending yellow marks from committed blue marks. Security Level is the integer quotient of committed tally divided by the room's escalation interval. The procedural room baseline is 10 tally per level and +1 tally per turn, with mission and room modifiers on both. The briefing publishes the actual values. A Tally per Turn escalation increases the current room's automatic tally for later turns. Native sources are `MissionFactory.ProcGenerateRoomRequest`, `GameManager.GetSecurityLevelThisTurn`, `OnEvent_NewTurnCommand`, `ProcessSecurityDeckCard` and `GameRoomStateModel`. The tally and briefing labels come from `Official/en-US.json`.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 101 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 2+ | 2 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 102 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1+ | 4 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 103 | 1 | SecurityDeviceReboot | 4 | DisabledSecurityDevice |  | any | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 104 | 10 | ProxMinesWakeup | 3 | SleepingProxMines |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Proximity Mines! |
-| 105 | 1 | SecurityDeviceMoreLethal | 4 | LethalSecurityDevice |  | any | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 106 | 1 | IncreaseMatrixHostSecurity | 2 | MatrixHostsPresent |  | any | 0 |  |  | Matrix high-alert! |
-| 107 | 1 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 108 | 2 | SecurityDeviceWakeup | 3 | SleepingSecurityDevice |  | any | 0 |  |  | Woke {0} sleeping devices! |
-| 109 | 6 | BodyTimerReduce | 3 | BodyTimersActive |  | any | 0 |  |  | Reducing Body Timers by up to 1 Turn |
-| 110 | 6 | ProxMinesWakeup | 1 | SleepingProxMines |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Proximity Mines! |
-| 113 | 4 | TurretSpawn | 1 | TurretsReady |  | 4+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turret! |
+[measured] In the current game code, a guard report of spotting a merc or detecting gunfire carries a base cost of 2 tally. Discovering a body carries 3. A camera spotting a merc carries 1, a motion detector carries 1 and a BioScan field carries 6. The turn transition can discard guard reports when the reporter died before sending them, as shown in `Logs/Nov29.txt` line 6127. Native sources are the two `GetSecurityTallyCost` implementations on `GameMonsterEventModel` and `GameSecurityEventModel`, and the new-turn coroutine.
 
-### Deck 2 — SigmaSeven (12 cards)
+[measured] If the newly computed Security Level exceeds the tracked prior level, the game attempts one draw. A jump from level 13 to 15 still takes one response from the options for level 15. If the filtered pool is empty, the level still rose and the turn continues without a card. A blocked escalation skips the draw. Sources are the new-turn coroutine, `Logs/PlayedLogA.txt` line 1854 and `Logs/Run77.log` lines 20469–20476. [Developer confirmation of one response per trigger](https://steamcommunity.com/app/1021210/discussions/0/840627060265284681/)
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 201 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 1+ | 2 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 202 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1+ | 4 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 204 | 1 | SecurityDeviceReboot | 4 | DisabledSecurityDevice |  | any | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 205 | 1 | SecurityDeviceMoreLethal | 4 | LethalSecurityDevice |  | any | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 206 | 1 | IncreaseMatrixHostSecurity | 2 | MatrixHostsPresent |  | any | 0 |  |  | Matrix high-alert! |
-| 207 | 1 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 208 | 10 | ProxMinesWakeup | 3 | SleepingProxMines |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Proximity Mines! |
-| 209 | 6 | ProxMinesWakeup | 5 | SleepingProxMines |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Proximity Mines! |
-| 210 | 6 | BodyTimerReduce | 2 | BodyTimersActive |  | any | 0 |  |  | Reduce Body Timers by up to 2 Turns |
-| 211 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65005 ×2t |  | Motivating All Guards! |
-| 213 | 1 | TurretSpawn | 2 | TurretsReady |  | 5+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turrets! |
-| 214 | 6 | TurretSpawn | 1 | TurretsReady |  | 4+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turret! |
+## How the response is chosen
 
-### Deck 3 — SigmaNine (14 cards)
+1. **Read the current profile's cards.** [measured] Lower Security Level and room-turn thresholds are inclusive. An upper threshold is exclusive, with zero meaning open-ended. The lookup uses the new Security Level and the room's current turn counter before incrementing it. An upper Security Level of 4 therefore means the card can appear through level 3. Source is the shipped SQL in `DataDb.ReadSecurityDeckCards` and its call in the new-turn coroutine.
+2. **Apply Minimum Delay between Reinforcements.** [measured] With the setting above zero, a reinforcement draw that proceeds to the spawn routine starts or resets a counter. Later unblocked escalation draws strip all four reinforcement responses while the counter is below the setting, then increment it. Quiet turns without a draw leave this counter alone. The first reinforcement can occur at the usual card thresholds. This is separate from the deck's own repeat gates. Native sources are the new-turn coroutine and `GameManager.ProcessSecurityDeckCard`. The difficulty menu uses the label **Minimum Delay between Reinforcements**.
+3. **Give outnumbered security priority.** [measured] When the active enemy list has fewer entries than the player list, the game first builds a pool of eligible-by-level-and-turn reinforcement rows left after the difficulty filter. Any such rows take the entire draw. This branch skips ordinary map and repeat prerequisites. If the priority pool is empty, it falls through to the normal filter. Killing guards can therefore move reinforcements from a low-weight result to the only possible draw. Source is the enemy/player count comparison and first pass through the card list in the new-turn coroutine.
+4. **Check the room and its recent responses.** [measured] The normal filter checks applicable state, such as a Matrix host in the room, disabled or sleeping devices, guards in combat, armored enemies, running body timers and ready turret points. The ordinary reinforcement gate requires a security entry point and at most 14 living enemies in the active list. It also checks the temporary state left by the previous reinforcement response. Source is the prerequisite dictionary and second card-list pass in the new-turn coroutine.
+5. **Roll once using the surviving cards' weights.** [measured] The game adds each surviving row with its authored weight to a fresh weighted randomizer. Within that pool, a card's chance is its weight divided by the sum of the eligible weights. Every shipped reinforcement row has weight 1. With two reinforcement options and a weight-10 option in the normal pool, each reinforcement has a 1-in-12 chance and any reinforcement has a 1-in-6 chance. Changing the other eligible cards changes the odds even when a card's own weight stays the same. Neither filtering pass applies a multiplier based on faction, PL, turn, or Security Level. Sources are `OnEvent_NewTurnCommand`, `DynamicWeightedRandomizer.Add` and `NextWithRemoval`, and the `SecurityDeckCard` weights in `Official/data.db`.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 301 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 1+ | 2 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 302 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1+ | 4 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 304 | 1 | SecurityDeviceReboot | 4 | DisabledSecurityDevice |  | any | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 305 | 1 | SecurityDeviceMoreLethal | 5 | LethalSecurityDevice |  | any | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 306 | 1 | IncreaseMatrixHostSecurity | 2 | MatrixHostsPresent |  | any | 0 |  |  | Matrix high-alert! |
-| 307 | 1 | ApplyUniversalPlayerDebuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65001 ×2t |  | Buffed Firing Accuracy! |
-| 308 | 1 | ApplyUniversalPlayerDebuff | 0 | ArmoredEnemiesPresent |  | 2+ | 0 | 65002 ×2t |  | Buffed Anti-Armor Nano! |
-| 309 | 1 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 310 | 10 | ShockFieldWakeup | 2 | SleepingShockField |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Shock Fields! |
-| 311 | 6 | ShockFieldWakeup | 4 | SleepingShockField |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Shock Fields! |
-| 312 | 6 | BodyTimerReduce | 2 | BodyTimersActive |  | any | 0 |  |  | Reduce Body Timers by up to 2 Turns |
-| 313 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65004 ×2t |  | Encouraging Faster Movement! |
-| 314 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65005 ×2t |  | Motivating stimulants deployed to all guards! |
-| 317 | 8 | TurretSpawn | 1 | TurretsReady |  | 3+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turret! |
+[measured] Temporary response state affects the **next** draw. The game evaluates the normal candidates first, then runs cleanup actions on the rows it read, after timer removal. A resolved card can set its state afterward. This order makes shared repeat gates for reinforcement, reboot and turret cards work across eligible draws. Mines and shock fields use a persistent stage flag. In SIGMA 5, the initial mine response can arm up to three mines at weight 10. After it sets the flag, the follow-up can arm one mine at weight 6 while sleeping mines remain. Sources are `GameDataManager.EvaluatePreState` and `ExecutePostState` calls in the turn/card methods, and the two SIGMA 5 proximity-mine rows.
 
-### Deck 4 — SigmaTech (9 cards)
+[measured] **Scrambled Protocols** acts after selection. A reinforcement card can still take the draw, including on the priority path, and the game then suppresses the spawn. The handler does not draw a substitute card. Its in-game rule covers two turns of Sec AI reinforcements. Head Hunters, VIP Hunters and VIP bodyguards have separate arrival paths. **Suppress Escalation** and **Suppressed Alarm** act earlier, at the draw itself. Tally removal such as **Blip** and **Misdirection** acts on the tally track. Sources are `OnEvent_NewTurnCommand`, `ProcessSecurityDeckCard` and the named advantage rules in `Official/data.db` and `Official/en-US.json`.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 316 | 1 | TurretSpawn | 2 | TurretsReady |  | 4+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turrets! |
-| 400 | 1 | SecurityDeviceReboot | 5 | DisabledSecurityDevice |  | any | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 401 | 1 | SecurityDeviceMoreLethal | 3 | LethalSecurityDevice |  | any | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 402 | 1 | IncreaseMatrixHostSecurity | 2 | MatrixHostsPresent |  | any | 0 |  |  | Matrix high-alert! |
-| 403 | 1 | ApplyUniversalPlayerDebuff | 0 | — |  | 2+ | 0 | 65003 ×2t |  | Debuffed AP / MP |
-| 404 | 1 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 405 | 6 | BodyTimerReduce | 1 | BodyTimersActive |  | any | 0 |  |  | Reduce Body Timers by up to 1 Turn |
-| 407 | 1 | TurretSpawn | 2 | TurretsReady |  | 4+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turrets! |
-| 408 | 10 | TurretSpawn | 1 | TurretsReady |  | 3+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turret! |
+## What distinguishes the shipped profiles
 
-### Deck 5 — StreetGangSecurity (6 cards)
+[measured] The table lists their strongest weighted tactical options, subject to the room-state checks above. Each number in parentheses is a weight. The seven named profiles below plus the Demo profile account for all 81 shipped tactical card rows. Sources are `Official/data.db` → `SecurityDeckCard` and the response labels in `Official/en-US.json`.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 501 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 2+ | 6 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 502 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1+ | 3 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 503 | 2 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 504 | 10 | ProxMinesWakeup | 3 | SleepingProxMines |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Proximity Mines! |
-| 505 | 6 | ProxMinesWakeup | 5 | SleepingProxMines |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Proximity Mines! |
-| 506 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65004 ×2t |  | Chemical accellerants for combat! |
+| Security AI | Weighted responses and distinguishing options |
+|---|---|
+| STREET | Initial proximity-mine arming (10), follow-up (6) and +1 automatic tally (2). Combat can enable a guard movement buff. |
+| SYNDICATE | Initial proximity-mine arming (10), follow-up (6) and +1 automatic tally (2). It can also reboot disabled devices. |
+| SIGMA 5 | Initial proximity-mine arming (10), follow-up (6), faster body timers (6), single-turret activation (4) and waking sleeping devices (2). |
+| SIGMA 7 | Initial proximity-mine arming (10), follow-up (6), faster body timers (6), single-turret activation (6) and a weight-1 two-turret alternative at Security Level 5+. |
+| SIGMA 9 | Initial shock-field arming (10), follow-up (6), faster body timers (6) and single-turret activation (8). Combat and armored enemies can enable team-wide debuffs. |
+| SIGMA X-TECH | Single-turret activation (10), faster body timers (6) and two weight-1 entries for two-turret activation. It has no reinforcement response in the shipped deck. |
+| SIGMA BLACK | Single-turret activation (12), initial proximity-mine arming (10), faster body timers (10), follow-up mine arming (6) and two-turret activation (4). It has +2 automatic tally and the two Double Reinforcement responses. |
+| Demo profile | Waking sleeping devices (10). Its other five responses have weight 1. |
 
-### Deck 8 — DemoDeck (6 cards)
+[measured] Single-turret responses start at Security Level 4 for SIGMA 5 and 7, 3 for SIGMA 9 and X-TECH, and 2 for BLACK. Those thresholds use the room turn counter from turn 2 onward. A level threshold can qualify the card only when the room has a ready turret point. Source is the single-turret response in each profile and the `TurretsReady` check in the new-turn coroutine.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 600 | 1 | SpawnRandomMonster | 0 | — | Y | 2+ | 2 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 601 | 1 | SpawnCloseMonster | 0 | — | Y | 3+ | 4 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 603 | 1 | SecurityDeviceReboot | 4 | DisabledSecurityDevice |  | 1+ | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 604 | 1 | SecurityDeviceMoreLethal | 5 | LethalSecurityDevice |  | 2+ | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 606 | 1 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 2–4 | 2 |  |  | +1 Tally per Turn! |
-| 607 | 10 | SecurityDeviceWakeup | 3 | SleepingSecurityDevice |  | any | 0 |  |  | Woke {0} sleeping devices! |
+[measured] The body-timer response shortens every undiscovered enemy body timer that is running, flooring each at one turn. The response subtracts three turns under SIGMA 5 even though its locale text says “up to 1 Turn.” SIGMA 7 and 9 subtract two, X-TECH subtracts one and BLACK subtracts three. Sources are `GameManager.ProcessSecurityDeckCard`, the body-timer rows in `Official/data.db` and the SIGMA 5 response text in `Official/en-US.json`.
 
-### Deck 9 — SyndicateSecurity (6 cards)
+[measured] The five authored combat effects last two turns. **Buffed Firing Accuracy** applies Marked Targets to the player team, increasing their critical-hit vulnerability by 15. **Buffed Anti-Armor Nano** applies Armor Piercing to the player team, reducing both physical and ballistic armor by 10. The X-TECH message **Debuffed AP / MP** applies Nausea Field, which reduces Move Speed by 15 and Initiative by 8. Guard movement responses apply Forced March (+20 Move Points) or Motivation Field (+20 Move Speed and +20 Move Points) to the guard side. Sources are `GameManager.ProcessSecurityDeckCard` and the linked `SecurityDeckCard` and `Effect` entries in `Official/data.db`.
 
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 900 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 2+ | 6 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 901 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1+ | 3 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 903 | 10 | ProxMinesWakeup | 3 | SleepingProxMines |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Proximity Mines! |
-| 904 | 1 | SecurityDeviceReboot | 5 | DisabledSecurityDevice |  | any | 5 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 905 | 2 | IncreaseTallyPerTurn | 1 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +1 Tally per Turn! |
-| 906 | 6 | ProxMinesWakeup | 5 | SleepingProxMines |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Proximity Mines! |
+## Evidence
 
-### Deck 11 — SigmaBlack (17 cards)
-
-| Card | W | Event | Qty | PreReq | Ex | Lvl | Turn | Effect | Token | Name |
-|---|--:|---|--:|---|:-:|---|--:|---|---|---|
-| 800 | 1 | SpawnRandomMonster | 0 | SpawnPointsAvailable | Y | 1–4 | 2 |  | NOT_Rein / ADD_Rein | Reinforcement Arriving! |
-| 801 | 1 | SpawnCloseMonster | 0 | SpawnPointsAvailable | Y | 1–4 | 4 |  | NOT_Rein / ADD_Rein | Reinforcement Nearby! |
-| 802 | 1 | SpawnRandomMonsterDouble | 0 | SpawnPointsAvailable | Y | 4+ | 2 |  | NOT_Rein / ADD_Rein | Double Reinforcement! |
-| 803 | 1 | SpawnRandomMonsterDoubleClose | 0 | SpawnPointsAvailable | Y | 5+ | 3 |  | NOT_Rein / ADD_Rein | Double Reinforcement Nearby! |
-| 804 | 1 | SecurityDeviceReboot | 6 | DisabledSecurityDevice |  | any | 2 |  | NOT_Reboot / ADD_Reboot | Rebooting {0} disabled devices! |
-| 805 | 1 | SecurityDeviceMoreLethal | 6 | LethalSecurityDevice |  | any | 2 |  |  | {0} {1} engaging HI-POWER mode! |
-| 806 | 1 | IncreaseMatrixHostSecurity | 2 | MatrixHostsPresent |  | any | 0 |  |  | Matrix high-alert! |
-| 807 | 1 | ApplyUniversalPlayerDebuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65001 ×2t |  | Buffed Firing Accuracy! |
-| 808 | 1 | ApplyUniversalPlayerDebuff | 0 | ArmoredEnemiesPresent |  | 2+ | 0 | 65002 ×2t |  | Buffed Anti-Armor Nano! |
-| 809 | 1 | IncreaseTallyPerTurn | 2 | AutoTallyEnabled |  | 1–4 | 2 |  |  | +2 Tally per Turn! |
-| 810 | 10 | ProxMinesWakeup | 6 | SleepingProxMines |  | any | 0 |  | NOT_ProxMineMinor / ADD_ProxMineMinor | Arming {0} Proximity Mines! |
-| 811 | 6 | ProxMinesWakeup | 10 | SleepingProxMines |  | any | 0 |  | HAS_ProxMineMinor | Arming {0} Proximity Mines! |
-| 812 | 10 | BodyTimerReduce | 3 | BodyTimersActive |  | any | 0 |  |  | Reduce Body Timers by up to 3 Turns |
-| 813 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65004 ×2t |  | Encouraging Faster Movement! |
-| 814 | 1 | ApplyUniversalGuardBuff | 0 | CombatEngagedEnemies |  | 2+ | 0 | 65005 ×2t |  | Motivating stimulants deployed to all guards! |
-| 816 | 4 | TurretSpawn | 2 | TurretsReady |  | 3+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turrets! |
-| 817 | 12 | TurretSpawn | 1 | TurretsReady |  | 2+ | 2 |  | NOT_Turret / ADD_Turret | Activating {0} Turret! |
+Native findings use the installed Windows `GameAssembly.dll` and its IL2CPP metadata, Steam build 27018064, SHA-256 `9664A4F723909C5AEEBBA43895B5963AB5E1C35A74262381ADDBF64D82CBB719`. Shipped content comes from the developer-provided `Official/data.db` and `Official/en-US.json`. The cited runtime captures cover examples of real turn transitions. [Static content and runtime evidence](static-data.md)

@@ -310,13 +310,12 @@ launch.
 
 ## Open questions
 
-- [unverified] **Reinforcements**: alarm-deck cards drawing `Starting = 0` groups, read from
-  the data and never observed firing ([`reinforcements.md`](reinforcements.md)).
 - [unverified] **Talent bands** stop at "PL 9+". `MonsterTalentModel` clone serving has never
   been exercised.
 - [unverified] **`EffectModel` damage columns on monsters**, as above.
 
 ## Related
 
+- [Reinforcement spawns and roster selection](reinforcements.md)
 - [`armour-groups.md`](armour-groups.md)
 - [`power-level.md`](power-level.md)
