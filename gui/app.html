@@ -2041,7 +2041,7 @@ function renderIndex() {
       body.appendChild(el('button',{text:'Load catalog pages',onclick:loadCatalogIndex}));
     if (owner.id==='enemy-balance') {
       const rosterPage=SEL==='enemy-rosters';
-      body.appendChild(el('div',{class:'navitem'+(rosterPage?' sel':'')},
+      body.appendChild(el('div',{class:'navitem'+(rosterPage?' sel':''),'data-editor-page':'enemy-rosters'},
         [pageLink('enemy-rosters','Enemy Rosters',rosterPage)]));
     }
     container.appendChild(body);

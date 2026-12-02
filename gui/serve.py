@@ -13048,7 +13048,8 @@ const panel = document.querySelector('#panel');
 const txt = function (n) {
   return n.textContent.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim(); };
 const renderedNavItems = function () { return nav.find(function (n) {
-  return n._cls().includes('navitem') && !n.attrs['data-player-page'] && !n.attrs['data-rule-mod']; }); };
+  return n._cls().includes('navitem') && !n.attrs['data-player-page']
+    && !n.attrs['data-rule-mod'] && !n.attrs['data-editor-page']; }); };
 // Owner grouping changes visual order. Exercise each schema section by its
 // stable ID, while checking the actual rendered order separately below.
 const navItems = function () { const items=renderedNavItems();return FIXTURE.sections.map(function(s) {
@@ -13076,9 +13077,14 @@ setTimeout(function () {
   ck('each standalone Workshop mod has exactly one nav item',
      JSON.stringify(ruleItems.map(function(n) {return n.attrs['data-rule-mod'];}).sort())
        === JSON.stringify(['contactBreaks', 'hireEveryone', 'partySize']));
-  ck('the navigation contains exactly the Hard Mode sections, Workshop pages and standalone mods',
+  const editorPages=nav.find(function (n) {return !!n.attrs['data-editor-page'];});
+  const enemyBalance=nav.find(function (n) {return n.attrs['data-mod-owner']==='enemy-balance';})[0];
+  ck('Enemy Rosters has one dedicated page under Enemy Balance',
+     editorPages.length===1 && editorPages[0].attrs['data-editor-page']==='enemy-rosters'
+       && enemyBalance.find(function(n) {return n===editorPages[0];}).length===1);
+  ck('the navigation contains exactly the schema sections, Workshop pages, standalone mods and editor pages',
      nav.find(function (n) {return n._cls().includes('navitem');}).length
-       === items.length + playerPages.length + ruleItems.length);
+       === items.length + playerPages.length + ruleItems.length + editorPages.length);
 
   // 1. the master switch is the first thing on the page
   const masterSub = FIXTURE.enableIndex.filter(function (e) {
