@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CKF Faction Spawn Rosters</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#F4F6F8;--surface:#fff;--surface-2:#EDF1F4;--ink:#16202B;--muted:#526476;--line:#D5DEE6;--accent:#0E7C8C;--accent-ink:#fff;--heat:14,124,140;--tag:#81520A;--tag-bg:#FBF0DD}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10161C;--surface:#18212A;--surface-2:#1F2A34;--ink:#E3EAF0;--muted:#A2B1BF;--line:#354451;--accent:#3FB6C8;--accent-ink:#08131A;--heat:63,182,200;--tag:#E7B45D;--tag-bg:#30291D}}
+*{box-sizing:border-box}body{margin:0;padding:28px 20px 54px;background:var(--bg);color:var(--ink);font:14px/1.5 'IBM Plex Sans',system-ui,sans-serif}.wrap{max-width:1240px;margin:auto;display:grid;gap:22px}h1,h2,h3{font-family:'Chakra Petch',system-ui,sans-serif;margin:0}h1{font-size:clamp(24px,4vw,32px)}h2{font-size:22px}h3{font-size:16px}.sub{max-width:79ch;margin:8px 0 0;color:var(--muted)}button,input,select{font:inherit}button,select{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.poolnav{display:grid;gap:13px}.metagroup{display:grid;grid-template-columns:172px 1fr;align-items:start;gap:12px}.metagroup h2{font:500 13px/1.4 'IBM Plex Sans',system-ui,sans-serif;color:var(--muted);padding-top:8px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{font-size:13px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:6px 13px;background:var(--surface);color:var(--ink)}.chip:hover{border-color:var(--accent)}.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.toolbar{display:flex;gap:12px 20px;flex-wrap:wrap;align-items:end;border-block:1px solid var(--line);padding:14px 0}.field{display:grid;gap:4px;color:var(--muted);font-size:12px}.field input,.field select{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:7px 10px;max-width:100%;min-height:37px}.search{margin-left:auto}.search input{width:235px}.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}.phead{padding:17px 18px 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 15px}.muted{color:var(--muted)}.meta{font-size:12px;color:var(--muted)}.context{margin:0;padding:0 18px 13px;max-width:92ch;color:var(--muted);font-size:13px}.table-scroll{overflow-x:auto;max-height:73vh}table{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}caption{text-align:left;padding:0 18px 12px;font-size:12px;color:var(--muted)}th,td{text-align:left;padding:10px 13px;border-top:1px solid var(--line);vertical-align:top}thead th{font-weight:500;color:var(--muted);font-size:12px;background:var(--surface-2);position:sticky;top:0;z-index:2;white-space:nowrap}tbody th{font-weight:500;min-width:190px}tbody tr:hover>th,tbody tr:hover>td:not(.cell){background:var(--surface-2)}.weapon-class{font-weight:400;display:block;font-size:11px;color:var(--muted);margin-top:2px}.num{text-align:right;white-space:nowrap}.stat{font-size:15px;font-weight:500}.unit-label{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tag{font-size:10px;font-weight:500;border:1px solid color-mix(in srgb,var(--tag) 38%,transparent);border-radius:3px;color:var(--tag);background:var(--tag-bg);padding:1px 5px;white-space:nowrap}.routes{font-size:12px;min-width:240px}.route{display:inline-block;margin:1px 13px 3px 0}.gate{color:var(--muted)}.gate b{font-weight:500;color:var(--ink)}.cell{text-align:center;min-width:46px;vertical-align:middle;padding:8px 5px;font-size:12px}.slot{text-align:center}.section-row th{font-size:12px;font-weight:500;color:var(--muted);background:var(--surface-2);padding-block:8px}.zero{color:var(--muted)}.empty{padding:26px;color:var(--muted)}.panel-foot{padding:11px 18px;border-top:1px solid var(--line);background:var(--surface-2);font-size:12px;color:var(--muted)}.legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:12px;color:var(--muted)}.ramp{display:inline-block;width:76px;height:10px;vertical-align:middle;background:linear-gradient(90deg,rgba(var(--heat),.08),rgba(var(--heat),.85));border-radius:2px}footer{border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:12px}footer p{max-width:105ch;margin:0 0 10px}footer summary{cursor:pointer;color:var(--ink)}footer code{overflow-wrap:anywhere;font-size:11px}footer a{color:var(--accent)}.provenance{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:12px 0;max-width:110ch}.provenance dt{color:var(--ink)}.provenance dd{margin:0;overflow-wrap:anywhere}.help{margin:0 0 12px;max-width:105ch}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:900px){.overview tbody th{width:245px}.overview .num{width:100px}.roll tbody th{position:sticky;left:0;background:var(--surface);z-index:1}.roll thead th:first-child{left:0;z-index:3}}
+@media(max-width:700px){body{padding:20px 12px 36px}.metagroup{grid-template-columns:1fr;gap:5px}.metagroup h2{padding:0}.search{margin-left:0;flex:1}.search input{width:100%}.field{flex:1;min-width:130px}.phead{padding:14px 12px 9px}th,td{padding:9px 10px}.table-scroll{max-height:none}.routes{min-width:235px}.provenance{grid-template-columns:1fr;gap:2px}.provenance dd{margin-bottom:7px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+[hidden]{display:none!important}
+.wrap{grid-template-columns:minmax(0,1fr)}.wrap>*{min-width:0}.field select{min-width:0}
+.panelstack{display:grid;gap:22px;min-width:0}.panelstack>*{min-width:0}.readout-links{display:flex;gap:20px;flex-wrap:wrap}.readout-links a{color:var(--accent);text-underline-offset:4px}.weight-controls{display:flex;gap:12px 20px;flex-wrap:wrap;padding:0 18px 16px}.section-row .group-detail{font-weight:400;margin-left:12px}.panelstack section{scroll-margin-top:16px}
+#roster-panel .table-scroll{max-height:none}
+.readout-links a[aria-current=page]{font-weight:600;color:var(--ink);text-decoration-thickness:2px}
+.comparison-active{padding-top:18px}.comparison-active .wrap{max-width:1880px;gap:8px}.comparison-active h1{font-size:26px;line-height:1.25}.comparison-active .sub{font-size:13px;max-width:none}.comparison-active .poolnav{gap:5px}.comparison-active .chip{padding:5px 12px}.comparison-active .toolbar{padding:8px 0}.comparison-active .reinforcement-legend{display:none}
+.comparison-heading{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}.comparison-heading h2{font-size:21px}.comparison-heading .field{margin-left:auto;display:flex;align-items:center;gap:8px}#comparison-panel{gap:12px}.comparison-heading select{padding:4px 8px;min-height:31px}.range-toggle{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;white-space:nowrap;cursor:pointer}.range-toggle input{margin:0;width:16px;height:16px;accent-color:var(--accent)}.compare-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:18px}.compare-grid>*{min-width:0}.compare-card .phead{padding:8px 13px;gap:6px 12px}.compare-card h3{font-size:16px}.compare-card .table-scroll{max-height:none}.comparison-table{table-layout:fixed;min-width:660px;line-height:1.35}.comparison-table.created{min-width:800px}.comparison-table col.enemy{width:170px}.comparison-table col.hp{width:65px}.comparison-table col.armor{width:76px}.comparison-table th,.comparison-table td{padding:4px 4px;vertical-align:middle}.comparison-table thead th{font-size:11px;height:36px}.comparison-table tbody th{min-width:0;font-size:13px;font-weight:500}.comparison-table .unit-label{display:block}.comparison-table .weapon-class{margin-top:0;font-size:11px}.comparison-table .num{font-size:13px}.comparison-table .cell{min-width:0;font-size:11px;padding:5px 2px}.comparison-table .section-row th{height:28px;font-size:11px}.compare-card .panel-foot{padding:8px 13px;font-size:11px}.comparison-note{margin:0;font-size:12px;color:var(--muted)}.comparison-table td.peer-highlight{box-shadow:inset 0 0 0 2px var(--accent)}
+.squad-controls{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}.squad-controls .field{display:flex;align-items:center;gap:8px;min-width:0}.squad-controls select{padding:4px 8px;min-height:31px}.comparison-sections{display:flex;gap:4px;border-bottom:1px solid var(--line)}.comparison-sections button{font-size:13px;font-weight:500;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);padding:5px 13px 7px}.comparison-sections button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);background:var(--surface-2)}.comparison-sections button:hover{color:var(--ink)}#unit-comparison{gap:12px}.category-card .phead{padding:8px 13px}.category-card .panel-foot{padding:8px 13px;font-size:11px}.category-roster{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}.category-roster h2{font-size:18px}.eligible-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 22px}.eligible-version-heading{display:flex;gap:12px;align-items:baseline;margin-bottom:12px}.eligible-version-heading h3{font-size:16px}.eligible-version-heading span{font-size:12px;color:var(--muted)}.eligible-version{min-width:0}.eligible-group h4{font-family:'Chakra Petch',system-ui,sans-serif;font-size:15px;margin:0 0 5px}.eligible-group h4 span{font:400 12px 'IBM Plex Sans',system-ui,sans-serif;color:var(--muted);margin-left:7px}.eligible-group ul{list-style:none;padding:0;margin:0;display:grid;gap:4px}.eligible-group li{display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.4}.eligible-group .eligible-range{font-size:11px;color:var(--muted);white-space:nowrap}.eligible-empty{color:var(--muted);font-size:13px;margin:0}@media(max-width:1000px){.eligible-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.eligible-groups{grid-template-columns:minmax(0,1fr);gap:14px}}.category-table col.category{width:311px}.category-table tbody th{height:43px}.category-table .category-description{font-weight:400;font-size:11px;display:block;color:var(--muted);overflow-wrap:anywhere}#category-comparison{scroll-margin-top:16px;gap:12px}.comparison-heading>a{margin-left:auto;color:var(--accent);font-size:12px}#category-tables .panel-foot{min-height:33px}
+@media(max-width:1540px){.compare-grid{grid-template-columns:minmax(0,1fr)}.comparison-active .wrap{max-width:1240px}}
+@media(max-width:700px){.comparison-active{padding-top:16px}.comparison-active .metagroup{gap:5px}.comparison-heading .field{margin-left:0}.compare-grid{gap:14px}}
+.reference-active{padding:12px 20px 40px}.reference-active .wrap{max-width:1880px;gap:6px}.reference-active h1{font-size:22px;line-height:1.25}.reference-active .sub,.reference-active .legend{display:none}.reference-active .poolnav{gap:3px}.reference-active .metagroup h2{padding-top:4px}.reference-active .chip{padding:3px 10px;font-size:12px}.reference-active .toolbar{padding:6px 0;align-items:center}.reference-active .field{display:flex;align-items:center;gap:8px;min-width:0}.reference-active .field input,.reference-active .field select{min-height:30px;padding:4px 8px;font-size:12px}.reference-active .search input{width:200px;min-width:0}.reference-active #weights-panel>.phead{padding:6px 12px;align-items:center;gap:6px 16px}.reference-active #weights-panel h2{font-size:18px;line-height:1.3}.reference-active .weight-controls{margin-left:auto;padding:0;gap:12px}.route-status{margin:0;padding:0 12px 6px;font-size:12px;color:var(--muted)}.reference-active #weights-table .table-scroll{max-height:none}.reference-active .roll{line-height:1.35}.reference-active .roll th,.reference-active .roll td{padding:3px 8px;vertical-align:middle}.reference-active .roll thead th{font-size:11px;padding-block:4px}.reference-active .roll tbody th{font-size:13px;min-width:280px;white-space:nowrap}.reference-active .roll .unit-label{display:inline-flex;flex-wrap:nowrap;vertical-align:baseline}.reference-active .roll .weapon-class{display:inline;margin:0 0 0 9px;font-size:11px}.reference-active .roll .num{font-size:13px}.reference-active .roll .meta{font-size:11px;white-space:nowrap}.reference-active .roll .section-row th{font-size:11px;padding:3px 8px}.reference-active #weights-table .panel-foot{padding:5px 12px;font-size:11px}
+@media(max-width:700px){.reference-active{padding:12px 12px 32px}.reference-active .toolbar{align-items:end;gap:8px}.reference-active .toolbar .field,.reference-active .weight-controls .field{display:grid;gap:3px;min-width:130px}.reference-active .search{margin-left:0}.reference-active .search input{width:100%}.reference-active .weight-controls{width:100%;margin-left:0;flex-wrap:wrap}}
+body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surface:#1c1f25;--surface-2:#22262e;--line:#3d4655;--ink:#e6e8ec;--muted:#aeb9c8;--accent:#78a7ed;--accent-ink:#14161a;--heat:120,167,237;--tag:#e7b45d;--tag-bg:#30291d}
+.roster-editing :is(h1,h2,h3,h4,.metagroup h2){font-family:system-ui,sans-serif}
+.roster-editing .legend{display:none}
+.roster-editing .table-scroll{scrollbar-color:var(--line) var(--surface)}
+.roster-editing .compare-grid>[data-side="created"]{order:-1}
+.roster-editing .wrap{max-width:none}
+.roster-editing .compare-grid{grid-template-columns:minmax(0,1fr)}
+.roster-editing #squad-controls{grid-area:auto}
+#weight-editor .phead{align-items:center}
+#weight-editor .context{max-width:none}
+#weight-editor .table-scroll{max-height:34vh}
+#weight-editor table{width:max-content;min-width:100%}
+#weight-editor th,#weight-editor td{padding:4px 5px;vertical-align:middle}
+#weight-editor th:first-child{position:sticky;left:0;background:var(--surface);z-index:1;padding-left:12px}
+#weight-editor thead th:first-child{background:var(--surface-2);z-index:3}
+#weight-editor tbody th{min-width:190px;max-width:300px}
+#weight-editor .section-row th{background:var(--surface-2)}
+#weight-editor .weight-cell{width:3.25em;min-height:28px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
+#weight-editor .weight-cell::placeholder{color:var(--muted);opacity:1}
+#weight-editor .weight-cell[data-edited]{background:color-mix(in srgb,var(--surface) 76%,var(--accent));border-color:var(--accent)}
+#weight-editor .weight-cell[aria-invalid]{border-color:var(--tag);background:var(--tag-bg)}
+#weight-editor .weight-cell:focus-visible{outline-width:2px;outline-offset:0}
+.roster-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:7px}
+.roster-actions button{color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:4px 9px}
+.roster-actions button:last-child{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+.roster-actions button:disabled{opacity:.5;cursor:default}
+#weight-feedback{margin:0;min-height:31px}
+</style></head><body><main class="wrap">
+<header><h1>CKF Faction Spawn Rosters</h1><p class="sub">Official faction Patrol, specialist, turret and reinforcement pools, with spawn weights by power level and unit stats at PL 5.</p></header>
+<nav id="chips" class="poolnav" aria-label="Faction pools"></nav>
+<div class="toolbar">
+ <label class="field" id="faction-field">Faction<select id="faction"></select></label>
+ <label class="field">Security level<select id="security"><option value="all">All security bands</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label>
+ <label class="field search">Find a unit<input id="search" type="search" placeholder="Name or PowerGroup" autocomplete="off"></label>
+</div>
+<div class="legend"><span><b>Stats: PL 5</b></span><span>Armor is the mean of Ballistic and Kinetic.</span><span>Shredded values are used when armor starts shredded.</span><span class="tag reinforcement-legend">reinforcement-only</span><span class="reinforcement-legend">Only found in this faction’s reinforcement pool.</span></div>
+<nav class="readout-links" aria-label="Roster tables"><a href="#comparison-panel" data-view="comparison">Comparison</a><a href="#squad-comparison" data-view="squads">Reinforcements &amp; VIP</a><a href="#weights-panel" data-view="reference">Spawn weights by PL</a></nav>
+<p class="comparison-note" id="comparison-status" hidden></p>
+<section id="comparison-panel" class="panelstack" aria-label="Patrol comparison" hidden>
+ <div class="comparison-heading"><h2 id="comparison-title">Comparison</h2><span id="comparison-meta" class="meta"></span><label class="field">Cell value<select id="compare-value"><option value="share">Pool weight share</option><option value="weight">Raw weight</option></select></label><label class="range-toggle"><input id="compare-pl-window" type="checkbox" aria-controls="comparison-tables category-tables category-units">Show PL4–8 only</label></div>
+ <div id="squad-controls" class="squad-controls" hidden>
+  <label class="field">Pool<select id="compare-pool"><option value="15">Reinforcements</option><option value="12">VIP squad</option><option value="14">Armored VIP squad</option></select></label>
+  <label class="field">Slot<select id="compare-slot"><option value="all">All slots</option></select></label>
+ </div>
+ <section id="weight-editor" class="panel" hidden aria-labelledby="weight-title">
+  <div class="phead"><h3 id="weight-title">Edit weights</h3><div class="roster-actions">
+   <button id="save-roster" type="button">Save roster draft</button>
+   <button id="export-roster" type="button">Export roster SQL</button>
+  </div></div>
+  <p class="context" id="weight-help">Enter a whole number. Use 0 to remove this assignment at that PL or clear the cell to restore its starting weight. Shared assignments apply to every faction that uses the row.</p>
+  <div class="table-scroll" id="weight-grid"></div>
+  <p id="weight-feedback" class="panel-foot" role="status"></p>
+ </section>
+ <div id="comparison-breakdown" class="comparison-sections" role="tablist" aria-label="Comparison breakdowns">
+  <button type="button" id="unit-tab" role="tab" aria-controls="unit-comparison" aria-selected="true" data-breakdown="unit">By Unit</button>
+  <button type="button" id="category-tab" role="tab" aria-controls="category-comparison" aria-selected="false" tabindex="-1" data-breakdown="category">By Category</button>
+ </div>
+ <section id="unit-comparison" class="panelstack" role="tabpanel" aria-labelledby="unit-tab">
+  <div id="comparison-tables" class="compare-grid" aria-live="polite"></div>
+  <p id="comparison-unit-note" class="comparison-note"></p>
+ </section>
+ <section id="category-comparison" class="panelstack" role="tabpanel" aria-labelledby="category-tab" hidden>
+  <div id="category-tables" class="compare-grid" aria-live="polite"></div>
+  <p class="comparison-note">Category totals and eligible units ignore unit search. Security selection applies to both.</p>
+  <section class="category-roster" aria-labelledby="eligible-title">
+   <div class="comparison-heading"><h2 id="eligible-title">Eligible Patrol units</h2></div>
+   <div id="category-units" class="compare-grid" aria-live="polite"></div>
+  </section>
+ </section>
+</section>
+<div id="panel" class="panelstack" aria-live="polite">
+ <section id="weights-panel" class="panel">
+  <div class="phead"><h2>Spawn weights by PL</h2>
+  <div class="weight-controls">
+   <label class="field">Weight pool<select id="route"></select></label>
+   <label class="field" id="value-field">Cell value<select id="value"><option value="share">Pool weight share</option><option value="weight">Raw weight</option></select></label>
+  </div>
+  </div>
+  <p id="route-status" class="route-status" role="status" hidden></p>
+  <div id="weights-table"></div>
+ </section>
+ <div id="roster-panel"></div>
+</div>
+<footer>
+ <p><b>Reading the roster.</b> Native spawns are the units listed in the faction’s Patrol pool. They appear first, followed by specialists, turrets and reinforcement-only units. Each section is ordered by first eligible PL, with member-row order breaking ties. A native unit’s introduction is taken from Patrol; other units use their displayed source pools. PL bands are shown for each source separately; an open band is “no PL gate.” In the weight table, each slot has its own denominator. Percentages describe member-row weights before any Exclusive handling, rather than the probability of meeting that unit in a mission. An empty cell means no eligible member row in the displayed band.</p>
+ <p><b>Turrets and reinforcements.</b> Turrets are included wherever a non-empty faction or class turret pool exists. Their member-row PL gates appear in the overview and pool view. Room availability can impose an additional gate. A reinforcement-only tag is relative to the selected faction’s ordinary pools, not all factions in the game.</p>
+ <details><summary>Official sources and lookup details</summary>
+ <p class="help">[measured] Shipped member rows, unit labels and all displayed PL 5 stats are read from <code>Official/data.db</code> using <code>scripts/static_data.py</code>, with labels from <code>Official/en-US.json</code>. Only factions with <code>ProcGenSelect = 1</code> are displayed. For each pool type, faction rows take priority over matching class rows. Empty pools and rows with no resolvable ordinary enemy are omitted. Named story and Head Hunter encounters are outside this roster.</p>
+ <p class="help">[measured] HP is <code>MonsterType.HitPoints</code> at <code>PowerLevel = 5</code>, keyed by <code>PowerGroupId</code>. Its <code>ArmorTypeId</code> is joined to <code>Armor.ArmorId</code>. Mitigation is the mean of <code>BallisticArmor</code> and <code>PhysicalArmor</code>; when armor starts shredded, the corresponding <code>Degraded</code> fields are used instead. Display values use the model’s ties-to-even integer conversion before averaging. Unit subtitles show the linked weapon’s <code>WeaponClassName</code> via <code>MonsterType.WeaponTypeId</code> → <code>Weapon.WeaponId</code>, using the same PL 5 row. Hover or focus a stat cell or weapon class for its table and row citation.</p>
+ <p class="help">[measured] Pool type labels use the shipped <code>MonsterGroupType</code> enum in <code>BepInEx/interop/CoreRPG_v1.dll</code>: Patrol 1, CloseAssault 2, LongRange 3, Drones 5, Turret 7, DronesCombat 10, Command 11, VIP 12, VIPArmored 14, Reinforcements 15. Labels identify the declarations; selection behavior beyond the displayed table fields is not inferred from method names. Shipped weight columns show at least PL 1–8 and extend through the last distribution change up to PL 20. When available, the Comparison section reads new Patrol rows from the prepared enemy-scaling SQL applied to the matching official database in memory; its columns show new PL 1–20, with native PL1 membership and retuned opening weights. Both sides retain official PL 5 stats. Enemy PLs now align directly with shipped PL1–20, including PL9. Stats, gear and talents remain native; HP scaling comes from the selected in-game difficulty. The prepared SQL is not installed or activated by this sheet.</p>
+ <p class="help">Category assignments use shipped PL 5 armor: <code>MonsterType.ArmorTypeId</code> → <code>Armor.MaxArmorPoints</code>. Basic is the unique highest-weight unit in that faction’s shipped PL 1 Patrol. Hover Tank and VTOL variants form the custom Tank category; other existing drones (<code>EntityType</code> 3/7) form Drone. These are assessment buckets, not official gameplay declarations. Remaining units with at least one native Protection Point are heavy; Divergent (PG 150) is always heavy. Other non-basic units are light. PL1–4 use Basic weight 5 and all other units weight 1. At PL4, a Corp/Milsec Light addition takes one weight from Basic to preserve Heavy’s share. PL5 through the final introduction use equal weights across all non-basic humans. At PL5, Basic targets its shipped PL5 share up to the PL4 ceiling, including after rounding. The weight search prioritizes the closest Basic share at PL5. Other introduction levels approximate their same-PL shipped Basic share. Basic is reduced when needed so Heavy + Drone + Tank never shrinks. Drone enters near 10% and Tank near 6%, then both grow every PL. Small integer pools permit up to one percentage point of rounding; later units have equal weights within each category. After the last roster addition, category shares interpolate linearly to PL20: Basic 0%, Light 15%, Heavy 45%, Drone 25%, Tank 15%; absent Drone/Tank targets transfer to Heavy. Drone/Tank rows are omitted only when absent from both displayed Patrol versions for the faction and security filter.</p>
+ <dl class="provenance" id="provenance"></dl>
+ <p>Open <code>Open Faction Spawn Rosters.cmd</code> for a fresh database read on every page load. This HTML file can also be rebuilt as a standalone snapshot.</p>
+ </details>
+</footer>
+<noscript>This roster requires JavaScript to select faction pools and view unit statistics.</noscript>
+</main><script>
+const DATA = __DATA__;
+const PLS = Array.from({length:DATA.editor ? 20 : DATA.shippedLastPL},(_,i)=>i+1);
+const plateauNote = !DATA.editor && DATA.shippedLastPL < 20 ? ' (PL '+(DATA.shippedLastPL+1)+'–20 repeat PL '+DATA.shippedLastPL+')' : '';
+const NEW_PLS = Array.from({length:20},(_,i)=>i+1);
+const NEW_TO_SHIPPED_PL = Object.fromEntries(PLS.map(pl=>[pl,pl]));
+const CATEGORY_LABELS = [['basic','Basic'],['light','Light'],['heavy','Heavy'],['drone','Drone'],['tank','Tank']];
+const $ = id=>document.getElementById(id);
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n=>Number.isInteger(n)?String(n):n.toFixed(1);
+let cur=DATA.pools[0].id, factionId=null, route=null, routeKind=1, security='all', mode='share', query='';
+const VIEW_HASHES=new Set(['#weights-panel','#roster-panel','#comparison-panel','#comparison-tables','#unit-comparison','#category-comparison']);
+const POOL_KIND_NAMES=Object.fromEntries(DATA.pools.flatMap(p=>p.users.flatMap(f=>f.groups.map(g=>[g.kind,g.name]))));
+let currentView=viewFromHash();
+const initialSquad=squadHash();
+let squadKind=initialSquad&&initialSquad[1]?Number(initialSquad[1]):15,squadSlot='all';
+let breakdown=initialSquad&&initialSquad[2]?initialSquad[2]:location.hash==='#category-comparison'?'category':'unit';
+let narrowPL=false, editPool=null;
+const comparisonLevels=levels=>narrowPL?levels.filter(pl=>pl>=4&&pl<=8):levels;
+const levelBand=levels=>'PL '+levels[0]+'–'+levels.at(-1);
+try{const saved=Number(localStorage.getItem('ckf-roster-pool-v2'));if(DATA.pools.some(p=>p.id===saved))cur=saved;}catch{}
+const pool=()=>DATA.pools.find(p=>p.id===cur);
+const faction=()=>pool().users.find(f=>f.id===factionId)||pool().users[0];
+const secOK=r=>security==='all'||secAt(r,Number(security));
+// Match the member reader's shipped SQL, including open zero bounds.
+const inBand=(value,min,max)=>(min===0||min<=value)&&(max===0||value<max);
+const plOK=(r,pl)=>inBand(pl,r.MinPowerLevel,r.MaxPowerLevel);
+const secAt=(r,level)=>inBand(level,r.MinSecLevel,r.MaxSecLevel);
+const bands=(rows,minKey,maxKey)=>{
+ const intervals=rows.map(r=>[r[minKey],r[maxKey]?r[maxKey]-1:Infinity]).sort((a,b)=>a[0]-b[0]);
+ const merged=[];for(const b of intervals){const last=merged.at(-1);if(last&&b[0]<=last[1]+1)last[1]=Math.max(last[1],b[1]);else merged.push([...b]);}
+ return merged;
+};
+const bandText=(lo,hi,prefix)=>lo===0&&hi===Infinity?'no '+prefix+' gate':(lo===hi?prefix+' '+lo:hi===Infinity?prefix+' '+Math.max(1,lo)+'+':prefix+' '+Math.max(1,lo)+'–'+hi);
+function gateText(rows){
+ // Keep the PL/security pair intact: gates from distinct member rows never cross-product.
+ const grouped=new Map();for(const r of rows){const k=r.MinSecLevel+':'+r.MaxSecLevel;if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(r);}
+ return [...grouped.values()].map(rr=>{
+  const pl=bands(rr,'MinPowerLevel','MaxPowerLevel').map(([a,b])=>bandText(a,b,'PL')).join(', ');
+  const r=rr[0];return pl+((r.MinSecLevel||r.MaxSecLevel)?'; '+bandText(r.MinSecLevel,r.MaxSecLevel?r.MaxSecLevel-1:Infinity,'security'):'');
+ }).join(' / ');
+}
+function sourceTitle(g,rows){return 'MonsterGroup row '+g.id+' (type '+g.kind+', Starting '+g.starting+'); '+rows.map(r=>(r.MonsterGroupMemberId===null?'Draft assignment':'MonsterGroupMember row '+r.MonsterGroupMemberId)+'; slot '+r.Slot+'; weight '+r.WeightedRoll+'; PL ['+r.MinPowerLevel+','+(r.MaxPowerLevel||'open')+'); security ['+r.MinSecLevel+','+(r.MaxSecLevel||'open')+'); Exclusive '+r.Exclusive).join(' | ');}
+function unitName(pg,reinforcementOnly,entry){
+ const u=DATA.units[pg],citation='[measured] MonsterType row '+u.typeId+' (PG '+pg+', PL 5) → Weapon row '+u.weaponId+'; WeaponClass '+u.weaponClass;
+ return '<div class="unit-label">'+esc(u.name)+(reinforcementOnly?' <span class="tag">reinforcement-only</span>':'')+'</div><span class="weapon-class" tabindex="0" title="'+esc(citation)+'">'+esc(u.weaponClassName)+(entry===undefined?'':' · introduced PL '+entry)+'</span>';
+}
+function stats(pg){const u=DATA.units[pg];return '<td class="num stat" tabindex="0" title="[measured] MonsterType row '+u.typeId+', PowerGroup '+pg+', PowerLevel 5: HitPoints">'+u.hp.toLocaleString('en-US')+'</td><td class="num stat" tabindex="0" title="[measured] Armor row '+u.armorId+' via MonsterType row '+u.typeId+': '+(u.shredded?'shredded':'intact')+'; Ballistic '+fmt(u.ballistic)+'%, Kinetic '+fmt(u.kinetic)+'%; mean '+fmt(u.armor)+'%">'+fmt(u.armor)+'%</td>';}
+function selectedRows(g){return g.rows.filter(secOK);}
+function unitSet(groups){return new Set(groups.flatMap(g=>g.rows.map(r=>r.MonsterType)));}
+function onlyReinforcement(pg){const gs=faction().groups.filter(g=>g.rows.some(r=>r.MonsterType===pg));return gs.length>0&&gs.every(g=>g.kind===15);}
+function introduction(pg,groups){const rr=groups.flatMap(g=>selectedRows(g)).filter(r=>r.MonsterType===pg);return {pl:Math.min(...rr.map(r=>Math.max(1,r.MinPowerLevel))),row:Math.min(...rr.map(r=>r.MonsterGroupMemberId))};}
+function byIntroduction(groups){return (a,b)=>{const x=introduction(a,groups),y=introduction(b,groups);return x.pl-y.pl||x.row-y.row||a-b;};}
+function matches(pg){return (DATA.units[pg].name+' '+pg).toLowerCase().includes(query);}
+function choosePool(id){cur=id;factionId=null;try{localStorage.setItem('ckf-roster-pool-v2',String(id));}catch{}buildControls();render();}
+function buildNav(){const meta=[...new Set(DATA.pools.map(p=>p.meta))];$('chips').innerHTML=meta.map((m,i)=>'<div class="metagroup"><h2 id="meta-'+i+'">'+esc(m)+'</h2><div class="chips" role="group" aria-labelledby="meta-'+i+'">'+DATA.pools.filter(p=>p.meta===m).map(p=>'<button type="button" class="chip" data-pool="'+p.id+'" aria-pressed="'+(p.id===cur)+'">'+esc(p.name)+'</button>').join('')+'</div></div>').join('');$('chips').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>choosePool(Number(b.dataset.pool))));}
+function buildControls(){
+ const p=pool();factionId=faction().id;
+ $('faction-field').hidden=p.users.length<2;
+ $('faction').innerHTML=p.users.map(f=>'<option value="'+f.id+'"'+(f.id===factionId?' selected':'')+'>'+esc(f.name)+'</option>').join('');
+ const gs=faction().groups;
+ const preferred=gs.find(g=>String(g.id)===route&&g.kind===routeKind)||gs.find(g=>g.kind===routeKind);
+ route=String((preferred||gs.find(g=>g.kind===1)).id);
+ $('route-status').hidden=!!preferred;
+ $('route-status').textContent=preferred?'':'No '+POOL_KIND_NAMES[routeKind]+' pool here; showing Patrol. Your pool choice is kept for other factions.';
+ $('route').innerHTML=gs.map(g=>'<option value="'+g.id+'"'+(route===String(g.id)?' selected':'')+'>'+esc(g.kind===1?'Native spawns (Patrol)':g.name)+' · '+g.id+'</option>').join('');
+ $('route').value=route;
+ document.querySelectorAll('[data-pool]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.pool)===cur)));
+}
+function squadHash(){return /^#squad-comparison(?:-(15|12|14))?(?:-(unit|category))?$/.exec(location.hash);}
+function viewFromHash(){if(DATA.editor)return location.hash==='#weights-panel'?'reference':'comparison';if(DATA.comparisonNotice)return 'reference';return squadHash()?'squads':['#weights-panel','#roster-panel'].includes(location.hash)?'reference':'comparison';}
+function isViewHash(){return VIEW_HASHES.has(location.hash)||!!squadHash();}
+function comparisonHash(){if(DATA.editor)return '#comparison-tables';return currentView==='squads'?'#squad-comparison-'+squadKind+'-'+breakdown:breakdown==='category'?'#category-comparison':'#comparison-tables';}
+function comparisonContext(){
+ const f=faction();
+ if(DATA.editor){
+  const old=f.groups.find(g=>g.id===editPool)||f.groups.find(g=>g.kind===1);
+  const base=f.preparedGroups.find(g=>g.id===old.id);
+  return {kind:old.kind,old,fresh:{...base,rows:previewRows(old,base)},base};
+ }
+ const kind=currentView==='squads'?squadKind:1;
+ const empty={id:null,kind,name:POOL_KIND_NAMES[kind],starting:0,randomize:0,rows:[]};
+ const old=f.groups.find(g=>g.kind===kind)||empty;
+ const fresh=kind===1?f.newPatrol:f.preparedGroups.find(g=>g.kind===kind)||empty;
+ return {kind,old,fresh};
+}
+function comparisonRows(group,levels){return group.rows.filter(r=>levels.some(pl=>plOK(r,pl))&&(!DATA.editor&&currentView!=='squads'||squadSlot==='all'||r.Slot===Number(squadSlot)));}
+function setView(view){
+ currentView=view;
+ const comparison=(DATA.editor||!DATA.comparisonNotice)&&view!=='reference';
+ $('comparison-panel').hidden=!comparison;$('panel').hidden=comparison;
+ document.body.classList.toggle('comparison-active',comparison);
+ document.body.classList.toggle('reference-active',!comparison);
+ refreshComparison();
+ document.querySelectorAll('[data-view]').forEach(a=>{
+  if(a.dataset.view===view)a.setAttribute('aria-current','page');
+  else a.removeAttribute('aria-current');
+ });
+}
+function setBreakdown(view,updateHash=false){
+ breakdown=view==='category'?'category':'unit';
+ $('unit-comparison').hidden=breakdown!=='unit';
+ $('category-comparison').hidden=breakdown!=='category';
+ if(breakdown==='category')alignCategoryRows();
+ document.querySelectorAll('[data-breakdown]').forEach(button=>{
+  const selected=button.dataset.breakdown===breakdown;
+  button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+ });
+ const {old,fresh}=comparisonContext();
+ const rows=[...comparisonRows(old,comparisonLevels(PLS)),...comparisonRows(fresh,comparisonLevels(NEW_PLS))];
+ $('comparison-meta').textContent=(old.id===null?'No resolvable pool':old.name+' pool '+old.id)+(breakdown==='unit'?' · official PL 5 stats on both sides':' · '+comparisonCategories(rows).map(([,name])=>name).join(' / '));
+ highlightComparisonCell(null);
+ if(updateHash)history.replaceState(null,'',comparisonHash());
+}
+function renderComparison(){
+ if(DATA.comparisonNotice&&!DATA.editor)return;
+ const f=faction(),p=pool(),{kind,old,fresh,base}=comparisonContext();
+ $('squad-controls').hidden=!(DATA.editor||currentView==='squads');
+ if(DATA.editor){
+  $('compare-pool').innerHTML=f.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+' · '+g.id+'</option>').join('');
+  $('compare-pool').value=String(old.id);
+ }else $('compare-pool').value=String(squadKind);
+ const slots=[...new Set([...old.rows,...fresh.rows,...(base?base.rows:[])].map(r=>r.Slot))].sort((a,b)=>a-b);
+ if((DATA.editor||currentView==='squads')&&squadSlot!=='all'&&!slots.includes(Number(squadSlot)))squadSlot='all';
+ $('compare-slot').innerHTML='<option value="all">All slots</option>'+slots.map(slot=>'<option value="'+slot+'">Slot '+slot+'</option>').join('');
+ $('compare-slot').value=squadSlot;
+ $('comparison-title').textContent=(kind===1?'Comparison':old.name)+' · '+(p.users.length>1?f.name:p.name);
+ $('comparison-panel').setAttribute('aria-label',old.name+' comparison');
+ $('comparison-unit-note').textContent='Both sides use the same official PL 5 stats and aligned enemy rows. — = no eligible member. Shares use the full slot and security band, including units hidden by search.'+(!DATA.editor&&kind===1?' Opening weights: Basic 5, others 1; PL4 Corp/Milsec Light addition reduces Basic to 4.':'');
+ $('eligible-title').textContent=kind===1?'Eligible Patrol units':'Eligible units · '+old.name;
+ $('compare-value').value=mode;$('value').value=mode;
+ const shippedLevels=comparisonLevels(PLS),newLevels=comparisonLevels(NEW_PLS);
+ $('compare-pl-window').checked=narrowPL;
+ const sourceRows=comparisonRows(old,shippedLevels);
+ const newRows=comparisonRows(fresh,newLevels);
+ const allRows=[...sourceRows,...newRows];
+ const boundaries=[...new Set([0,...allRows.flatMap(r=>[r.MinSecLevel,...(r.MaxSecLevel?[r.MaxSecLevel]:[])])])].sort((a,b)=>a-b);
+ const scenarios=security==='all'?boundaries:[Number(security)];
+ const blocks=[];
+ for(let si=0;si<scenarios.length;si++){
+  const sec=scenarios[si],next=scenarios[si+1];
+  const eligible=rr=>rr.filter(r=>secAt(r,sec));
+  const oldSec=eligible(sourceRows),newSec=eligible(newRows);
+  const slots=[...new Set([...oldSec,...newSec].map(r=>r.Slot))].sort((a,b)=>a-b);
+  for(const slot of slots){
+   const shipped=oldSec.filter(r=>r.Slot===slot),created=newSec.filter(r=>r.Slot===slot);
+   const entry=(pg,rr)=>{const rows=rr.filter(r=>r.MonsterType===pg&&r.Slot===slot&&secAt(r,sec));return rows.length?Math.min(...rows.map(r=>Math.max(1,r.MinPowerLevel))):Infinity;};
+   const pgs=[...new Set([...shipped,...created].map(r=>r.MonsterType))].filter(matches).sort((a,b)=>
+    entry(a,fresh.rows)-entry(b,fresh.rows)||entry(a,old.rows)-entry(b,old.rows)||a-b);
+   if(!pgs.length)continue;
+   const secLabel=security==='all'?(next?'security '+sec+'–'+(next-1):'security '+sec+'+'):'security '+sec;
+   blocks.push({sec,slot,pgs,shipped,created,label:'Slot '+slot+(allRows.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')});
+  }
+ }
+ function table(label,side,levels,group){
+  const displayedRows=side==='shipped'?sourceRows:newRows;
+  const nativeCount=new Set(displayedRows.filter(secOK).map(r=>r.MonsterType)).size;
+  let h='<section class="panel compare-card" data-side="'+side+'"><div class="phead"><h3>'+label+'</h3><span class="meta">'+nativeCount+' '+(kind===1?'Patrol units':'units')+' · '+(mode==='share'?'weight share (%)':'raw weight')+'</span></div><div class="table-scroll"><table class="comparison-table '+side+'"><caption class="sr-only">'+esc(f.name)+' '+label+' '+esc(old.name)+' distributions; official PL 5 HP and armor</caption><colgroup><col class="enemy"><col class="hp"><col class="armor">'+levels.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Enemy</th><th scope="col" class="num">HP · PL 5</th><th scope="col" class="num">Armor · PL 5</th>'+levels.map(pl=>'<th scope="col" class="cell">PL '+pl+'</th>').join('')+'</tr></thead><tbody>';
+  for(const b of blocks){
+   const rows=b[side];
+   h+='<tr class="section-row"><th colspan="'+(3+levels.length)+'" scope="colgroup">'+b.label+'</th></tr>';
+   for(const pg of b.pgs){
+    const rr=rows.filter(r=>r.MonsterType===pg);
+    h+='<tr data-pg="'+pg+'" data-slot="'+b.slot+'" data-security="'+b.sec+'"><th scope="row" tabindex="0" title="'+esc(rr.length?sourceTitle(group,rr):'No eligible '+old.name+' membership in this distribution')+'">'+unitName(pg,false)+'</th>'+stats(pg);
+    for(const pl of levels){
+     const weight=rr.filter(r=>plOK(r,pl)).reduce((sum,r)=>sum+r.WeightedRoll,0),den=rows.filter(r=>plOK(r,pl)).reduce((sum,r)=>sum+r.WeightedRoll,0),share=den?weight/den*100:0;
+     const alpha=weight ? .06+Math.pow(share/100,.65)*.18 : 0;
+     h+='<td class="cell'+(!weight?' zero':'')+'" tabindex="0" data-pl="'+pl+'" data-weight="'+weight+'" data-total="'+den+'" style="background:rgba(var(--heat),'+alpha.toFixed(3)+')" title="'+esc(DATA.units[pg].name)+' · '+label+' PL '+pl+' · weight '+weight+' / '+den+'">'+(weight?(mode==='share'?share.toFixed(1):weight):'—')+'</td>';
+    }
+    h+='</tr>';
+   }
+  }
+  if(!blocks.length)h+='<tr><td class="empty" colspan="'+(3+levels.length)+'">No units match this faction and filter.</td></tr>';
+  return h+'</tbody></table></div><div class="panel-foot">'+(side==='shipped'?'Official/data.db · '+levelBand(levels)+plateauNote:(DATA.editor?'Roster draft · ':'Prepared enemy-scaling SQL · ')+levelBand(levels)+(!DATA.editor&&kind===1?' (PL 1–4 weights 5:1; PL4 Light exception)':' · '+esc(old.name)))+'</div></section>';
+ }
+ // Shared row order and section bands make each enemy line up across the pair.
+ $('comparison-tables').innerHTML=table('As shipped','shipped',shippedLevels,old)+table('New distributions','created',newLevels,fresh);
+ renderCategoryComparison(sourceRows,newRows,scenarios);
+ setBreakdown(breakdown);
+}
+function comparisonCategories(rows){
+ const f=faction();
+ return CATEGORY_LABELS.filter(([key])=>!['drone','tank'].includes(key)||rows.some(r=>secOK(r)&&f.categories[r.MonsterType]===key));
+}
+function renderCategoryComparison(sourceRows,newRows,scenarios){
+ const f=faction(),{kind,old}=comparisonContext();
+ const allRows=[...sourceRows,...newRows];
+ const categories=comparisonCategories(allRows);
+ function table(side,levels,rows){
+  const label=side==='shipped'?'As shipped':'New distributions';
+  let h='<section class="panel category-card" data-side="'+side+'"><div class="phead"><h3>'+label+'</h3><span class="meta">'+(mode==='share'?'weight share (%)':'raw weight')+' by category</span></div><div class="table-scroll"><table class="comparison-table category-table '+side+'"><caption class="sr-only">'+esc(f.name)+' '+label+' '+esc(old.name)+' category distributions</caption><colgroup><col class="category">'+levels.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Category</th>'+levels.map(pl=>'<th scope="col" class="cell">PL '+pl+'</th>').join('')+'</tr></thead><tbody>';
+  let rowCount=0;
+  for(let si=0;si<scenarios.length;si++){
+   const sec=scenarios[si],next=scenarios[si+1];
+   const eligible=rr=>rr.filter(r=>secAt(r,sec));
+   const secRows=eligible(rows),allSec=eligible(allRows);
+   for(const slot of [...new Set(allSec.map(r=>r.Slot))].sort((a,b)=>a-b)){
+    const sr=secRows.filter(r=>r.Slot===slot);
+    const secLabel=security==='all'?(next?'security '+sec+'–'+(next-1):'security '+sec+'+'):'security '+sec;
+    h+='<tr class="section-row"><th colspan="'+(levels.length+1)+'" scope="colgroup">Slot '+slot+(allRows.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')+'</th></tr>';
+    for(const [key,name] of categories){
+     rowCount++;
+     const rr=sr.filter(r=>f.categories[r.MonsterType]===key);
+     const pgs=[...new Set(rr.filter(r=>levels.some(pl=>plOK(r,pl))).map(r=>r.MonsterType))].sort((a,b)=>DATA.units[a].name.localeCompare(DATA.units[b].name));
+     const names=pgs.map(pg=>DATA.units[pg].name).join(', ')||'None';
+     const citation=pgs.map(pg=>{const u=DATA.units[pg];return u.name+' (PG '+pg+'; Armor '+u.armorId+': '+u.protectionPoints+' native Protection Points)';}).join(' | ')||'No '+old.name+' units in this category';
+     h+='<tr data-category="'+key+'" data-slot="'+slot+'" data-security="'+sec+'"><th scope="row" tabindex="0" title="'+esc(citation)+'">'+name+'<span class="category-description">'+esc(names)+'</span></th>';
+     for(const pl of levels){
+      const live=sr.filter(r=>plOK(r,pl)),den=live.reduce((sum,r)=>sum+r.WeightedRoll,0),weight=live.filter(r=>f.categories[r.MonsterType]===key).reduce((sum,r)=>sum+r.WeightedRoll,0),share=den?weight/den*100:0;
+      const alpha=weight ? .06+Math.pow(share/100,.65)*.18 : 0;
+      h+='<td class="cell'+(!weight?' zero':'')+'" tabindex="0" data-pl="'+pl+'" data-weight="'+weight+'" data-total="'+den+'" style="background:rgba(var(--heat),'+alpha.toFixed(3)+')" title="'+name+' · '+label+' PL '+pl+' · weight '+weight+' / '+den+'">'+(den?(mode==='share'?share.toFixed(1):weight):'—')+'</td>';
+     }
+     h+='</tr>';
+    }
+   }
+  }
+  if(!rowCount)h+='<tr><td class="empty" colspan="'+(levels.length+1)+'">No eligible units for this pool and filter.</td></tr>';
+  return h+'</tbody></table></div><div class="panel-foot">'+(side==='shipped'?'Official '+esc(old.name)+' · '+levelBand(levels)+plateauNote:'New '+esc(old.name)+' · '+levelBand(levels)+(!DATA.editor&&kind===1?' · taper after PL '+f.newPatrol.completePL:''))+'</div></section>';
+ }
+ $('category-tables').innerHTML=table('shipped',comparisonLevels(PLS),sourceRows)+table('created',comparisonLevels(NEW_PLS),newRows);
+ renderEligibleUnits(sourceRows,newRows);
+}
+function renderEligibleUnits(sourceRows,newRows){
+ const f=faction(),{old,fresh}=comparisonContext();
+ function roster(side,source,levels,group){
+  const rows=source.filter(secOK),pgs=[...new Set(rows.map(r=>r.MonsterType))];
+  const entries=pg=>rows.filter(r=>r.MonsterType===pg);
+  const firstPL=pg=>Math.min(...entries(pg).map(r=>Math.max(levels[0],r.MinPowerLevel)));
+  const label=side==='shipped'?'As shipped':'New distributions';
+  let h='<section class="eligible-version" data-side="'+side+'"><div class="eligible-version-heading"><h3>'+label+'</h3><span>PL '+levels[0]+'–'+levels.at(-1)+'</span></div><div class="eligible-groups">';
+  h+=comparisonCategories([...sourceRows,...newRows]).map(([key,name])=>{
+   const units=pgs.filter(pg=>f.categories[pg]===key).sort((a,b)=>firstPL(a)-firstPL(b)||DATA.units[a].name.localeCompare(DATA.units[b].name));
+   let content='<section class="eligible-group" data-category="'+key+'"><h4>'+name+'<span>'+units.length+'</span></h4>';
+   if(!units.length)return content+'<p class="eligible-empty">No eligible units</p></section>';
+   return content+'<ul>'+units.map(pg=>{
+    const u=DATA.units[pg],rr=entries(pg);
+    const plBands=bands(rr,'MinPowerLevel','MaxPowerLevel').map(([lo,hi])=>bandText(Math.max(levels[0],lo),Math.min(levels.at(-1),hi),'PL')).join(', ');
+    const citation='PG '+pg+' · '+u.protectionPoints+' native Protection Points · official PL 5: '+u.hp+' HP, '+fmt(u.armor)+'% armor · '+sourceTitle(group,rr);
+    return '<li data-pg="'+pg+'" tabindex="0" title="'+esc(citation)+'"><span>'+esc(u.name)+'</span><span class="eligible-range">'+esc(plBands)+'</span></li>';
+   }).join('')+'</ul></section>';
+  }).join('');
+  return h+'</div></section>';
+ }
+ $('category-units').innerHTML=roster('shipped',sourceRows,comparisonLevels(PLS),old)+roster('created',newRows,comparisonLevels(NEW_PLS),fresh);
+}
+function alignCategoryRows(){
+ if($('category-comparison').hidden||$('comparison-panel').hidden)return;
+ const pairs=new Map();
+ $('category-tables').querySelectorAll('tr[data-category]').forEach(row=>{
+  row.style.height='';
+  const key=row.dataset.category+':'+row.dataset.slot+':'+row.dataset.security;
+  if(!pairs.has(key))pairs.set(key,[]);pairs.get(key).push(row);
+ });
+ if(window.matchMedia('(max-width:1540px)').matches)return;
+ for(const rows of pairs.values()){
+  const height=Math.max(...rows.map(row=>row.getBoundingClientRect().height));
+  rows.forEach(row=>row.style.height=height+'px');
+ }
+}
+function render(){
+ const f=faction(),p=pool(), gs=f.groups;
+ const eligible=new Set(gs.flatMap(g=>selectedRows(g).map(r=>r.MonsterType)));
+ const shown=[...eligible].filter(matches), patrol=gs.filter(g=>g.kind===1), native=unitSet(patrol);
+ const category=pg=>native.has(pg)?'native':onlyReinforcement(pg)?'reinforcement':gs.some(g=>g.kind===7&&g.rows.some(r=>r.MonsterType===pg))?'turret':'specialist';
+ const sections=[['native','Native spawns','Patrol pool'],['specialist','Specialist spawns','Other ordinary pools'],['turret','Turrets','Turret pools'],['reinforcement','Reinforcement-only','Reinforcement pools']];
+ const total=unitSet(gs).size;
+ let h='<section class="panel"><div class="phead"><h2>'+esc(p.name)+(p.users.length>1?' · '+esc(f.name):'')+'</h2><span class="meta">'+total+' ordinary units · '+gs.length+' pools</span></div>';
+  h+='<p class="context">Native Patrol spawns first, ordered by introduction PL. Specialists, turrets and reinforcement-only units follow in their own sections. HP and armor remain fixed at PL 5.</p><div class="table-scroll"><table class="overview"><caption>'+shown.length+' units shown'+(security==='all'?' across all security bands':'; security '+security)+'</caption><thead><tr><th scope="col">Enemy</th><th scope="col" class="num">HP · PL 5</th><th scope="col" class="num">Armor · PL 5</th><th scope="col">Pool and PL gate</th></tr></thead><tbody>';
+  for(const [key,label,detail] of sections){
+   const sourceGroups=key==='native'?patrol:gs;
+   const ordered=shown.filter(pg=>category(pg)===key).sort(byIntroduction(sourceGroups));
+   if(!ordered.length)continue;
+   h+='<tr class="section-row" data-category="'+key+'"><th colspan="4" scope="colgroup">'+label+'<span class="group-detail">'+detail+'</span></th></tr>';
+   for(const pg of ordered){const entry=introduction(pg,sourceGroups).pl;h+='<tr data-pg="'+pg+'" data-category="'+key+'" data-entry="'+entry+'"><th scope="row">'+unitName(pg,onlyReinforcement(pg),entry)+'</th>'+stats(pg)+'<td class="routes">';
+   for(const g of gs){const rr=selectedRows(g).filter(r=>r.MonsterType===pg);if(!rr.length)continue;h+='<span class="route" tabindex="0" title="'+esc(sourceTitle(g,rr))+'"><b>'+esc(g.name)+'</b> <span class="gate">'+esc(gateText(rr))+'</span></span>';}
+   h+='</td></tr>';
+   }
+  }
+  if(!shown.length)h+='<tr><td colspan="4" class="empty">No units match. Try another name, pool or security level.</td></tr>';
+  h+='</tbody></table></div><div class="panel-foot">'+gs.map(g=>esc(g.name)+' '+g.id).join(' · ')+'</div>';
+  $('roster-panel').innerHTML=h+'</section>';
+  h='';
+  const g=gs.find(g=>String(g.id)===route);
+  // With All selected, show separate security scenarios where needed, not a union denominator.
+  const boundaries=[0,...new Set(g.rows.flatMap(r=>[r.MinSecLevel,...(r.MaxSecLevel?[r.MaxSecLevel]:[])]))].sort((a,b)=>a-b);
+  const scenarios=security==='all'?[...new Set(boundaries)]:[Number(security)];
+  h+='<div class="table-scroll"><table class="roll"><caption class="sr-only">'+esc(g.name)+' pool '+g.id+'. Weights are normalized within each slot and security band. HP and armor use PL 5. '+esc(g.name)+' · '+(mode==='share'?'pool weight share (%)':'raw member weight')+' by power level</caption><thead><tr><th scope="col">Enemy</th><th scope="col" class="num">HP · PL 5</th><th scope="col" class="num">Armor · PL 5</th><th scope="col">Gate</th>'+PLS.map(pl=>'<th scope="col" class="cell">PL '+pl+'</th>').join('')+'</tr></thead><tbody>';
+  let count=0;
+  for(let si=0;si<scenarios.length;si++){
+   const sec=scenarios[si], next=scenarios[si+1];
+   const scenarioRows=g.rows.filter(r=>secAt(r,sec));
+   const slots=[...new Set(scenarioRows.map(r=>r.Slot))].sort((a,b)=>a-b);
+   for(const slot of slots){
+    const sr=scenarioRows.filter(r=>r.Slot===slot), pgs=[...new Set(sr.map(r=>r.MonsterType))].filter(matches).sort(byIntroduction([{rows:sr}]));
+    if(!pgs.length)continue;
+    const secLabel=security==='all'?(next?'security '+sec+'–'+(next-1):'security '+sec+'+'):'security '+sec;
+    h+='<tr class="section-row"><th colspan="'+(4+PLS.length)+'" scope="colgroup">Slot '+slot+(g.rows.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')+'</th></tr>';
+    for(const pg of pgs){const rr=sr.filter(r=>r.MonsterType===pg);count++;
+     h+='<tr data-pg="'+pg+'" data-slot="'+slot+'" data-security="'+sec+'"><th scope="row">'+unitName(pg,onlyReinforcement(pg))+'</th>'+stats(pg)+'<td class="meta" title="'+esc(sourceTitle(g,rr))+'">'+esc(gateText(rr))+'</td>';
+     for(const pl of PLS){const w=rr.filter(r=>plOK(r,pl)).reduce((a,r)=>a+r.WeightedRoll,0),den=sr.filter(r=>plOK(r,pl)).reduce((a,r)=>a+r.WeightedRoll,0),share=den?w/den*100:0,v=mode==='share'?share:w;
+      const alpha=w?(0.06+Math.pow(share/100,.65)*.18):0;
+      h+='<td class="cell'+(!w?' zero':'')+'" style="background:rgba(var(--heat),'+alpha.toFixed(3)+')" title="'+esc(DATA.units[pg].name)+' · PL '+pl+' · slot '+slot+' · '+secLabel+' · weight '+w+' / '+den+'">'+(w?(mode==='share'?v.toFixed(1):v):'—')+'</td>';
+     }h+='</tr>';
+    }
+   }
+  }
+  if(!count)h+='<tr><td colspan="'+(4+PLS.length)+'" class="empty">No units match this pool and security level.</td></tr>';
+  h+='</tbody></table></div><div class="panel-foot"><span class="ramp"></span> Shares normalize within each slot and security band · — = no eligible member row · Gates and citations on hover or keyboard focus.</div>';
+ $('weights-table').innerHTML=h;
+ refreshComparison();
+}
+$('faction').addEventListener('change',e=>{factionId=Number(e.target.value);buildControls();render();});
+$('route').addEventListener('change',e=>{route=e.target.value;routeKind=faction().groups.find(g=>String(g.id)===route).kind;buildControls();render();});
+$('security').addEventListener('change',e=>{security=e.target.value;render();});
+$('value').addEventListener('change',e=>{mode=e.target.value;render();});
+$('compare-value').addEventListener('change',e=>{mode=e.target.value;render();});
+function refreshComparison(){
+ renderComparison();
+ if(DATA.editor&&currentView!=='reference')renderWeightEditor();
+}
+$('compare-pl-window').addEventListener('change',e=>{narrowPL=e.target.checked;refreshComparison();});
+$('compare-pool').addEventListener('change',e=>{
+ if(DATA.editor){editPool=Number(e.target.value);squadSlot='all';}
+ else squadKind=Number(e.target.value);
+ refreshComparison();history.replaceState(null,'',comparisonHash());
+});
+$('compare-slot').addEventListener('change',e=>{squadSlot=e.target.value;refreshComparison();});
+document.querySelectorAll('[data-view]').forEach(a=>a.addEventListener('click',e=>{
+ e.preventDefault();setView(a.dataset.view);
+ history.replaceState(null,'',currentView==='reference'?a.hash:comparisonHash());
+ window.scrollTo(0,0);
+}));
+window.addEventListener('hashchange',()=>{
+ const selected=squadHash();
+ if(selected&&selected[1])squadKind=Number(selected[1]);
+ if(selected&&selected[2])breakdown=selected[2];
+ setView(viewFromHash());
+ if(!DATA.comparisonNotice){
+  if(location.hash==='#category-comparison')setBreakdown('category');
+  else if(['#comparison-tables','#unit-comparison'].includes(location.hash))setBreakdown('unit');
+ }
+ if(isViewHash())window.scrollTo(0,0);
+});
+window.addEventListener('pageshow',()=>requestAnimationFrame(()=>{if(isViewHash())window.scrollTo(0,0);}));
+document.querySelectorAll('[data-breakdown]').forEach(button=>button.addEventListener('click',()=>setBreakdown(button.dataset.breakdown,true)));
+$('comparison-breakdown').addEventListener('keydown',e=>{
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ e.preventDefault();
+ const next=e.key==='Home'?'unit':e.key==='End'?'category':breakdown==='unit'?'category':'unit';
+ setBreakdown(next,true);document.querySelector('[data-breakdown="'+next+'"]').focus();
+});
+function highlightComparisonCell(target){
+ const tables=$('comparison-panel');
+ tables.querySelectorAll('.peer-highlight').forEach(cell=>cell.classList.remove('peer-highlight'));
+ const cell=target instanceof Element?target.closest('td.cell[data-pl]'):null;
+ if(!cell||!tables.contains(cell))return;
+ const side=cell.closest('[data-side]').dataset.side,pl=Number(cell.dataset.pl);
+ const mirrorPL=side==='created'?NEW_TO_SHIPPED_PL[pl]:Object.keys(NEW_TO_SHIPPED_PL).find(key=>NEW_TO_SHIPPED_PL[key]===pl);
+ if(mirrorPL===undefined)return;
+ const row=cell.closest('tr[data-pg],tr[data-category]'),mirrorSide=side==='created'?'shipped':'created';
+ if(!row)return;
+ const rowKey=row.dataset.pg===undefined?'[data-category="'+row.dataset.category+'"]':'[data-pg="'+row.dataset.pg+'"]';
+ const mirror=cell.closest('.compare-grid').querySelector('[data-side="'+mirrorSide+'"] tr'+rowKey+'[data-slot="'+row.dataset.slot+'"][data-security="'+row.dataset.security+'"] td.cell[data-pl="'+mirrorPL+'"]');
+ if(!mirror)return;
+ cell.classList.add('peer-highlight');mirror.classList.add('peer-highlight');
+}
+$('comparison-panel').addEventListener('pointerover',e=>highlightComparisonCell(e.target));
+$('comparison-panel').addEventListener('pointerleave',()=>highlightComparisonCell(null));
+$('comparison-panel').addEventListener('focusin',e=>highlightComparisonCell(e.target));
+$('comparison-panel').addEventListener('focusout',e=>{
+ if(!$('comparison-panel').contains(e.relatedTarget))highlightComparisonCell(null);
+});
+$('search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();render();});
+window.addEventListener('resize',alignCategoryRows);
+document.fonts.ready.then(alignCategoryRows);
+const prov=DATA.provenance;
+$('provenance').innerHTML='<dt>Database</dt><dd><code>'+esc(prov.database)+'</code></dd><dt>Database SHA-256</dt><dd><code>'+esc(prov.databaseSha256)+'</code></dd><dt>Locale SHA-256</dt><dd><code>'+esc(prov.localeSha256||'Locale unavailable')+'</code></dd><dt>Coverage</dt><dd>'+prov.counts.factions+' active factions · '+prov.counts.pools+' roster pills · '+prov.counts.units+' distinct ordinary enemy types</dd>';
+if(prov.preparedSql){
+ $('provenance').innerHTML+='<dt>Prepared comparison source</dt><dd><code>'+esc(prov.preparedSql)+'</code></dd><dt>Prepared SQL SHA-256</dt><dd><code>'+esc(prov.preparedSqlSha256)+'</code></dd>';
+}
+if(DATA.comparisonNotice&&!DATA.editor){
+ $('comparison-status').textContent='Mod comparison unavailable. '+DATA.comparisonNotice;
+ $('comparison-status').hidden=false;
+ document.querySelectorAll('[data-view="comparison"],[data-view="squads"]').forEach(link=>link.hidden=true);
+}
+__ROSTER_EDITOR__
+if(DATA.editor)initializeRosterEditor();
+buildNav();buildControls();render();setView(viewFromHash());
+</script></body></html>

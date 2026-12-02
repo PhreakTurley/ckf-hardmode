@@ -627,6 +627,29 @@ guards and verifies a batch that imports legacy cyberware adjustments, clears
 their old cells, neutralizes the old global settings, and clears the two moved
 or retired combat-rule cells. It refuses to overwrite existing player tuning.
 
+## Enemy Rosters
+
+Open **Enemy Balance → Enemy Rosters**, choose a faction and pool, then enter
+raw weights for PL 1–20. Switch between unit and category comparisons or view
+the shipped roster and gates. The **New distributions** table updates as you
+type. Clear a cell to restore its starting weight or enter zero to remove that
+assignment for the level.
+
+Each grid row keeps the member's pool, slot, faction, security band and
+Exclusive value. A shared assignment changes the same row for every faction
+that uses it. The tables sum eligible raw weights within a slot and security
+band. See the [shipped bound contract](../docs/gotchas.md#game-data--databases).
+
+**Save roster draft** stores the overrides in `BepInEx/config/ckf.enemy-rosters.json`.
+Starting weights come from the matching prepared Enemy Difficulty roster when
+available, and from Official data otherwise. The page identifies the source.
+
+**Export roster SQL** downloads a native `MonsterGroupMember` patch for the
+Official database identified in its header. It includes the displayed starting
+roster and all draft changes. The exporter retains exact raw weights, merges
+adjacent levels with the same weight in edited assignments, and preserves the
+starting roster outside PL 1–20. Use the patch as the roster portion of a native mod.
+
 ## Enemy armors
 
 **Enemy Balance → Rules** edits the enemy-owned Rule value. It is saved and

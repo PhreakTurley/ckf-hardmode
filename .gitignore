@@ -44,6 +44,7 @@
 !/scripts/overlay_values.py
 !/scripts/implants.py
 !/scripts/static_data.py
+!/scripts/build_faction_rosters.py
 !/scripts/export_enemy_difficulty.py
 !/scripts/verify_enemy_difficulty.py
 !/scripts/prepare_enemy_difficulty.ps1

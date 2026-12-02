@@ -66,6 +66,8 @@ a = Analysis(                             # noqa: F821
     binaries=[],
     datas=[
         (os.path.join(GUI, 'app.html'), 'gui'),
+        (os.path.join(GUI, 'roster_view.html'), 'gui'),
+        (os.path.join(GUI, 'roster_editor.js'), 'gui'),
         (os.path.join(SCHEMA, '*.schema.json'), 'schema'),
         (os.path.join(SCHEMA, 'check_schema.py'), 'schema'),
         (os.path.join(SCRIPTS, 'gen_teampl_labels.py'), 'scripts'),

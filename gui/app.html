@@ -86,6 +86,8 @@ nav .navgroup{padding:11px 11px 3px;font-size:11px;font-weight:700;
   letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
 nav .navnote{padding:1px 11px 6px;font-size:11.75px;color:var(--faint);
   line-height:1.35}
+#roster-frame{flex:1;min-width:0;width:100%;height:calc(100dvh - var(--hh));border:0;background:var(--bg)}
+#roster-frame[hidden]{display:none}
 section#panel{flex:1;min-width:0;padding:12px 16px 80px}
 #panel :is(h2,h3){text-wrap:pretty}
 #panel:focus{outline:none}
@@ -408,6 +410,7 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 <main>
   <nav id="index" aria-label="Editor pages"></nav>
   <section id="panel" tabindex="-1" aria-label="Editing page"><p role="status">Loading editor…</p></section>
+  <iframe id="roster-frame" title="Enemy Rosters" hidden></iframe>
 </main>
 
 <script>
@@ -1015,7 +1018,7 @@ function selectPage(id, push) {
   const section=sectionOf(id);
   const page=MODEL.playerBalance.pages.find(function(p) {return SEL==='pb:'+p.id;});
   const owner=section ? section.owner : page && page.owner;
-  if (owner) MOD_NAV_OPEN[owner]=true;
+  if (owner || id==='enemy-rosters') MOD_NAV_OPEN[owner || 'enemy-balance']=true;
   if (page && page.group) PLAYER_NAV_OPEN[owner+':'+page.group]=true;
   if (push && window.history && window.location.hash!==selectionURL(id))
     window.history.pushState(null,'',selectionURL(id));
@@ -1035,6 +1038,10 @@ function revealActiveLink() {
 }
 
 function focusPageHeading() {
+  if (SEL==='enemy-rosters') {
+    $('#roster-frame').focus();
+    return;
+  }
   const panel=$('#panel');
   const heading=$('h2',panel) || $('h3',panel) || panel;
   if (heading.focus) {
@@ -2021,7 +2028,7 @@ function renderIndex() {
         [el('h2', {class:'nav-owner-heading'}, [item])]));
       continue;
     }
-    const selected = sections().some(function (s) {return s.id===SEL && sectionOwner(s)===owner.id;})
+    const selected = (owner.id==='enemy-balance' && SEL==='enemy-rosters') || sections().some(function (s) {return s.id===SEL && sectionOwner(s)===owner.id;})
       || pages.some(function (p) {return 'pb:'+p.id===SEL && p.owner===owner.id;});
     const container=el('details', {class:'nav-owner','data-mod-owner':owner.id,'aria-label':owner.title,
       open:MOD_NAV_OPEN[owner.id]===undefined ? selected : MOD_NAV_OPEN[owner.id]},
@@ -2032,6 +2039,11 @@ function renderIndex() {
     else {renderNative(owner,body);renderCatalog(owner,body);}
     if (MODEL.deferredCatalogs && owner.catalogFirst && !CATALOG_INDEX)
       body.appendChild(el('button',{text:'Load catalog pages',onclick:loadCatalogIndex}));
+    if (owner.id==='enemy-balance') {
+      const rosterPage=SEL==='enemy-rosters';
+      body.appendChild(el('div',{class:'navitem'+(rosterPage?' sel':'')},
+        [pageLink('enemy-rosters','Enemy Rosters',rosterPage)]));
+    }
     container.appendChild(body);
     nav.appendChild(container);
   }
@@ -4714,7 +4726,15 @@ function deferredCatalog(panel, kind, key, title) {
 
 function renderPanelContents() {
   const p = $('#panel');
+  const frame = $('#roster-frame');
+  const rosterPage = SEL==='enemy-rosters';
+  p.hidden = rosterPage;
+  if (frame) frame.hidden = !rosterPage;
   p.textContent = '';
+  if (rosterPage) {
+    if (!frame.getAttribute('src')) frame.src='/enemy-rosters';
+    return;
+  }
   if (SEL === (MODEL.enemyArmor || {}).sectionId) {
     if (!MODEL.deferredCatalogs || MODEL.enemyArmor.page || deferredCatalog(p,'enemy-armor','','Enemy Armors'))
       renderEnemyArmor(p);
@@ -4854,7 +4874,7 @@ function acceptModel(model) {
   // ReferenceError that stops load(); undeclared_globals_in_app_html in
   // serve.py guards that.)
   const requested=selectionFromURL() || SEL;
-  const selectable=requested && (sectionOf(requested) || MODEL.modOwners.some(function(o) {return o.selection===requested;})
+  const selectable=requested && (requested==='enemy-rosters' || sectionOf(requested) || MODEL.modOwners.some(function(o) {return o.selection===requested;})
     || (requested.startsWith('pb:') && (MODEL.deferredCatalogs || MODEL.playerBalance.pages.some(function(p) {return requested==='pb:'+p.id;}))));
   SEL=selectable ? requested : (MODEL.sections[0] || {}).id;
   $('#gamedir').value = MODEL.configDirOverride || MODEL.gameDir || '';
@@ -4877,7 +4897,7 @@ function samePath(a,b) {
 
 function setWorkingRequest(active) {
   WORKING_REQUEST=active;
-  for (const id of ['panel','index','modkit-export']) {
+  for (const id of ['panel','roster-frame','index','modkit-export']) {
     const node=$('#'+id);
     if (node) node.inert=active || RELOAD_REQUIRED;
   }

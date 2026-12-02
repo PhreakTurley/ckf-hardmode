@@ -82,6 +82,7 @@ import argparse
 import csv
 import errno
 import hashlib
+import html
 import io
 import json
 import os
@@ -139,6 +140,8 @@ import talent_editor
 import enemy_armor
 import build_hire_everyone
 import enemy_rules
+import enemy_rosters
+import roster_export
 import modkit
 import party_size
 import contact_limit_breaks
@@ -5213,6 +5216,61 @@ class App:
     def data_source(self):
         return self.static_source or self.settings.get('officialDataPath') or default_static_source()
 
+    def roster_context(self):
+        source = self.data_source()
+        project = Path(self.settings.get('enemySourceDir') or REPO)
+        prepared = project / 'ckf-enemy-scaling' / 'prepared' / '_data' / 'data.sql'
+        path = Path(config_dir_for(self.settings)).resolve() / 'ckf.enemy-rosters.json'
+        sources = dict.fromkeys((static_data.database_path(source), prepared,
+                                prepared.parents[2] / 'review' / 'build.json'))
+        sources = {p: modkit.state(p) for p in sources}
+        data, shipped, baseline = enemy_rosters.build_data(source, prepared, editor=True)
+        provenance = data['provenance']
+        data['basis'] = [provenance['databaseSha256'], provenance['preparedSqlSha256']]
+        return data, shipped, baseline, path, sources
+
+    def roster_page(self):
+        with self.lock:
+            data, _, _, path, _ = self.roster_context()
+            state = modkit.state(path)
+            data.update(token=self.token, draft={}, draftTarget=str(path),
+                        draftRevision=list(state) if state else None)
+            if state:
+                try:
+                    saved = json.loads(path.read_text(encoding='utf-8'))
+                    if state != modkit.state(path):
+                        raise ValueError('The draft changed during the read.')
+                    if not isinstance(saved, dict) or saved.get('format') != 1:
+                        raise ValueError('Unsupported draft format.')
+                    data['draft'] = roster_export.normalize_draft(data, saved.get('edits'))
+                    data['draftNeedsReview'] = saved.get('basis') != data['basis']
+                except (ValueError, OSError) as exc:
+                    data['draftError'] = f'Could not open the roster draft. {exc}'
+            return enemy_rosters.render_html(data)
+
+    def roster_action(self, action, payload):
+        with self.lock:
+            data, shipped, baseline, path, sources = self.roster_context()
+            if data['basis'] != payload.get('basis'):
+                raise ValueError('Roster data changed on disk. Reload Enemy Rosters before continuing.')
+            edits = roster_export.normalize_draft(data, payload.get('edits'))
+            if action == 'export':
+                result = roster_export.compile_sql(data, shipped, baseline, edits)
+                if any(modkit.state(p) != state for p, state in sources.items()):
+                    raise ValueError('Roster data changed during export. Reload Enemy Rosters.')
+                return result
+            if str(path) != payload.get('draftTarget'):
+                raise ValueError('The configuration directory changed. Reload Enemy Rosters before saving.')
+            if not path.parent.is_dir():
+                raise ValueError('Choose the game configuration directory before saving the roster draft.')
+            current = modkit.state(path)
+            if (list(current) if current else None) != payload.get('draftRevision'):
+                raise ValueError('The roster draft changed on disk. Reload Enemy Rosters before saving.')
+            saved = {'format': 1, 'basis': data['basis'], 'edits': edits}
+            content = (json.dumps(saved, indent=2, sort_keys=True) + '\n').encode('utf-8')
+            modkit.commit_files({path: content}, {path: current}, sources)
+            return {'draftRevision': list(modkit.state(path))}
+
     def api_data_status(self):
         path = static_data.database_path(self.data_source())
         try:
@@ -5825,7 +5883,7 @@ class Handler(BaseHTTPRequestHandler):
     def _token_ok(self):
         return secrets.compare_digest(self.headers.get('X-CKF-Token') or '', self.app.token)
 
-    def _send(self, code, body, ctype='application/json; charset=utf-8'):
+    def _send(self, code, body, ctype='application/json; charset=utf-8', *, framed=False):
         if isinstance(body, str):
             body = body.encode('utf-8')
         self.send_response(code)
@@ -5836,7 +5894,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Security-Policy',
                          "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
-                         "img-src 'self' data:; form-action 'none'; frame-ancestors 'none'")
+                         "img-src 'self' data:; frame-src 'self'; form-action 'none'; frame-ancestors "
+                         + ("'self'" if framed else "'none'"))
         self.end_headers()
         self.wfile.write(body)
 
@@ -5851,11 +5910,20 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/', '/app.html'):
             try:
                 with open(APP_HTML, 'rb') as f:
-                    html = f.read()
+                    page = f.read()
             except OSError as e:
                 return self._send(500, 'app.html: %s' % e, 'text/plain; charset=utf-8')
-            html = html.replace(b'__CKF_TOKEN__', self.app.token.encode('ascii'))
-            return self._send(200, html, 'text/html; charset=utf-8')
+            page = page.replace(b'__CKF_TOKEN__', self.app.token.encode('ascii'))
+            return self._send(200, page, 'text/html; charset=utf-8')
+        if path == '/enemy-rosters':
+            try:
+                body = self.app.roster_page()
+            except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+                body = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+                        '<title>Enemy Rosters</title><h1>Enemy Rosters unavailable</h1><p>'
+                        + html.escape(str(exc)) + '</p><p>Check the Official data path in the Editor.</p>')
+                return self._send(409, body, 'text/html; charset=utf-8', framed=True)
+            return self._send(200, body, 'text/html; charset=utf-8', framed=True)
         if path == '/api/model':
             if not (self._token_ok() and self._origin_ok()):
                 return self._send(403, 'forbidden', 'text/plain; charset=utf-8')
@@ -5891,6 +5959,11 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._json(400, {'error': 'body must be an object'})
         try:
+            if path in ('/api/rosters/save', '/api/rosters/export'):
+                try:
+                    return self._json(200, self.app.roster_action(path.rsplit('/', 1)[1], body))
+                except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+                    return self._json(409, {'error': str(exc)})
             if path == '/api/player-preview':
                 return self._json(200, self.app.api_player_preview(body.get('playerBalance') or {}, body.get('fingerprints')))
             if path == '/api/validate':
