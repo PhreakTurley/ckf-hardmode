@@ -7,6 +7,7 @@ const draftSignature = () => JSON.stringify(Object.entries(draft).sort());
 let savedDraft = draftSignature();
 let draftRevision = DATA.draftRevision;
 let rosterBusy = false;
+let sortByIntroduction = false;
 
 function rosterLanes(old, base) {
  const lanes = new Map();
@@ -21,13 +22,21 @@ function rosterLanes(old, base) {
  return [...lanes.values()];
 }
 
+function effectiveLaneWeight(lane, pl) {
+ return draft[lane.key]?.[pl] ?? lane.weights[pl-1];
+}
+
+function firstWeightedPL(lane) {
+ return NEW_PLS.find(pl => effectiveLaneWeight(lane, pl)>0) ?? (NEW_PLS.at(-1)+1);
+}
+
 function previewRows(old, base) {
  return rosterLanes(old,base).flatMap(lane => {
   const changes = draft[lane.key];
   if (!changes) return lane.source;
   const rows = [];
   for (const pl of NEW_PLS) {
-   const weight = changes[pl] ?? lane.weights[pl-1];
+   const weight = effectiveLaneWeight(lane, pl);
    if (!weight) continue;
    const last = rows.at(-1);
    if (last && last.MaxPowerLevel === pl && last.WeightedRoll === weight) {
@@ -51,10 +60,14 @@ function assignmentLabel(row) {
 function renderWeightEditor() {
  const {old,base} = comparisonContext();
  const lanes = rosterLanes(old,base)
-  .filter(({row}) => matches(row.MonsterType) && secOK(row) && (squadSlot==='all' || row.Slot===Number(squadSlot)))
-  .sort((a,b) => a.row.Slot-b.row.Slot ||
-   DATA.units[a.row.MonsterType].name.localeCompare(DATA.units[b.row.MonsterType].name) ||
-   a.key.localeCompare(b.key));
+  .filter(({row}) => matches(row.MonsterType) && secOK(row) && (squadSlot==='all' || row.Slot===Number(squadSlot)));
+ const basicPG = faction().basicPG;
+ const firstPL = new Map(sortByIntroduction ? lanes.map(lane => [lane.key,firstWeightedPL(lane)]) : []);
+ lanes.sort((a,b) => a.row.Slot-b.row.Slot ||
+  (sortByIntroduction ? firstPL.get(a.key)-firstPL.get(b.key) ||
+   Number(b.row.MonsterType===basicPG)-Number(a.row.MonsterType===basicPG) : 0) ||
+  DATA.units[a.row.MonsterType].name.localeCompare(DATA.units[b.row.MonsterType].name) ||
+  a.key.localeCompare(b.key));
  const levels = comparisonLevels(NEW_PLS);
  const scroll = $('weight-grid');
  const scrollLeft = scroll.scrollLeft;
@@ -181,6 +194,10 @@ function initializeRosterEditor() {
   input.value=draft[input.dataset.assignment]?.[input.dataset.pl] ?? '';
   input.removeAttribute('aria-invalid');
   updateRosterActions();
+ });
+ $('sort-roster').addEventListener('click',() => {
+  sortByIntroduction = true;
+  renderWeightEditor();
  });
  $('save-roster').addEventListener('click',() => rosterAction('save'));
  $('export-roster').addEventListener('click',() => rosterAction('export'));

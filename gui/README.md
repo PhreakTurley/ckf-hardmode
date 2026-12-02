@@ -635,6 +635,8 @@ between unit and category comparisons or view the shipped roster and gates.
 **As shipped** and **New distributions** appear side by side on desktop, and
 the new weights update as you type. Clear a cell to restore its starting weight
 or enter zero to remove that assignment for the level.
+Select **Sort by introduction** to order each slot by the first PL with a
+positive weight, including draft edits. The faction’s Basic unit wins ties.
 
 Each grid row keeps the member's pool, slot, faction, security band and
 Exclusive value. A shared assignment changes the same row for every faction
