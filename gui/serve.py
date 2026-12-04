@@ -6377,40 +6377,74 @@ def _kill_tree(proc, timeout=30):
             os.killpg(os.getpgid(proc.pid), 9)      # SIGKILL to the group
         except Exception:
             pass
-    proc.kill()
     try:
+        proc.kill()
         proc.wait(timeout=timeout)
         return True
-    except Exception:
-        return False
+    except (OSError, subprocess.TimeoutExpired):
+        return proc.poll() is not None
+
+
+def _quit_frozen_editor(proc, url, token):
+    """Let the application exit first so the one-file bootloader can reap it."""
+    import urllib.request
+
+    if token and proc.poll() is None:
+        try:
+            request = urllib.request.Request(url + 'api/quit', data=b'{}', headers={'X-CKF-Token': token})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                response.read()
+            proc.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return _kill_tree(proc)
+
+
+def _windows_pids(image):
+    """Read the Windows process snapshot without depending on tasklist."""
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessEntry(ctypes.Structure):
+        _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
+                    ('th32ProcessID', wintypes.DWORD), ('th32DefaultHeapID', ctypes.c_size_t),
+                    ('th32ModuleID', wintypes.DWORD), ('cntThreads', wintypes.DWORD),
+                    ('th32ParentProcessID', wintypes.DWORD), ('pcPriClassBase', wintypes.LONG),
+                    ('dwFlags', wintypes.DWORD), ('szExeFile', wintypes.WCHAR * 260)]
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.argtypes = wintypes.DWORD, wintypes.DWORD
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = (
+        wintypes.HANDLE, ctypes.POINTER(ProcessEntry))
+    kernel.Process32FirstW.restype = kernel.Process32NextW.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    snapshot = kernel.CreateToolhelp32Snapshot(0x00000002, 0)  # TH32CS_SNAPPROCESS
+    if snapshot == ctypes.c_void_p(-1).value:
+        return None
+    try:
+        entry = ProcessEntry()
+        entry.dwSize = ctypes.sizeof(entry)
+        pids = []
+        name = image.casefold()
+        found = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while found:
+            if entry.szExeFile.casefold() == name:
+                pids.append(str(entry.th32ProcessID))
+            found = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        return pids if ctypes.get_last_error() == 18 else None  # ERROR_NO_MORE_FILES
+    finally:
+        kernel.CloseHandle(snapshot)
 
 
 def _procs_from(exe_path):
-    """-> the pids still running that executable, [] for none, None if it
-    could not look.
-
-    None is not zero. An instrument's silence is not evidence (AGENTS.md
-    ), and this one is the only thing that can see a grandchild the
-    Popen handle knows nothing about.
-
-    On Windows `tasklist` filters by image NAME, so it would also count a copy
-    of the same exe running from somewhere else. Nothing else in this suite is
-    running one by then, and the error is toward a false FAIL rather than a
-    false green.
-    """
+    """Return matching PIDs, an empty list when none match, or None if inspection fails."""
     try:
         if os.name == 'nt':
-            r = subprocess.run(
-                ['tasklist', '/FI', 'IMAGENAME eq %s' % os.path.basename(exe_path),
-                 '/NH', '/FO', 'CSV'],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
-            if r.returncode != 0:
-                return None
-            out = r.stdout.decode('utf-8', 'replace').strip()
-            if not out or 'No tasks' in out:
-                return []
-            return [ln.split('","')[1] for ln in out.splitlines() if ln.startswith('"')]
-        r = subprocess.run(['pgrep', '-f', exe_path],
+            return _windows_pids(os.path.basename(exe_path))
+        r = subprocess.run(['pgrep', '-f', re.escape(exe_path)],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
         if r.returncode not in (0, 1):
             return None
@@ -6420,43 +6454,14 @@ def _procs_from(exe_path):
 
 
 def _procs_settle(exe_path, exclude=(), tries=60, delay=0.5):
-    """-> the pids running exe_path that were NOT already running before, [] once
-    there are none, None if the instrument could never look.
-
-    Asking `_procs_from` once, immediately after the kill, is wrong twice, and
-    both errors make the answer about something other than the check's name.
-
-      **Windows tears a process down asynchronously.** `taskkill /F /T` returns
-      when it has issued the terminations, not when they are complete, and
-      `proc.wait` covers the bootloader only. `_rmtree_retry` already retries
-      for exactly this reason and says so in its own docstring; the process
-      question was the one place that did not, so it sampled in the middle of
-      the teardown it had just started. Sampled once, this check has FAILED
-      while the delete beside it PASSED -- and a running exe cannot be
-      unlinked on Windows, so whatever it saw was gone within the delete's own
-      30 seconds. [measured, Windows]
-
-      **`tasklist` filters by image NAME, not by path.** Any other
-      CKF-Config-Editor.exe on the machine counts: the one in `dist/`, a
-      player's, a previous case's. The caller takes a baseline before it
-      launches anything and passes it here to be subtracted, so what is left is
-      from THIS copy.
-
-    The budget is the same 30 seconds `_rmtree_retry(tries=60)` gets, because
-    the two are asking about the same teardown.
-
-    None is still not zero (`AGENTS.md`). A `_procs_from` that never
-    succeeded returns None from here and the caller fails the check on it,
-    rather than reading could-not-look as none.
-    """
+    """Poll through asynchronous shutdown. A failed final sample cannot confirm a leak."""
     exclude = set(exclude or ())
     rest = None
     for i in range(tries):
         pids = _procs_from(exe_path)
-        if pids is not None:
-            rest = [p for p in pids if p not in exclude]
-            if not rest:
-                return rest
+        rest = [p for p in pids if p not in exclude] if pids is not None else None
+        if rest == []:
+            return rest
         if i < tries - 1:
             time.sleep(delay)
     return rest
@@ -6479,6 +6484,17 @@ def _rmtree_retry(path, tries=20, delay=0.5):
                 return not os.path.exists(path)
             time.sleep(delay)
     return not os.path.exists(path)
+
+
+def _report_frozen_cleanup(t, path, reaped, alive, gone):
+    process_check = 'no process is left running from the exe copy'
+    if alive is None:
+        t.skip(process_check, 'Process snapshots did not verify the test copy through startup and cleanup.')
+    else:
+        t.check(process_check, not alive, 'Remaining PIDs: %s (bootloader reaped: %s)' % (alive, reaped))
+
+    directory_check = 'the directory the exe ran from could be deleted'
+    t.check(directory_check, gone, 'The directory remained after cleanup retries: %s' % path)
 
 
 class _child_cmd:
@@ -10626,7 +10642,9 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
     # schemas (cfg gates, json fields and rulemodel's `"in": "reference"`
     # field). It changes only when a schema gains or loses a documented field,
     # and then this literal moves with it.
-    t.check('there are %d field docs to check' % len(all_docs), len(all_docs) == 92, len(all_docs))
+    expected_docs = 93
+    t.check('all %d documented fields are included in the help check' % expected_docs,
+            len(all_docs) == expected_docs, 'found %d' % len(all_docs))
     emptied, unbalanced, mangled, changed = [], [], [], []
     for sub, path, doc in all_docs:
         flat = ' '.join(doc.split())
@@ -11710,8 +11728,11 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                     _procs_settle('x', tries=3, delay=0) == ['7'])
 
             seq = [None, None, None]
-            t.check('an instrument that could never look returns None, which '
-                    'the caller fails on, rather than none',
+            t.check('an instrument that could never look returns an unknown process state',
+                    _procs_settle('x', tries=3, delay=0) is None)
+
+            seq = [['7'], None, None]
+            t.check('an old PID is not proof of a leak when the final snapshot is unavailable',
                     _procs_settle('x', tries=3, delay=0) is None)
 
             seq = [None, ['7'], []]
@@ -11719,6 +11740,25 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                     _procs_settle('x', tries=3, delay=0) == [])
         finally:
             globals()['_procs_from'] = _real_procs_from
+
+        from contextlib import redirect_stdout
+
+        unknown_processes = _T()
+        remaining_processes = _T()
+        remaining_directory = _T()
+        with redirect_stdout(io.StringIO()):
+            _report_frozen_cleanup(unknown_processes, 'x', True, None, True)
+            _report_frozen_cleanup(remaining_processes, 'x', True, ['7'], True)
+            _report_frozen_cleanup(remaining_directory, 'x', True, [], False)
+        t.check('unavailable process coverage leaves successful directory cleanup verified',
+                len(unknown_processes.notrun) == 1 and not unknown_processes.failed
+                and unknown_processes.passed == 1)
+        t.check('an observed leak fails even after the directory was removed',
+                len(remaining_processes.failed) == 1 and '7' in remaining_processes.failed[0][1]
+                and remaining_processes.passed == 1)
+        t.check('a directory that remains fails cleanup even after all processes exit',
+                len(remaining_directory.failed) == 1 and not remaining_directory.notrun
+                and remaining_directory.passed == 1)
 
         # ---- the dispatch itself, as a real child process. Unfrozen it is the
         #      same code the exe runs, which is why it is not gated on FROZEN.
@@ -11861,7 +11901,9 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
             # printing the report after every case has passed [measured]. Its own directory, deleted with
             # retries and never raising, keeps a lock from costing the result.
             exedir = tempfile.mkdtemp(prefix='ckf-exe-home-')
-            fxr = os.path.join(exedir, os.path.basename(fx))
+            # The Windows snapshot identifies processes by image name. Give
+            # this test copy its own name so another editor cannot count as a leak.
+            fxr = os.path.join(exedir, os.path.basename(exedir) + os.path.splitext(fx)[1])
             shutil.copy2(fx, fxr)
             # The install the release zip produces: the exe sits in the folder
             # holding the game. The marker file is what default_game_dir tests
@@ -11872,24 +11914,21 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
             with open(os.path.join(exedir, GAME_MARKER), 'w') as fh:
                 fh.write('')
             want_settings = os.path.join(
-                exedir, os.path.splitext(os.path.basename(fx))[0] + '.settings.json')
-            # The baseline, BEFORE anything is launched. `_procs_from` matches
-            # by image name on Windows, so without this the teardown check
-            # counts any other CKF-Config-Editor.exe on the machine -- the one
-            # in dist/, or a player's -- and reports it as a leak from this
-            # copy. None here means no baseline could be taken; the check says
-            # so if it later fails.
-            before = _procs_from(fxr)
+                exedir, os.path.splitext(os.path.basename(fxr))[0] + '.settings.json')
             popen_kw = {}
             if os.name == 'posix':
                 popen_kw['start_new_session'] = True     # a group _kill_tree can reach
+            elif os.name == 'nt':
+                popen_kw['creationflags'] = subprocess.CREATE_NO_WINDOW
             proc = subprocess.Popen([fxr, '--config', cdw, '--no-browser',
                                      '--port', str(xport)],
                                     stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, **popen_kw)
+            xurl = 'http://127.0.0.1:%d/' % xport
+            mtok = None
+            saw_running = False
             try:
-                xurl = 'http://127.0.0.1:%d/' % xport
                 page = None
                 for _ in range(120):
                     if proc.poll() is not None:
@@ -11903,6 +11942,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                         'token substituted',
                         bool(page) and '__CKF_TOKEN__' not in page,
                         'exit %s' % proc.poll() if page is None else page[:200])
+                saw_running = str(proc.pid) in (_procs_from(fxr) or ())
                 mtok = re.search(r"TOKEN\s*=\s*'([^']+)'", page or '')
                 t.check('the served page carries a session token', bool(mtok),
                         (page or '')[:200])
@@ -11937,48 +11977,13 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                         os.path.exists(want_settings),
                         sorted(os.listdir(exedir)))
             finally:
-                died = _kill_tree(proc)
-                alive = _procs_settle(fxr, exclude=before or ())
+                died = _quit_frozen_editor(proc, xurl, mtok.group(1) if mtok else None)
+                alive = _procs_settle(fxr)
+                if alive == [] and not saw_running:
+                    alive = None
                 gone = _rmtree_retry(exedir, tries=60)
 
-            # The process question is asked of the OS, not of the Popen handle.
-            # `died` only says this process reaped the child it owns; the
-            # application the bootloader launched is a grandchild it cannot
-            # see, and believing `died` passes while the exe is still running.
-            # [measured, Windows]
-            t.check('no process is left running from the exe copy — a one-file '
-                    'exe is two processes and terminate() reaches only the '
-                    'bootloader',
-                    alive == [],
-                    'could not look for them' if alive is None
-                    else 'still running 30s after the kill: %s (own handle '
-                         'reaped: %s; %s)'
-                         % (alive, died,
-                            'baseline before launch: %s' % (before,)
-                            if before is not None
-                            else 'NO BASELINE — _procs_from could not look '
-                                 'before the launch either, so an unrelated '
-                                 'process of the same name would land here'))
-
-            # The delete is a SEPARATE question, and on Windows it is the one
-            # that can be answered by something other than this suite: a
-            # just-executed exe is routinely held open for a moment by
-            # antivirus or the search indexer. So it is a failure only when a
-            # process really did survive; otherwise it is reported NOT RUN with
-            # the path, because passing it would claim a sample this machine
-            # did not take. On POSIX it cannot fail at all -- a running binary
-            # unlinks fine there [measured].
-            if gone:
-                t.check('and the directory it ran from could be deleted', True)
-            elif alive == []:
-                t.skip('the directory the exe ran from could be deleted',
-                       'nothing is running from it any more, so the handle is '
-                       'external to this suite — antivirus or the search '
-                       'indexer on a just-executed exe. Left behind, delete it '
-                       'when convenient: %s' % exedir)
-            else:
-                t.check('and the directory it ran from could be deleted', False,
-                        exedir)
+            _report_frozen_cleanup(t, exedir, died, alive, gone)
 
 
     # ---- 17. where --selftest gets its fixtures

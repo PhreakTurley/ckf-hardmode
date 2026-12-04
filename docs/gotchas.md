@@ -139,7 +139,7 @@ See [mission-elapse-penalty.md](mission-elapse-penalty.md), [character-fatigue.m
 - **An absent cfg key counts as its schema default in the editor, while `check_schema.py` reports it `SKIPPED`.** The two can disagree on a fresh install. `source: gui/serve.py:requires_pass`
 - **Anything in C# that rewrites a config document must match `json.dumps(doc, indent=2, ensure_ascii=False) + "\n"` byte for byte.** `Utf8JsonWriter` defaults to CRLF on Windows and escapes non-ASCII and `+`. No C# writes it today; the selftest's zero-byte no-op save would catch it.
 - **The frozen exe finds its schemas two independent ways.** (`check_schema.py` shipped at `schema/`, and `--schema` passed explicitly). Remove both and every save is refused; removing one at a time shows nothing. `source: gui/serve.py:run_check_schema_entry`
-- **On Windows, poll to see whether a process has exited; don't check once.** `taskkill /F /T` returns before teardown ends; `tasklist /FI IMAGENAME` matches by name, so baseline first. `source: gui/serve.py:_procs_settle`
+- **The frozen editor test quits through the app before trying a force stop.** On Windows, poll the process snapshot for the test copy's unique executable name. An unavailable snapshot reports `NOT RUN` for the process check, and directory removal has its own result. `source: gui/serve.py:_quit_frozen_editor, _procs_settle, _report_frozen_cleanup`
 
 ## Schema checks
 
