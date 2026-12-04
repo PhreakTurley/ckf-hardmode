@@ -81,6 +81,38 @@ class TreeTests(unittest.TestCase):
 
 
 class FieldTests(unittest.TestCase):
+    def test_talent_action_exports_to_the_linked_talent(self):
+        pb = serve.player_balance
+        with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
+            app = serve.App({'configDirOverride': folder, 'officialDataPath': str(source.path)}, 'test')
+            grid = app.api_catalog('talent', 'sol', app.current_fingerprints(folder))['page']['grids'][0]
+            row = next(r for r in grid['rows'] if r['id'] == '7060')
+            column = next(c for c in grid['columns'] if c['name'] == 'Talent.ActionId')
+            self.assertTrue(column['always'])
+            self.assertEqual(row['baseline']['Talent.ActionId'], '0')
+            target = row['targets']['Talent.ActionId']
+            self.assertEqual((target['table'], target['id'], target['column']), ('Talent', '712', 'ActionId'))
+            self.assertNotIn('overlay', target)
+
+            pending = {}
+            app.player_edits(folder, {'playerBalance': {'databaseSha': pb.identity(source)['sha256'],
+                                                        'cells': [dict(target, value='5')]}}, pending)
+            (Path(folder) / pb.FILE).write_bytes(pending[pb.FILE])
+            self.assertEqual(pb.load(folder)['tables'], {'Talent': {'712': {'ActionId': '5'}}})
+            data, _, _ = pb.augment(b'{}', b'{"parser_source": {}}', folder, source.path)
+            conn = sqlite3.connect(':memory:')
+            self.addCleanup(conn.close)
+            source.connection.backup(conn)
+            query = 'SELECT TalentId, ActionId, WeaponMode, TargetType FROM Talent ORDER BY TalentId'
+            expected = [(rid, 5 if rid == 712 else action, mode, target_type)
+                        for rid, action, mode, target_type in conn.execute(query)]
+            conn.executescript('\n'.join(json.loads(data)['RawSQL']))
+            self.assertEqual(conn.execute(query).fetchall(), expected)
+
+            native = pb.encode({'Talent': [{'TalentId': 712, 'Action': 'AttackPreBuff', 'SQL': 'update'}]})
+            with self.assertRaisesRegex(ValueError, 'both own Talent 712 Action'):
+                pb.augment(native, b'{"parser_source": {}}', folder, source.path)
+
     def test_drone_catalog_edits_keep_table_and_sql_identities(self):
         pb = serve.player_balance
         with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
@@ -214,6 +246,14 @@ setTimeout(function() {
  SEL=MODEL.sections.find(s=>s.subsystems.includes(schema.subsystem)).id;render();
  const panel=$('#panel'), find=fn=>panel.find(fn);
  const before=JSON.stringify(buildEdits());
+ const action=find(n=>n.tagName==='TR' && n.getAttribute('data-player-row')==='JobNode 7060')[0]
+   .find(n=>n.tagName==='INPUT' && n.getAttribute('data-player-target')==='Talent 712.ActionId')[0];
+ ck('Splatt-Patt shows Action ID by default', !!action && action.getAttribute('placeholder')==='0');
+ const oldAction=action.value;
+ action.value=oldAction==='5'?'0':'5';action.fire('input');
+ ck('Action ID edits reach the linked talent', buildEdits().playerBalance.cells.some(c=>
+   c.table==='Talent' && c.id==='712' && c.column==='ActionId' && c.value===action.value));
+ action.value=oldAction;action.fire('input');
  const rows=()=>find(n=>n.tagName==='TR' && n.getAttribute('data-player-row')==='JobNode 7021');
  ck('talent and node fields share one row', rows()[0].find(n=>n.tagName==='INPUT' && n.getAttribute('data-player-target')==='JobNode 7021.BuyCost').length===1
    && rows()[0].find(n=>n.tagName==='INPUT' && /^Talent /.test(n.getAttribute('data-player-target')||'')).length>0);

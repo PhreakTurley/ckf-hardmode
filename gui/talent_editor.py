@@ -118,7 +118,7 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                         declared = pb.declarations(source, table)
                         names = list(dict.fromkeys(names + list(declared)))
                         first = (['BuyCost', 'IconPng', 'NodeEffect1Id', 'MatrixEffect1Id', 'NodeTalentTriggerEffect']
-                                 if table == 'JobNode' else ['IconPng', 'SelfEffect', 'TargetEffect', 'MatrixEffect']
+                                 if table == 'JobNode' else ['ActionId', 'IconPng', 'SelfEffect', 'TargetEffect', 'MatrixEffect']
                                  if table == 'Talent' else ['IconAsset'])
                         names.sort(key=lambda n: first.index(n) if n in first else len(first))
                         for name in names:
@@ -129,6 +129,8 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                                    'metadata': name in (NODE_METADATA if table == 'JobNode' else pb.METADATA),
                                    'integer': 'INT' in declared[name].upper(), 'visibilityPolicy': 'nonzero'}
                             if table == 'Talent': col['baselinePlain'] = True
+                            if table == 'Talent' and name == 'ActionId':
+                                col.update(label='Action ID', always=True)
                             if table == 'JobNode' and name == 'BuyCost': col['plainBaseline'] = '1'
                             if table == 'JobNode' and name.startswith('Talent'): col['label'] = pb.label(name[6:])
                             if name in pb.TEXT_FIELDS.get(table, set()):

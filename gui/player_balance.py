@@ -1938,7 +1938,7 @@ def augment(data, provenance, config_dir, database):
         receipt['official_database'] = identity(source)
     # RawSQL runs after native table records in the installed parser. Overlap
     # would silently choose an owner, so refuse instead.
-    aliases = {'Talent': {'AP': 'ApCost', 'Charges': 'MaxCharges', 'Recharge': 'RechargeTurns',
+    aliases = {'Talent': {'Action': 'ActionId', 'AP': 'ApCost', 'Charges': 'MaxCharges', 'Recharge': 'RechargeTurns',
                          'AoE': 'RangeAoE', 'TargetDuration': 'TargetEffectDuration'},
                'Effect': {'MoveDebuff': 'MoveSpeedDebuff', 'HealType': 'EffectHealType'},
                'JobNode': {'Cost': 'BuyCost', 'Icon': 'IconPng', 'Charges': 'MaxCharges',
