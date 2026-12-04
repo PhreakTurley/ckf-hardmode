@@ -19,6 +19,16 @@ import player_balance
 import steam_workshop
 
 
+UPLOADER_NAME = 'Cyber Knights Mod Uploader'
+DEFAULT_UPLOADER_DIR = Path(r'C:\Program Files (x86)\Steam\steamapps\common') / UPLOADER_NAME
+
+
+def workshop_content_dir(uploader=DEFAULT_UPLOADER_DIR):
+    current = Path.home() / 'AppData/LocalLow/TreseBrothersGames/CyberKnightsModUploader/WorkshopContent'
+    legacy = Path(uploader) / 'WorkshopContent'
+    return current if current.is_dir() or not legacy.is_dir() else legacy
+
+
 def prepare_parser(data, mod, parser_config, source_name='talent-balance.json'):
     """Return the installed parser's exact output bytes and checked inputs."""
     root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
@@ -26,7 +36,7 @@ def prepare_parser(data, mod, parser_config, source_name='talent-balance.json'):
     engine = Path(mod).parent.parent
     dll_name = 'CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll'
     if not (engine / dll_name).is_file():
-        engine = Path(r'C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Mod Uploader')
+        engine = DEFAULT_UPLOADER_DIR
     if not (engine / dll_name).is_file():
         raise ValueError('Export requires the installed Modkit parser: ' + str(engine / dll_name))
     if not script.is_file():

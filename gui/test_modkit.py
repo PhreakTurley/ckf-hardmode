@@ -168,12 +168,13 @@ class PlayerExportTests(unittest.TestCase):
 
 class InstalledParserTests(unittest.TestCase):
     def test_prepared_bytes_survive_temporary_directory_cleanup(self):
-        engine = Path(r'C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Mod Uploader')
+        engine = modkit.DEFAULT_UPLOADER_DIR
         if not (engine / 'CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll').is_file() or not shutil.which('pwsh'):
             self.skipTest('Installed Modkit parser and PowerShell 7 unavailable')
+        content = modkit.workshop_content_dir(engine)
         files, inputs = modkit.prepare_parser(
             b'{"Rule":[{"RuleId":83,"Value":6,"SQL":"update"}]}',
-            engine / 'WorkshopContent/Unused', engine / 'WorkshopContent/config.json')
+            content / 'Unused', content / 'config.json')
         self.assertEqual(files['data.sql'].decode('utf-8-sig').strip(), 'UPDATE Rule SET Value=6 WHERE RuleId=83;')
         self.assertEqual(json.loads(files['en-US.json']), {})
         self.assertTrue(all(modkit.state(path) == expected for path, expected in inputs.items()))

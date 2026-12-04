@@ -9,6 +9,60 @@ from unittest.mock import patch
 import serve
 
 
+class WorkshopSettingsTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.home = self.root / 'profile'
+        self.current = self.home / 'AppData/LocalLow/TreseBrothersGames/CyberKnightsModUploader/WorkshopContent'
+        self.game = self.root / 'steamapps/common/Cyber Knights Flashpoint'
+        self.legacy = self.game.parent / 'Cyber Knights Mod Uploader/WorkshopContent'
+        self.settings_file = self.root / 'settings.json'
+        self.projects = {'modkitProjectDir': 'TalentRebalance', 'enemyModkitProjectDir': 'EnemyDifficulty',
+                         'partySizeProjectDir': 'IncreasedPartySize', 'contactBreaksProjectDir': 'FasterLimitBreaks',
+                         'hireEveryoneProjectDir': 'HireEveryone'}
+        self.enterContext(patch.object(Path, 'home', return_value=self.home))
+        self.enterContext(patch.object(serve, 'SETTINGS_PATH', str(self.settings_file)))
+
+    def load(self, **stored):
+        self.settings_file.write_text(json.dumps({'gameDir': str(self.game), **stored}), encoding='utf-8')
+        return serve.load_settings()
+
+    def create_project(self, root, name):
+        (root / name / 'upload_content').mkdir(parents=True)
+        (root / (name + '.workshop.json')).write_text('{}', encoding='utf-8')
+
+    def test_default_locations_follow_uploader_storage(self):
+        self.create_project(self.legacy, 'HireEveryone')
+        older = self.load()
+        self.create_project(self.current, 'HireEveryone')
+        current = self.load()
+        for key, name in self.projects.items():
+            self.assertEqual(Path(older[key]), self.legacy / name)
+            self.assertEqual(Path(current[key]), self.current / name)
+
+    def test_saved_legacy_paths_follow_moved_projects(self):
+        for name in self.projects.values():
+            self.create_project(self.current, name)
+        settings = self.load(**{key: str(self.legacy / name) for key, name in self.projects.items()})
+        for key, name in self.projects.items():
+            self.assertEqual(Path(settings[key]), self.current / name)
+
+    def test_preserves_custom_paths_and_requires_the_relocated_project(self):
+        self.create_project(self.current, 'TalentRebalance')
+        self.create_project(self.legacy, 'TalentRebalance')
+        (self.current / 'EnemyDifficulty' / 'upload_content').mkdir(parents=True)
+        custom = str(self.root / 'custom' / 'IncreasedPartySize')
+        settings = self.load(modkitProjectDir=str(self.legacy / 'TalentRebalance'),
+                             enemyModkitProjectDir=str(self.legacy / 'EnemyDifficulty'),
+                             partySizeProjectDir=custom, hireEveryoneProjectDir='')
+        self.assertEqual(Path(settings['modkitProjectDir']), self.legacy / 'TalentRebalance')
+        self.assertEqual(Path(settings['enemyModkitProjectDir']), self.legacy / 'EnemyDifficulty')
+        self.assertEqual(settings['partySizeProjectDir'], custom)
+        self.assertEqual(settings['hireEveryoneProjectDir'], '')
+
+
 class WorkshopExportTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

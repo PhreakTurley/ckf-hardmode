@@ -5129,18 +5129,24 @@ def load_settings():
     s.setdefault('stripReadme', True)
     s.setdefault('talentProjectDir', os.path.join(REPO, 'ckf-talent-balance')
                  if not FROZEN else '')
-    game = s.get('gameDir') or default_game_dir()
-    s.setdefault('modkitProjectDir', os.path.join(os.path.dirname(game),
-                 'Cyber Knights Mod Uploader', 'WorkshopContent', 'TalentRebalance'))
-    s.setdefault('partySizeProjectDir', os.path.join(os.path.dirname(game),
-                 'Cyber Knights Mod Uploader', 'WorkshopContent', 'IncreasedPartySize'))
-    s.setdefault('contactBreaksProjectDir', os.path.join(os.path.dirname(game),
-                 'Cyber Knights Mod Uploader', 'WorkshopContent', 'FasterLimitBreaks'))
-    hire_project = Path(game).parent / 'Cyber Knights Mod Uploader/WorkshopContent/HireEveryone'
-    s.setdefault('hireEveryoneProjectDir', str(hire_project) if hire_project.with_suffix('.workshop.json').is_file() else '')
+    uploader = Path(s['gameDir']).parent / modkit.UPLOADER_NAME
+    workshop = modkit.workshop_content_dir(uploader)
+    legacy = uploader / 'WorkshopContent'
+    projects = {'modkitProjectDir': 'TalentRebalance', 'partySizeProjectDir': 'IncreasedPartySize',
+                'contactBreaksProjectDir': 'FasterLimitBreaks', 'hireEveryoneProjectDir': 'HireEveryone',
+                'enemyModkitProjectDir': 'EnemyDifficulty'}
+    for key, name in projects.items():
+        if key not in s:
+            project = workshop / name
+            s[key] = (str(project) if key != 'hireEveryoneProjectDir'
+                      or project.with_name(name + '.workshop.json').is_file() else '')
+        elif s[key] and workshop != legacy:
+            saved = Path(s[key])
+            if saved.parent == legacy and not saved.is_dir():
+                moved = workshop / saved.name
+                if (moved / 'upload_content').is_dir() and moved.with_name(moved.name + '.workshop.json').is_file():
+                    s[key] = str(moved)
     s.setdefault('enemySourceDir', os.path.dirname(s.get('talentProjectDir') or '') if not FROZEN else '')
-    s.setdefault('enemyModkitProjectDir', os.path.join(os.path.dirname(game),
-                 'Cyber Knights Mod Uploader', 'WorkshopContent', 'EnemyDifficulty'))
     return s
 
 

@@ -140,6 +140,10 @@ source repository** to a checkout of `ckf-talent-balance` containing
 folder** to the initialized `WorkshopContent/<ModName>` folder beside its
 `<ModName>.workshop.json`, then click **Save folders**. The paths persist as
 `talentProjectDir` and `modkitProjectDir` in the editor's settings file.
+Current Mod Uploader versions store projects under
+`%USERPROFILE%\AppData\LocalLow\TreseBrothersGames\CyberKnightsModUploader\WorkshopContent`.
+When a saved path under the former Steam `WorkshopContent` directory is missing,
+the editor looks for the same initialized project under LocalLow.
 Set the other destinations in **Enemy Armors**, **Party Size Mod**,
 **Faster Contact Limit Breaks** and [**Hire Everyone Mod**](../docs/hire-everyone.md)
 using their dedicated controls. Each mod must have its own initialized Modkit

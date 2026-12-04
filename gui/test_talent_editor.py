@@ -352,7 +352,9 @@ if __name__ == '__main__':
         if (project / 'scripts/export_talent_balance.py').is_file():
             import modkit
             exporter = modkit.load_exporter(project)
-            data, provenance, _ = exporter.build_export(Path(serve.config_dir_for(settings)) / 'ckf.hardmode.d', None)
+            contract = Path(settings['modkitProjectDir']).parent / 'config.json'
+            data, provenance, _ = exporter.build_export(
+                Path(serve.config_dir_for(settings)) / 'ckf.hardmode.d', None, parser_config=contract)
             data, _, _ = serve.player_balance.augment(data, provenance, serve.config_dir_for(settings), serve.static_data.DEFAULT_DB)
             doc = model['playerBalance']['document']
             icons = {str(r['JobNodeId']): r['Icon'] for r in json.loads(data)['JobNode'] if 'Icon' in r}

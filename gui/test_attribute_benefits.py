@@ -181,7 +181,7 @@ class AttributeBenefitsTests(unittest.TestCase):
 
     def test_installed_parser_emits_generated_locale_and_matching_values(self):
         import modkit
-        engine = Path(r'C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Mod Uploader')
+        engine = modkit.DEFAULT_UPLOADER_DIR
         if not (engine / 'CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll').is_file() or not shutil.which('pwsh'):
             self.skipTest('Installed Modkit parser and PowerShell 7 unavailable')
         with tempfile.TemporaryDirectory() as config, static_data.StaticData() as source:
@@ -191,8 +191,8 @@ class AttributeBenefitsTests(unittest.TestCase):
                              'MatrixEffect': {'330': {'DeckArmor': '25'}}}
             (Path(config) / pb.FILE).write_bytes(pb.encode(doc))
             data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
-            files, _ = modkit.prepare_parser(data, engine / 'WorkshopContent/Unused',
-                                             engine / 'WorkshopContent/config.json')
+            content = modkit.workshop_content_dir(engine)
+            files, _ = modkit.prepare_parser(data, content / 'Unused', content / 'config.json')
             self.assertEqual(json.loads(files['en-US.json']), {
                 'Effect.311.AttributeDesc': '+1% Evasion per 2 Reaction\n+1% Move Speed per 2 Reaction\n+1 Initiative per 4 Reaction',
                 'Effect.324.AttributeDesc': '',
