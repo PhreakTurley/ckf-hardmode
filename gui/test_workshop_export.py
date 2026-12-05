@@ -4,9 +4,10 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import serve
+import talent_catalog
 
 
 class WorkshopSettingsTests(unittest.TestCase):
@@ -61,6 +62,35 @@ class WorkshopSettingsTests(unittest.TestCase):
         self.assertEqual(Path(settings['enemyModkitProjectDir']), self.legacy / 'EnemyDifficulty')
         self.assertEqual(settings['partySizeProjectDir'], custom)
         self.assertEqual(settings['hireEveryoneProjectDir'], '')
+
+    def test_talent_refresh_uses_the_selected_project_contract(self):
+        name = self.projects['modkitProjectDir']
+        self.create_project(self.current, name)
+        contract = self.current / 'config.json'
+        contract.write_bytes(b'{}')
+        project = self.root / 'source'
+        config = self.root / 'config'
+        config.mkdir()
+        (config / 'ckf.hardmode.cfg').write_bytes(b'')
+        settings = self.load(modkitProjectDir=str(self.legacy / name), talentProjectDir=str(project),
+                             configDirOverride=str(config))
+        app = serve.App(settings, 'test')
+        exporter = Mock()
+        exporter.expected_files.return_value = []
+        exporter.build_export.return_value = (b'{"Talent":[],"JobNode":[],"Effect":[],"MatrixEffect":[]}',
+                                               b'', {'parser_contract': {'sha256': serve.modkit.state(contract)[2]}})
+        self.enterContext(patch.object(app, 'api_data_status', return_value={'sha256': 'db', 'path': 'data.db'}))
+        self.enterContext(patch.object(serve.modkit, 'load_exporter', return_value=exporter))
+        self.enterContext(patch.object(talent_catalog, 'load_stock', return_value=({'JobNodeModel': {}}, {})))
+
+        app.refresh_talent_catalog()
+        self.assertIsNone(app.catalog_error)
+        self.assertEqual([call.kwargs['parser_config'] for call in exporter.build_export.call_args_list],
+                         [contract, contract])
+
+        app.settings['modkitProjectDir'] = str(self.legacy / name)
+        app.refresh_talent_catalog()
+        self.assertIn(str(self.legacy / 'config.json'), app.catalog_error)
 
 
 class WorkshopExportTests(unittest.TestCase):

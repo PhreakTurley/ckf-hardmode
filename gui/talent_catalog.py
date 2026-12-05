@@ -291,12 +291,18 @@ def semantics(data):
             for t in ('Talent', 'JobNode', 'Effect', 'MatrixEffect') for r in parsed[t]}
 
 
-def complete(config, dump, project):
+def complete(config, dump, project, parser_config=None):
+    if parser_config is None:
+        parser_config = modkit.workshop_content_dir() / 'config.json'
+    contract_state = modkit.state(parser_config)
+    if contract_state is None:
+        raise FileNotFoundError('Mod Uploader parser contract is missing: ' + str(parser_config))
     script = project / 'scripts/export_talent_balance.py'
     script_state = modkit.state(script)
     exporter = modkit.load_exporter(project)
     tables, inputs = load_stock(dump)
     inputs[script] = script_state
+    inputs[parser_config] = contract_state
     cfg = config / 'ckf.hardmode.cfg'
     inputs[cfg] = modkit.state(cfg)
     files = [config / 'ckf.hardmode.d' / name for name, _, _ in exporter.expected_files()]
@@ -333,10 +339,14 @@ def complete(config, dump, project):
         (staged.parent / cfg.name).write_bytes(cfg.read_bytes())
         for p, data in originals.items():
             (staged / p.name).write_bytes(data)
-        original_export = exporter.build_export(staged, None, legacy_attribute_nodes)[0]
+        original_export, _, original_metadata = exporter.build_export(
+            staged, None, legacy_attribute_nodes, parser_config=parser_config)
         for p, data in outputs.items():
             (staged / p.name).write_bytes(data)
-        proposed = exporter.build_export(staged, None)[0]
+        proposed, _, proposed_metadata = exporter.build_export(staged, None, parser_config=parser_config)
+        if any(metadata['parser_contract']['sha256'] != contract_state[2]
+               for metadata in (original_metadata, proposed_metadata)):
+            raise ValueError('The Mod Uploader parser contract changed during catalog validation')
         if semantics(original_export) != semantics(proposed):
             raise ValueError('Catalog would change the exported overrides')
     written = modkit.commit_files(outputs, expected, inputs)
@@ -349,5 +359,6 @@ if __name__ == '__main__':
     ap.add_argument('--data', '--dump', dest='dump', type=Path, default=static_data.DEFAULT_DB,
                     help='static content DB; explicit CSV captures remain supported')
     ap.add_argument('--project', type=Path, required=True)
+    ap.add_argument('--parser-config', type=Path, help='override the Mod Uploader WorkshopContent/config.json path')
     args = ap.parse_args()
-    print(json.dumps(complete(args.config, args.dump, args.project), indent=2))
+    print(json.dumps(complete(args.config, args.dump, args.project, args.parser_config), indent=2))

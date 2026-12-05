@@ -621,8 +621,11 @@ Set **Official data.db** to the developer-provided content database. Every model
 request opens a fresh read transaction. While the editor is open, it checks for
 replacement every 20 seconds and reloads clean working copies. Pending edits
 are preserved with a warning; saves and exports refuse changed fingerprints.
-Talent catalogs refresh through `talent_catalog.complete` when the database
-changes, preserving exported assignments; a failed refresh reports its reason.
+Talent catalogs refresh through `talent_catalog.complete` when the database or
+selected Modkit contract path changes. The refresh checks that exported assignments
+stay the same using `config.json` beside the selected Player Balance Modkit folder.
+Without a selection, it uses the standard Mod Uploader WorkshopContent directory.
+A failed refresh reports its reason.
 An absent, corrupt or incompatible database shows a warning instead of a stale
 catalog. No encrypted game/save database is used.
 
@@ -777,6 +780,7 @@ The pass reads the selected official content database and also accepts explicit
 historical captures with coverage checks. It adds declared node tuning and all
 numeric Effect fields from the Modkit parser contract, excluding keys and text
 asset fields, creating the Hacker effect and Wireghost talent sheets when needed.
+For command-line runs with a custom Modkit location, pass `--parser-config`.
 It refuses ambiguous or missing references, then compares the
 exported assignments before writing so a catalog update cannot change tuning.
 Attribute EffectModel rows also carry `_attribute_nodes`, a hidden list of

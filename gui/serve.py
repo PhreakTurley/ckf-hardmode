@@ -5298,15 +5298,23 @@ class App:
             return
         status = self.api_data_status()
         digest = status.get('sha256')
-        signature = (digest, self.settings.get('talentProjectDir'), config_dir_for(self.settings))
+        project = self.settings.get('talentProjectDir')
+        config = Path(config_dir_for(self.settings))
+        modkit_project = self.settings.get('modkitProjectDir')
+        if modkit_project:
+            workshop = Path(modkit_project).parent
+        else:
+            uploader = Path(self.settings.get('gameDir') or default_game_dir()).parent / modkit.UPLOADER_NAME
+            workshop = modkit.workshop_content_dir(uploader)
+        parser_config = workshop / 'config.json'
+        signature = (digest, project, config, parser_config)
         if signature == self.catalog_sha:
             return
         self.catalog_error = None
-        if digest and self.settings.get('talentProjectDir'):
+        if digest and project:
             try:
                 import talent_catalog
-                talent_catalog.complete(Path(config_dir_for(self.settings)),
-                                        Path(status['path']), Path(self.settings['talentProjectDir']))
+                talent_catalog.complete(config, Path(status['path']), Path(project), parser_config)
             except (ValueError, OSError, ImportError) as exc:
                 self.catalog_error = 'Talent catalog could not refresh: %s' % exc
         elif digest:
