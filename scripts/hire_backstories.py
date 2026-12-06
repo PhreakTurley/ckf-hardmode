@@ -17,8 +17,8 @@ CONVERSATIONS = {
 STORY_TABLES = ('Block', 'BlockCondition', 'Dialog', 'StoryMatch', 'ContactBackstory', 'Tag')
 OPERATIONS = {'AddCharacter', 'StoryMatch', 'Tag', 'Trait', 'Obligation', 'Item', 'CharacterStatus', 'PayRate'}
 RECRUITMENT_QUIPS = {'Recruit_Global_FaceThink', 'Recruit_Global_DefineTrust'}
-# The Racer's follow-up spells out two lines of the Face's recruitment question.
-RECRUITMENT_DIALOGS = {13279, 13280}
+# Racer's Hub follow-up spells out the Face's recruitment question in lines 3 and 4.
+RACER_RECRUITMENT_DIALOG = 'D_Recruit_DronePilot_Racer_PreTag'
 # The Racer's Fabber branch uses this action immediately after contact creation.
 RACER_FABBER_CONTACT_META = {
     'GroupId': 'Post_Recruit_DronePilot_Racer_Tag1', 'JsonId': 2,
@@ -293,7 +293,9 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
                     loc = f'Dialog.{group}.{row["JsonId"]}'
                     variants = [stories.locale.get(loc + suffix, '').strip().casefold()
                                 for suffix in ('', '_Male', '_Female')]
-                    return (row['DialogId'] in RECRUITMENT_DIALOGS or row['QuipType'] in RECRUITMENT_QUIPS
+                    racer_question = (group == RACER_RECRUITMENT_DIALOG and row['JsonId'] in (3, 4)
+                                      and row['ActorId'] == 'PCP_Face')
+                    return (racer_question or row['QuipType'] in RECRUITMENT_QUIPS
                             or 'what do you think, {1}?' in variants
                             or any('if you want in this company, trust is our baseline' in line for line in variants))
 

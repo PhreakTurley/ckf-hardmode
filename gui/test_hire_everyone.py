@@ -314,7 +314,12 @@ class HireEveryoneTests(unittest.TestCase):
                                          for line in lines))
                     if bid == 305800:
                         self.assertTrue(any("there's more to the story" in line for line in lines))
-                        self.assertFalse(any('crooked bookies' in line for line in lines))
+                        for question in ('We already know you have trouble', 'crooked bookies'):
+                            self.assertFalse(any(question in line for line in lines), question)
+                        hub_question = """SELECT * FROM Dialog WHERE GroupId='D_Recruit_DronePilot_Racer_PreTag'
+                            AND JsonId IN (3, 4) ORDER BY JsonId"""
+                        self.assertEqual(selected.execute(hub_question).fetchall(),
+                                         official.connection.execute(hub_question).fetchall())
                     if bid == 4012:
                         self.assertTrue(locale[f'Dialog.{followup}.567001_Female'].startswith("I've got one more question"))
                         self.assertTrue(locale[f'Dialog.{followup}.567002'].startswith("Further define this merc's Backstory"))
