@@ -794,6 +794,8 @@ directly. These controls are not editable or exported as SQL fields.
 content database. The first table joins JobNode and Talent fields on each node;
 effect and matrix-effect tables follow. Attributes join node and effect fields,
 ordered Left, Center, Right, with Extra Item Carry and its carry upgrades last.
+When an attribute node's name does not identify its branch, a note beneath the
+name shows the branch from its shipped horizontal coordinate.
 Class roots stay hidden; base talents remain visible. Every table scrolls with
 the page. Filtering and **Show all columns** follow the weapon editor's layout.
 Zero-only and metadata columns are omitted by default; explicit overrides,

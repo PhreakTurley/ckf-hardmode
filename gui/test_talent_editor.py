@@ -81,6 +81,22 @@ class TreeTests(unittest.TestCase):
 
 
 class FieldTests(unittest.TestCase):
+    def test_attribute_location_notes_match_shipped_face_positions(self):
+        with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
+            app = serve.App({'configDirOverride': folder, 'officialDataPath': str(source.path)}, 'test')
+            fingerprints = app.current_fingerprints(folder)
+            expected = {
+                'face': {'17100': 'Center branch · left side', '17260': 'Right branch',
+                         '17300': 'Center branch · right side'},
+                'sol': {},
+            }
+            for tag, notes in expected.items():
+                with self.subTest(tag=tag):
+                    page = app.api_catalog('talent', tag, fingerprints)['page']
+                    actual = {row['id']: row['treeLocation'] for grid in page['grids']
+                              for row in grid['rows'] if 'treeLocation' in row}
+                    self.assertEqual(actual, notes)
+
     def test_talent_action_exports_to_the_linked_talent(self):
         pb = serve.player_balance
         with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
@@ -319,6 +335,10 @@ setTimeout(function() {
  SEL='TalentsFace';render();
  ck('Face uses the normal Talent Balance page', panel.textContent.includes('Insider Hustle')
    && panel.textContent.includes('Digital Coordination'));
+ const locations=find(n=>n._cls().includes('pb-tree-location'));
+ ck('only the three named Face attributes show shipped locations',
+   locations.map(n=>[n.parent.parent.getAttribute('data-player-row'),n.textContent].join(': ')).sort().join('|')
+     ==='JobNode 17100: Center branch · left side|JobNode 17260: Right branch|JobNode 17300: Center branch · right side');
  const unconnected=find(n=>n.getAttribute('data-unconnected-node')==='17304')[0];
  ck('the shipped unconnected node is labeled outside the Face grid', !!unconnected
    && unconnected.textContent.includes('Unconnected in shipped game')

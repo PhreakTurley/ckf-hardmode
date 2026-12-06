@@ -29,6 +29,19 @@ FACE_ICONS = {'AttStrong': 'Attribute_Persuasion', 'AttFast': 'Attribute_Cunning
 FACE_ATTRIBUTES = {'AttStrong': 'Persuasion', 'AttFast': 'Cunning', 'AttWill': 'Handling'}
 
 
+def attribute_location(node):
+    column = int(node['DisplayCol'])
+    # Shipped numbered attribute nodes use -150 to 150 in the center and
+    # start at least 350 units from the center on the outer branches.
+    lane = 'Left' if column < -250 else 'Right' if column > 250 else 'Center'
+    if node['JobNodeName'].partition(' ')[0].casefold() == lane.casefold():
+        return None
+    if lane == 'Center' and column:
+        side = 'left' if column < 0 else 'right'
+        return f'Center branch · {side} side'
+    return f'{lane} branch'
+
+
 def icon_rules(overlays):
     effects, rules = {}, {}
     for rel, ov in sorted(overlays.items()):
@@ -190,6 +203,12 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                         g['columns'].insert(0, {'name': name, 'label': 'Export icon', 'group': 'Job node',
                                                'order': -1, 'literal': True, 'always': True})
                         for row in g['rows']:
+                            rid = row['id']
+                            stock = tables['JobNode'][rid]
+                            if rid not in carry and int(stock['SubTree']) == 0:
+                                location = attribute_location(stock)
+                                if location:
+                                    row['treeLocation'] = location
                             target = row['targets']['JobNode.IconPng']
                             row['baseline'][name] = row['baseline']['JobNode.IconPng']
                             row['targets'][name] = {'computedIcon': automatic_icons.get(row['id']),
