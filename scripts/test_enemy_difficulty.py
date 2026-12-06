@@ -77,7 +77,10 @@ class EnemyDifficultyChecks(unittest.TestCase):
             self.assertEqual(verify(sql, config_dir=directory)['status'], 'PASS')
             self.assertTrue(any(statement.startswith('DELETE FROM "MonsterGroupMember"') for statement in payload['RawSQL']))
             self.assertFalse(any('spawn-' in path for path in artifacts['review/SOURCE.json'].decode().splitlines()))
-            self.assertEqual(payload['RawText']['Generic'], {})
+            self.assertEqual(payload['RawText']['Generic'], {
+                'SecurityCard.Desc.109': 'Reducing Body Timers by up to 3 Turns',
+                'SecurityCard.Desc.403': 'Debuffed Move Speed and Initiative',
+            })
             guarded_write(armor, b'ArmorId,BallisticArmor\n18,0\n')
             with self.assertRaisesRegex(ValueError, 'Armor 18 has shipped-row overrides'):
                 build(config_dir=directory)

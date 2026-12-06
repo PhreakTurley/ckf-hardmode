@@ -35,7 +35,8 @@ BepInEx/config/ckf.hardmode.rebalances/
 ```
 
 Use the [balance editor](../gui/README.md#workshop-player-catalogs) to author
-and install the individual Workshop mods locally. For an exact installed-setup
+and install the individual Workshop mods locally. Player Balance uses the
+`PlayerPower` story key with reserved IDs `559000–559999`. For an exact installed-setup
 release, stage the installed SQL and English locale files with the live Hard
 Mode tuning. Use a new output directory under the ignored `dist/` tree.
 

@@ -42,6 +42,14 @@ FIX_COLUMNS = {
 }
 SPAWN_TAGS = ("bravestar", "corp-a", "corp-c", "fsc", "gang", "jupiter",
               "kemco", "matsumoto", "mckellen", "syndicate", "ultratek", "warnerbraun")
+SECURITY_CARD_TEXT = {
+    "SecurityCard.Desc.109": ("Reducing Body Timers by up to 1 Turn", "Reducing Body Timers by up to 3 Turns"),
+    "SecurityCard.Desc.403": ("Debuffed AP / MP", "Debuffed Move Speed and Initiative"),
+}
+
+
+def security_card_descriptions(locale):
+    return {key: corrected for key, (shipped, corrected) in SECURITY_CARD_TEXT.items() if locale.get(key) == shipped}
 
 
 def sha(data):
@@ -372,6 +380,7 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
                 raise ValueError(f"Unresolved effective armor: MonsterType {identity} ArmorTypeId={row['ArmorTypeId']}")
         statement_bytes = ("-- CKF Enemy Difficulty: armor, PL1-20 rosters, authored Rule82 and reviewed surgical native corrections.\n"
                            + "\n".join(statements) + "\n").encode("utf-8")
+        locales.update(security_card_descriptions(db.locale))
         source_bytes = encode({"Metadata": {"Name": STORY_KEY, "StoryKey": STORY_KEY, "StartingId": FIRST_ARMOR_ID},
                                "RawSQL": statements, "RawText": {"Generic": locales}})
         summary = {"format": 4, "enemy_ceiling": enemy_ceiling, "scope": "Enemy armor, PL1-20 Patrol/reinforcement/VIP rosters, authored Rule82 and surgical native corrections",

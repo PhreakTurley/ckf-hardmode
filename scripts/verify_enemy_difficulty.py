@@ -21,7 +21,7 @@ import sqlite3
 
 from static_data import StaticData, DEFAULT_DB, quote, integer_text
 from export_enemy_difficulty import (CONFIG, PROJECT, FIXES_FILE, ROSTER_ROOT, roster_module,
-                                    FIRST_ARMOR_ID, FIRST_ROSTER_ID, LAST_ENEMY_ID)
+                                    FIRST_ARMOR_ID, FIRST_ROSTER_ID, LAST_ENEMY_ID, security_card_descriptions)
 
 
 def require(condition, message):
@@ -251,7 +251,8 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 if t not in kinds:
                     require(raw_rows(t) == before[t], "Unowned table changed: " + t)
                     counts["unchanged_tables"] += 1
-            require(locale == expected_names, "Locale entries do not match authored armors")
+            card_text = security_card_descriptions(db.locale)
+            require(locale == expected_names | card_text, "Locale entries do not match authored armors and Security AI text")
             for identity, row in actual["MonsterType"].items():
                 require(row["ArmorTypeId"] in (0, -1, None, "") or row["ArmorTypeId"] in actual["Armor"],
                         f"Unresolved effective armor: MonsterType {identity} ArmorTypeId={row['ArmorTypeId']}")
@@ -299,7 +300,8 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 require(raw_rows(t) == first[t], "Repeated SQL application accumulates changes: " + t)
             counts["repeat_application_tables"] = len(db.schema)
             counts["localized_inserted_armors"] = len(set(target["Armor"]) - set(original["Armor"]))
-            counts["localized_authored_armors"] = len(locale)
+            counts["localized_authored_armors"] = len(expected_names)
+            counts["localized_security_cards"] = len(card_text)
             db.assert_unchanged()
             require(roster_path.read_bytes() == roster_bytes, "Roster input moved during verification")
         return {"status": "PASS", "scope": "Enemy armor, PL1-20 Patrol/reinforcement/VIP rosters, authored Rule82 and surgical native corrections",

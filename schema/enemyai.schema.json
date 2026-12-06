@@ -5,11 +5,15 @@
   "enable": {"cfg": "Slices.EnemyAI"},
   "doc": [
     "Keeps a guard's turn open while a merc sighting is building or has queued planning, provided the guard still has spendable movement.",
-    "Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance."
+    "Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance.",
+    "Refreshes ordinary guard movement speed for patrol planning and corrects Lookahead and Anticipation previews at reached waypoints.",
+    "Applies team Legwork and Stress Resistance bonuses and makes tactical Matrix Lockdown affect the room's Matrix hosts."
   ],
   "uiDoc": [
     "Guards with movement left can finish confirming a merc sighting and plan a response before their turn ends.",
-    "When a repositioning guard has no valid shot, it looks for a path toward its target. If it cannot find one, it can still use its usual reposition options."
+    "When a repositioning guard has no valid shot, it looks for a path toward its target. If it cannot find one, it can still use its usual reposition options.",
+    "Patrol moves use the guard's current movement modifiers. Lookahead and Anticipation show the next patrol leg when the guard has reached its current waypoint.",
+    "Enables team-wide Legwork and Stress Resistance bonuses and makes the Matrix Lockdown security response apply its Tally increase."
   ],
   "fields": [
     {
@@ -19,8 +23,8 @@
       "default": true,
       "ui": "form",
       "label": "Enable Enemy AI",
-      "doc": "On keeps the turn open for visual confirmation and its planning pass, and enables nav-path pursuit. Off restores the original planning rules after relaunch.",
-      "uiDoc": "Enable visual confirmation and path-based pursuit. Changes take effect after relaunching the game."
+      "doc": "Enables guard visual confirmation, path-based pursuit, patrol speed and prediction fixes, team-wide Legwork and Stress Resistance bonuses, and Matrix Lockdown.",
+      "uiDoc": "Enable the guard AI, patrol prediction, team bonus, and Matrix Lockdown fixes. Changes take effect after relaunching the game."
     }
   ]
 }

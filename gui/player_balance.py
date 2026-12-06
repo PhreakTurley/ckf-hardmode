@@ -1929,12 +1929,21 @@ def coordination_descriptions():
 
 
 def augment(data, provenance, config_dir, database):
-    """Append Workshop data without modifying the native talent assignments."""
+    """Add the Player Power Workshop data and its localized descriptions."""
     payload, receipt = json.loads(data), json.loads(provenance)
+    payload.setdefault('Metadata', {}).update(StoryKey=talent_tooltips.PLAYER_POWER_STORY_KEY,
+                                             StartingId=talent_tooltips.PLAYER_POWER_START_ID)
     doc = load(config_dir)
     with static_data.StaticData(database) as source:
         statements, touched = sql(doc, source, config_dir)
         attribute_text = attribute_descriptions(doc, source)
+        splatt = talent_tooltips.SPLATT_PATT
+        splatt_attack = next((row.get('Action') for row in payload.get('Talent', [])
+                              if str(row['TalentId']) == splatt), None)
+        if ('Talent', splatt, 'ActionId') in touched:
+            stock = next(row for row in source.read('TalentModel', labels=False)[1] if row['TalentId'] == splatt)
+            splatt_attack = effective(doc, 'Talent', stock, 'ActionId')
+        talent_text = talent_tooltips.apply_workshop_descriptions(payload, source, splatt_attack)
         receipt['official_database'] = identity(source)
     # RawSQL runs after native table records in the installed parser. Overlap
     # would silently choose an owner, so refuse instead.
@@ -1988,7 +1997,8 @@ def augment(data, provenance, config_dir, database):
     receipt['player_balance'] = {'source': FILE, 'sha256': hashlib.sha256((Path(config_dir) / FILE).read_bytes()).hexdigest(),
                                  'statements': len(statements), 'assignments': len(touched),
                                  'attribute_descriptions': sorted(attribute_text),
-                                 'coordination_descriptions': sorted(coordination_text)}
+                                 'coordination_descriptions': sorted(coordination_text),
+                                 'talent_descriptions': sorted(talent_text)}
     return data, encode(receipt), receipt
 
 

@@ -61,8 +61,8 @@ one active file or parked `.disabled` file must exist. Both copies or a missing
 input refuse the export. The receipt records input paths and hashes; it is not
 a backup of live configuration.
 
-The parser source uses the `EnemyVariety` story key. The mod reserves
-`560000–564999`, with `560000–560999` for new Armor rows and
+The `EnemyVariety` story key reserves `560000–594999`. This exporter uses
+`560000–560999` for new Armor rows and
 `561000–564999` for new MonsterGroupMember rows. The export maps the reviewed
 roster's generated identities into that range and retains its native member
 identities. Reserved IDs occupied in Official data refuse preparation.

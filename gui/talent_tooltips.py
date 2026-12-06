@@ -1,6 +1,75 @@
-"""Shipped localization bindings for the editor's active cyberware preview."""
+"""Talent localization for the editor preview and Player Balance export."""
 
 import re
+
+
+SPLATT_PATT = '712'
+SPLATT_PATT_KEY = 'Job.Talents.Active.AttackFullAutoArc'
+PLAYER_POWER_STORY_KEY = 'PlayerPower'
+PLAYER_POWER_START_ID = 559000
+WORKSHOP_PREFIX = f'Job.Talents.Active.{PLAYER_POWER_STORY_KEY}.'
+DRONE_TOOLTIPS = {
+    '89015': ('Job.Talents.Active.EnemyDebuff.DroneJam', WORKSHOP_PREFIX + 'TsunamiUplink'),
+    '89016': ('Job.Talents.Active.Cyber.HideBuff', WORKSHOP_PREFIX + 'CloakFieldEmitter'),
+    '89132': ('Jobs.Talents.Active.FriendBuff.HealingThrown', WORKSHOP_PREFIX + 'StimMistDispenser'),
+    '89142': ('Job.Talents.Active.FriendWithHealing.PetDrone', WORKSHOP_PREFIX + 'DroneRepair'),
+    '89146': ('Jobs.Talents.Tokens.DebuffZone.ShockMine', WORKSHOP_PREFIX + 'ShockMine'),
+    '89147': ('Jobs.Talents.Tokens.DebuffZone.ShockMine', WORKSHOP_PREFIX + 'ShockMine'),
+    '89205': ('Job.Talents.Active.SelfBuffReduceHP', 'Job.Talents.Active.SelfBuff'),
+    '89323': ('Job.Talents.Active.FriendWithHealing.PetDrone', WORKSHOP_PREFIX + 'DroneRepair'),
+    '89331': ('Job.Talents.Active.SelfBuffReduceHP', 'Job.Talents.Active.SelfBuff'),
+}
+DRONE_DESCRIPTIONS = {
+    WORKSHOP_PREFIX + 'TsunamiUplink': (
+        'Jam an enemy drone within {3} and apply {1} for {15}up to {0} Turns{16}. '
+        'Jamming stops it from instantly reporting its own death and blocks teammate detection while it is Unaware or Suspicious. '
+        'Cancels enemy Overwatch.'),
+    WORKSHOP_PREFIX + 'CloakFieldEmitter': (
+        'Engage {9} to become undetectable by sight and sound and gain {1} for {15}up to {0} Turns{16}. '
+        'Moving or attacking ends the effect. Does not trigger Overwatch.'),
+    WORKSHOP_PREFIX + 'StimMistDispenser': (
+        'Throw a stim mist canister within {3}. Teammates within {4} of the impact gain {1} '
+        'for {15}up to {0} Turns{16}.'),
+    WORKSHOP_PREFIX + 'DroneRepair': 'Repair one of your drones within {3}. {7} immediately.',
+    WORKSHOP_PREFIX + 'ShockMine': (
+        'Throw a {9} within {3}. The first enemy to enter its {4} radius loses Overwatch and is debuffed with {1}.'),
+}
+
+
+def apply_workshop_descriptions(payload, source, splatt_attack):
+    """Bind descriptions to the reviewed talents without changing shared templates."""
+    talents = {r['TalentId']: r for r in source.read('TalentModel', labels=False)[1]}
+    loot = {r['LootKey'] for r in source.read('MissionLootModel', labels=False)[1] if r['LootTypeId'] == '1'}
+    lootable_modules = {r['OutputId'] for r in source.read('BlueprintModel', labels=False)[1]
+                       if r['BlueprintClassId'] == '6' and r['Lootable'] == '1' and r['BlueprintId'] in loot}
+    obtainable_talents = {r[field] for r in source.read('ImplantModel', labels=False)[1]
+                          if r['ImplantTypeId'] in lootable_modules
+                          for field in ('ImplantTalentId', 'ImplantTalentId2', 'ImplantTalentId3')}
+    updates = {str(r['TalentId']): r for r in payload.get('Talent', [])}
+    texts = {}
+    splatt = talents.get(SPLATT_PATT, {})
+    if splatt_attack is None:
+        splatt_attack = splatt.get('ActionId')
+    if splatt_attack in (5, '5', 'AttackPreBuff') and splatt.get('TalentStringKey') == SPLATT_PATT_KEY:
+        texts[SPLATT_PATT_KEY] = 'Make a Full Auto attack with {1}.'
+    for talent, (stock_key, new_key) in DRONE_TOOLTIPS.items():
+        if talent not in obtainable_talents or talents.get(talent, {}).get('TalentStringKey') != stock_key:
+            continue
+        if talent not in updates:
+            updates[talent] = {'TalentId': int(talent), 'SQL': 'Update'}
+            payload.setdefault('Talent', []).append(updates[talent])
+        update = updates[talent]
+        if update.get('TalentStringKey', new_key) != new_key:
+            raise ValueError(f'Player Balance already assigns a different description to Talent {talent}')
+        update['TalentStringKey'] = new_key
+        if new_key in DRONE_DESCRIPTIONS:
+            texts[new_key] = DRONE_DESCRIPTIONS[new_key]
+    generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
+    for key, value in texts.items():
+        if generic.get(key, value) != value:
+            raise ValueError(f'Player Balance already assigns different hover text for {key}')
+        generic[key] = value
+    return texts
 
 
 # TalentModel.Describe and DescribeMatrix place these fields in locale arguments.

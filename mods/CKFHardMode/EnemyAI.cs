@@ -31,15 +31,30 @@ namespace CKFHardMode
         {
             if (!Slices.On("EnemyAI"))
             {
-                Plugin.Log.LogInfo(Slices.OffBecause("EnemyAI", "enemy planning uses the stock rules."));
+                Plugin.Log.LogInfo(Slices.OffBecause("EnemyAI", "enemy planning and the associated fixes use stock behavior."));
                 return;
             }
+
+            InitFix(harmony, "team-bonuses", TeamBonuses.Init);
+            InitFix(harmony, "matrix-lockdown", MatrixLockdown.Init);
+            InitFix(harmony, "patrol", EnemyPatrol.Init);
 
             var ai = RequireType("RPG.Control.AIController");
             canMove = RequireMethod(ai, "CanMove");
             turnLog = RequireMethod(ai, "AddTurnLog", typeof(string));
             InitReplan(harmony, ai);
             InitPursuit(harmony, ai);
+        }
+
+        private static void InitFix(Harmony parent, string name, Action<Harmony> init)
+        {
+            var harmony = new Harmony(parent.Id + "." + name);
+            try { init(harmony); }
+            catch (Exception error)
+            {
+                harmony.UnpatchSelf();
+                Plugin.Log.LogWarning($"EnemyAI: {name} could not initialise: {error}");
+            }
         }
 
         private static void InitReplan(Harmony harmony, Type ai)

@@ -961,13 +961,13 @@ None declared.
 
 **Enemy AI** &nbsp;·&nbsp; `.cfg` section `[EnemyAI]` &nbsp;·&nbsp; declared in `schema/enemyai.schema.json`
 
-Keeps a guard's turn open while a merc sighting is building or has queued planning, provided the guard still has spendable movement. Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance.
+Keeps a guard's turn open while a merc sighting is building or has queued planning, provided the guard still has spendable movement. Asks the game's nav-path planner to find an advance when an ordinary guard is repositioning and none of its proposed targets is a valid shot. The game can fall back to its normal reposition options when it cannot plan an advance. Refreshes ordinary guard movement speed for patrol planning and corrects Lookahead and Anticipation previews at reached waypoints. Applies team Legwork and Stress Resistance bonuses and makes tactical Matrix Lockdown affect the room's Matrix hosts.
 
 ### What the config GUI shows for this section
 
 The `uiDoc` array: the same subsystem written for someone playing the game rather than maintaining the mod. It carries no citations, run numbers or evidence tags by design — the prose above is the record, and this is the reader-facing summary of it. The GUI renders `uiDoc` where a subsystem has one and falls back to `doc` where it does not.
 
-Guards with movement left can finish confirming a merc sighting and plan a response before their turn ends. When a repositioning guard has no valid shot, it looks for a path toward its target. If it cannot find one, it can still use its usual reposition options.
+Guards with movement left can finish confirming a merc sighting and plan a response before their turn ends. When a repositioning guard has no valid shot, it looks for a path toward its target. If it cannot find one, it can still use its usual reposition options. Patrol moves use the guard's current movement modifiers. Lookahead and Anticipation show the next patrol leg when the guard has reached its current waypoint. Enables team-wide Legwork and Stress Resistance bonuses and makes the Matrix Lockdown security response apply its Tally increase.
 
 ### Files this subsystem writes
 
@@ -993,13 +993,13 @@ Outside every chain in this document sits `[General] Enabled`, the master switch
 
 | Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `Slices.EnemyAI` | cfg | `bool` | `form` | `true` |  |  |  |  | Enable Enemy AI | On keeps the turn open for visual confirmation and its planning pass, and enables nav-path pursuit. Off restores the original planning rules after relaunch. |
+| `Slices.EnemyAI` | cfg | `bool` | `form` | `true` |  |  |  |  | Enable Enemy AI | Enables guard visual confirmation, path-based pursuit, patrol speed and prediction fixes, team-wide Legwork and Stress Resistance bonuses, and Matrix Lockdown. |
 
 **What the config GUI shows for these fields.**
 
 | Field | GUI help |
 |---|---|
-| `Slices.EnemyAI` | Enable visual confirmation and path-based pursuit. Changes take effect after relaunching the game. |
+| `Slices.EnemyAI` | Enable the guard AI, patrol prediction, team bonus, and Matrix Lockdown fixes. Changes take effect after relaunching the game. |
 
 1 of 1 fields carry a `uiDoc`; the rest show their `doc` with the citations and evidence tags stripped.
 
