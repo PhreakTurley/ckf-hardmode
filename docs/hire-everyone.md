@@ -90,6 +90,11 @@ and choice labels include starter-only copyedits. The shipped Hub conversations
 handle later recruitment. Menu descriptions use the native backstory text when
 available, otherwise the associated trait text.
 
+Hire Everyone corrects the Syndicate sponsor requirements for Vanguard Assassin
+Defection, Cybersword Ex-UltraTek Weapons Dev, and Sniper Revenge Rekindled in
+both the Hub and Finish Backstory. The shipped Hub requirements spell the tag
+`Faction_Syndicate`. [measured] `Official/data.db`, `StoryMatch` 291, 297 and 301.
+
 The minimum active contact pool is Origami and Dr. Ashe. [measured] The shipped
 `NewGameDataManager.CreateContacts` passes 1 to
 `DataDb.ReadContactBackstorysNewGame` in `GameAssembly.dll`. In
@@ -184,7 +189,7 @@ mtime/hash guards and readback verification use `gui/modkit.py:commit_files`.
 
 The installed Data Parser produces the delivered SQL and locale. The verifier
 applies that SQL to an in-memory copy of Official content and checks the
-reviewed origin casting edits, the exact additions, and the localization.
+reviewed origin and Syndicate casting edits, the exact additions, and the localization.
 It rejects other updates and deletes, validates content links, and checks
 repeat application. Independent
 policy checks verify selected groups, cloned character fields, origin deployment,

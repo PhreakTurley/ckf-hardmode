@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 import csv
+import re
 import sqlite3
 from contextlib import closing
 
@@ -55,8 +56,12 @@ class EnemyDifficultyChecks(unittest.TestCase):
             import json
             payload = json.loads(artifacts['source_content/enemy-difficulty.json'])
             self.assertEqual(payload['Metadata'], {'Name':'EnemyVariety', 'StoryKey':'EnemyVariety', 'StartingId':560000})
-            non_roster = [statement for statement in payload['RawSQL'] if 'MonsterGroupMember' not in statement]
-            self.assertEqual(non_roster, [
+            casting = [statement for statement in payload['RawSQL'] if statement.startswith('UPDATE "StoryMatch"')]
+            self.assertEqual([int(re.search(r'"StoryMatchId"=(\d+)', statement)[1]) for statement in casting],
+                             [96, 175, 183, 187, 188, 193, 194, 199, 202, 207, 208, 210, 216, 219,
+                              225, 226, 233, 234, 241, 242, 245, 248, 249, 255])
+            self.assertEqual([statement for statement in payload['RawSQL']
+                              if 'MonsterGroupMember' not in statement and statement not in casting], [
                 'UPDATE "Rule" SET "Value"=19 WHERE "RuleId"=82;',
                 'UPDATE "MonsterType" SET "ArmorTypeId"=22511 WHERE "MonsterTypeId"=1100;',
                 'UPDATE "MonsterType" SET "ArmorTypeId"=22511 WHERE "MonsterTypeId"=1160;',
@@ -143,6 +148,10 @@ class EnemyDifficultyChecks(unittest.TestCase):
             ("authored armor changed", f'UPDATE Armor SET BallisticArmor=BallisticArmor+1 WHERE ArmorId={armor};', 'Forbidden SQL write: Armor.BallisticArmor'),
             ("wrong enemy ceiling", 'UPDATE Rule SET Value=12 WHERE RuleId=82;', 'Row mismatch: Rule 82'),
             ("mission ceiling changed", 'UPDATE Rule SET Value=20 WHERE RuleId=81;', 'Row mismatch: Rule 81'),
+            ("mission casting repair lost", "UPDATE StoryMatch SET TagReq1='Faction_Syndicate' WHERE StoryMatchId=96;",
+             'Syndicate casting rows differ from the reviewed scope'),
+            ("Hub casting claimed by Enemy Difficulty", "UPDATE StoryMatch SET TagReq1='Faction_Syndicates' WHERE StoryMatchId=291;",
+             'Syndicate casting rows differ from the reviewed scope'),
             ("high-level HP backslide", 'UPDATE MonsterType SET HitPoints=1 WHERE MonsterTypeId=24;', 'Forbidden SQL write: MonsterType.HitPoints'),
             ("authored weapon changed", 'UPDATE Weapon SET BallisticDamage1=1 WHERE WeaponId=20010;', 'Forbidden SQL write: Weapon.BallisticDamage1'),
             ("native weapon overwritten", 'UPDATE Weapon SET BallisticDamage1=1 WHERE WeaponId=20012;', 'Forbidden SQL write: Weapon.BallisticDamage1'),

@@ -46,6 +46,23 @@ SECURITY_CARD_TEXT = {
     "SecurityCard.Desc.109": ("Reducing Body Timers by up to 1 Turn", "Reducing Body Timers by up to 3 Turns"),
     "SecurityCard.Desc.403": ("Debuffed AP / MP", "Debuffed Move Speed and Initiative"),
 }
+SYNDICATE_MISSION_CASTS = (
+    "Match_EraWW_EndLZ",
+    "Match_PGenTreaty_AssassinVIP",
+    "Match_PGenTreaty_Battle",
+    "Match_PGenTreaty_BlackmailMsg",
+    "Match_PGenTreaty_BlackmailVIP",
+    "Match_PGenTreaty_ExposedVIP",
+    "Match_PGenTreaty_HackCPUDouble",
+    "Match_PGenTreaty_HeistCPU",
+    "Match_PGenTreaty_HeistFiles",
+    "Match_PGenTreaty_KillBoss",
+    "Match_PGenTreaty_MultiSkyrise",
+    "Match_PGenTreaty_Passage",
+    "Match_PGenTreaty_Prisoner",
+    "Match_PGenTreaty_SiegeBattle",
+    "Match_PGenTreaty_WB_Kill3",
+)
 
 
 def security_card_descriptions(locale):
@@ -378,7 +395,17 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
         for identity, row in tables["MonsterType"].items():
             if row["ArmorTypeId"] not in (0, -1, None, "") and row["ArmorTypeId"] not in tables["Armor"]:
                 raise ValueError(f"Unresolved effective armor: MonsterType {identity} ArmorTypeId={row['ArmorTypeId']}")
-        statement_bytes = ("-- CKF Enemy Difficulty: armor, PL1-20 rosters, authored Rule82 and reviewed surgical native corrections.\n"
+        marks = ",".join("?" for _ in SYNDICATE_MISSION_CASTS)
+        syndicate_casts = db.connection.execute(
+            "SELECT StoryMatchId, GroupId FROM StoryMatch WHERE TagReq1='Faction_Syndicate' "
+            f"AND GroupId IN ({marks}) ORDER BY StoryMatchId", SYNDICATE_MISSION_CASTS).fetchall()
+        for identity, group in syndicate_casts:
+            statements.append(
+                'UPDATE "StoryMatch" SET "TagReq1"=\'Faction_Syndicates\' '
+                f'WHERE "StoryMatchId"={identity} AND "GroupId"={sql_value(group)} AND "TagReq1"=\'Faction_Syndicate\';')
+            ledger.append({"Table": "StoryMatch", "Id": identity, "Column": "TagReq1",
+                           "Value": "Faction_Syndicates", "Origin": "Syndicate mission and Ward War casting"})
+        statement_bytes = ("-- CKF Enemy Difficulty: armor, PL1-20 rosters, authored Rule82 and reviewed native corrections.\n"
                            + "\n".join(statements) + "\n").encode("utf-8")
         locales.update(security_card_descriptions(db.locale))
         source_bytes = encode({"Metadata": {"Name": STORY_KEY, "StoryKey": STORY_KEY, "StartingId": FIRST_ARMOR_ID},
@@ -400,6 +427,7 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
                    "column_writes_by_table": dict(Counter(r["Table"] for r in ledger)),
                    "surgical_update_rows": len(fixes.get("updates", [])),
                    "surgical_update_cells": surgical_cells, "surgical_clones": {},
+                   "syndicate_casting_rows": len(syndicate_casts),
                    "locale_entries": len(locales), "parser_source_sha256": sha(source_bytes),
                    "direct_sql_sha256": sha(statement_bytes),
                    "runtime": "Armor, roster and native-pointer correction payload has not been exercised in game."}
