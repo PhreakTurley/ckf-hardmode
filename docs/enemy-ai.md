@@ -100,6 +100,35 @@ saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
 `AIEventsResponseDispatcher.RespondToEvent`, shipped locale
 `Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
+### Detection when a merc shoots at a guard
+
+[measured, `GameAssembly.dll`, Steam build 27096291] In the ordinary
+single-target firearm path, the game applies the shot result before notifying
+the target that it was attacked. A surviving target runs the same reaction on
+a hit or a miss. The attacked guard requests `Aggro` (4) for itself and makes
+a separate detection report for the shooter:
+
+- **Spotted (3)** if a ray from the guard's attack point hits the shooter
+  within the larger of the guard's effective `SightDistance` and the
+  `MaxRange` of the guard's active weapon. This reaction has no facing or
+  field-of-view check.
+- **Hunted (2)** if the ray fails, including when the shooter is outside that
+  range or smoke rules prevent the sightline. A separately acquired Spotted
+  report still counts. The attacked guard can record the shooter's position
+  as an investigation destination even when this reaction reports Hunted.
+
+The shipped Guard (`MonsterType`, 1) has 18 m sight and carries the 30 m
+Assault Rifle PL 1 (`Weapon`, 20000). Its direct-attack check can therefore
+report Spotted with a clear ray at 25 m, and reports Hunted from the victim
+beyond 30 m. Gunshot hearing uses a separate event. A guard killed by the shot
+skips its direct-attack report, while a surviving witness can make its own
+report. [measured, `Official/data.db`, `Fighter.AttackImpact`,
+`RulesUtil.ApplyDamageResult` and `RaycastSightlineCheck`,
+`AIController.WasAttackedFrom` and `get_SightDistance`,
+`AIEventsResponseDispatcher.CreateAttackedByEnemyEvent`,
+`CreateSpottedAttackEvent` and `CreateHeardGunfireEvent`,
+`PlayerAlarmLevel.GetUnitAlarmLevel`]
+
 ### Merc detection rollback and decay
 
 The installed v3.0.17 (Steam build 27018064) has two paths in `GameAssembly.dll`.
