@@ -1,5 +1,30 @@
 """Copyedits for the English text reused by starter backstories."""
 
+DESERTER_GREETING = (
+    "I flew overwatch for <style=DialogName>McKellen</style>. One night they ordered me to fire on a wounded crew "
+    "trying to get away. I let them go. I deserted before McKellen could lock me up."
+)
+
+REPLACEMENTS = {
+    'BlockDesc.305908': 'I learned <style=DialogTerm>Careful Precision</style> on overwatch. One shot has to count.',
+    'BlockDesc.305909': "I'm a <style=DialogTerm>Professional</style>. I run the checks even when the plan falls apart.",
+    'BlockDesc.305910': "I'm <style=DialogTerm>Secretive</style>. New name, no records, no trail.",
+    'BlockDesc.305912': 'I copied flight logs that lead to a <style=DialogTerm>Shadow Site</style>.',
+    'BlockDesc.305913': 'I shut down my military-grade <style=DialogTerm>HotMesh Linker</style> before I ran.',
+    'BlockDesc.305914': 'I brought three stolen <style=DialogTerm>Drone Module Blueprints</style> for the crew.',
+    'Dialog.D_Recruit_DronePilot_Deserter_Trait1.1': "They docked our pay for missed shots. I learned to wait.",
+    'Dialog.D_Recruit_DronePilot_Deserter_Trait2.1': 'Preflight, comms, fallback route. Same routine on every job.',
+    'Dialog.D_Recruit_DronePilot_Deserter_Trait3.1': "Keep my old name to yourself and I'll keep your secrets too.",
+    'Dialog.D_Recruit_DronePilot_Deserter_PreTag.1': 'One of our jobs might take us up against McKellen. Can you handle that?',
+    'Dialog.D_Recruit_DronePilot_Deserter_PreTag.2': "I know their protocols. It'll help us stay ahead of them.",
+    'Dialog.D_Recruit_DronePilot_Deserter_PreTag.4': 'What did you take with you when you left?',
+    'Dialog.D_Recruit_DronePilot_Deserter_Tag1.2': "Those routes go somewhere McKellen kept off the maps. I'll share "
+                                                'the coordinates when I know you better.',
+    'Dialog.D_Recruit_DronePilot_Deserter_Tag2.2': "If we can bring the link back without telling McKellen where I sleep, "
+                                                "I'll use it again.",
+    'Dialog.D_Recruit_DronePilot_Deserter_Tag3.2': "I copied the schematics off a depot fabber the night I left. They're yours.",
+}
+
 # Keys refer to the shipped source so editor settings and exported IDs cannot
 # change which line gets edited. Fragments apply to all gender variants.
 EDITS = {
@@ -106,6 +131,7 @@ EDITS = {
 
 def edit(key, text):
     base = key.removesuffix('_Male').removesuffix('_Female')
+    text = REPLACEMENTS.get(base, text)
     for before, after in EDITS.get(base, ()) + (EDITS.get(key, ()) if key != base else ()):
         text = text.replace(before, after)
     return text.replace('<style=DIalog', '<style=Dialog').replace('\ufffd', '—')

@@ -36,9 +36,12 @@ BACKSTORY_BLOCK_OFFSET = 256
 # have explicit setup block IDs so existing starter-to-Hub blocks keep theirs.
 ORIGINAL_HUB = (4000, 4003, 4004, 4005, 4006, 4008, 4009, 4011, 4012,
                 4013, 4014, 4015, 4016, 305000, 305100)
-RACER = 305800
-HUB = (*ORIGINAL_HUB, RACER)
-RACER_SETUP_BLOCK = BASE + LINKED_SETUP_OFFSET - 1
+RACER, DESERTER = hire_backstories.RACER, hire_backstories.DESERTER
+HUB = (*ORIGINAL_HUB, RACER, DESERTER)
+DRONE_PILOT_SETUP_BLOCKS = {RACER: BASE + LINKED_SETUP_OFFSET - 1, DESERTER: BASE + 254}
+# The Deserter uses 567200–567247. The regular per-character windows reach
+# the top of the claim with Racer, and linked setup occupies 567192–567199.
+DESERTER_BACKSTORY_BASE = BASE + 199
 RACER_STEALTH_RELOAD_BLOCK = BASE + 253
 STEALTH_CONTACT_RELOAD_BLOCK = BASE + 132
 STEALTH_CONTACTS = ((14, 5002), (33, 5014))
@@ -105,6 +108,8 @@ def load(config_dir):
         hub = document.get('hub') if isinstance(document, dict) else None
         if isinstance(hub, dict) and set(hub) == {str(bid) for bid in ORIGINAL_HUB}:
             hub[str(RACER)] = {'include': True, 'slot': SLOTS[8]}
+        if isinstance(hub, dict) and set(hub) == {str(bid) for bid in HUB[:-1]}:
+            hub[str(DESERTER)] = {'include': True, 'slot': SLOTS[8]}
         return validate(document)
     return None
 
@@ -327,7 +332,7 @@ def build(database, document=None):
 
         def linked_setup_block(group, **fields):
             nonlocal next_linked_setup_block
-            if next_linked_setup_block >= hire_backstories.RACER_DEBT_SETUP.start:
+            if next_linked_setup_block > DESERTER_BACKSTORY_BASE:
                 raise ValueError('Linked contact setup exceeds its reserved IDs.')
             row = add('Block', GroupId=group, BlockId=next_linked_setup_block, **fields)
             next_linked_setup_block += 1
@@ -353,12 +358,13 @@ def build(database, document=None):
             add('Backstory', **clone)
             # The starter clone alone runs setup; the original Hub template and
             # its recruitment conversation retain their native records.
-            base = BASE + BACKSTORY_BLOCK_OFFSET + hire_backstories.BLOCKS_PER_BACKSTORY * index
+            base = (DESERTER_BACKSTORY_BASE if bid == DESERTER else
+                    BASE + BACKSTORY_BLOCK_OFFSET + hire_backstories.BLOCKS_PER_BACKSTORY * index)
             finish_events.append((bid, source, block, main['ActorId'], setup, base, hire_backstories.deadline(index)))
             casting_tag = ''
             if slot == 4:
                 casting_tag = 'PersonID_StartingHacker'
-            elif slot == 3 and bid == RACER:
+            elif slot == 3 and bid in DRONE_PILOT_SETUP_BLOCKS:
                 casting_tag = 'JobMem_Stealth'
             if casting_tag:
                 condition(post, 'Tag', ActorId=source['CharStoryId'], ConditionKey='ADD_' + casting_tag)
@@ -373,7 +379,7 @@ def build(database, document=None):
                 add('Block', BlockId=RACER_STEALTH_RELOAD_BLOCK, GroupId=mod_id('B_Reload_RacerStealth'),
                     EventType='ReloadGroup', PreState1='HAS_' + queued,
                     PreConditionGroup=repair, PostConditionGroup=post)
-            start_id = {'BlockId': RACER_SETUP_BLOCK} if bid == RACER else {}
+            start_id = {'BlockId': DRONE_PILOT_SETUP_BLOCKS[bid]} if bid in DRONE_PILOT_SETUP_BLOCKS else {}
             add('Block', GroupId=init_group, PostConditionGroup=post if casting_tag else '',
                 EventType='Group', EventId=hire_backstories.setup_id(bid),
                 StoryNode1='ADD_' + hire_backstories.node_id(bid),
@@ -698,7 +704,7 @@ def verify_policy(connection, document=None, locale=None):
         wanted_tags = []
         if wanted_slot == 4:
             wanted_tags.append((native['CharStoryId'], 'ADD_PersonID_StartingHacker'))
-        if wanted_slot == 3 and source_id == RACER:
+        if wanted_slot == 3 and source_id in DRONE_PILOT_SETUP_BLOCKS:
             wanted_tags.append((native['CharStoryId'], 'ADD_JobMem_Stealth'))
         actual_tags = [(r['ActorId'], r['ConditionKey']) for r in conditions
                        if r['GroupId'] == init[0]['PostConditionGroup'] and r['ConditionType'] == 'Tag']
@@ -906,6 +912,7 @@ def selftest(database):
     selection['hub']['4004']['slot'] = 4
     selection['hub']['4005']['include'] = False
     selection['hub'][str(RACER)]['slot'] = 5
+    selection['hub'][str(DESERTER)]['include'] = False
     alternate, rows, _summary = build(database, selection)
     texts = alternate['RawText']['Generic']
     verify(database, '\n'.join(alternate['RawSQL']).encode(), encode(texts), rows, texts, selection)

@@ -4,6 +4,7 @@ import re
 
 import hire_backstory_copy
 
+RACER, DESERTER = 305800, 305900
 # BackstoryId -> (trait prompt, follow-up prompt). These anchors are reviewed
 # individually. A different conversation needs review before it can ship.
 CONVERSATIONS = {
@@ -12,13 +13,19 @@ CONVERSATIONS = {
     4009: (91212, 91217), 4011: (91231, 91236), 4012: (91251, 91256),
     4013: (91270, 91275), 4014: (91290, 91295), 4015: (91313, 91318),
     4016: (91335, 91340), 305000: (305006, 305011), 305100: (305106, 305111),
-    305800: (305806, 305811),
+    RACER: (305806, 305811), DESERTER: (305906, 305911),
 }
 STORY_TABLES = ('Block', 'BlockCondition', 'Dialog', 'StoryMatch', 'ContactBackstory', 'Tag')
 OPERATIONS = {'AddCharacter', 'StoryMatch', 'Tag', 'Trait', 'Obligation', 'Item', 'CharacterStatus', 'PayRate'}
 RECRUITMENT_QUIPS = {'Recruit_Global_FaceThink', 'Recruit_Global_DefineTrust'}
 # Racer's Hub follow-up spells out the Face's recruitment question in lines 3 and 4.
 RACER_RECRUITMENT_DIALOG = 'D_Recruit_DronePilot_Racer_PreTag'
+DESERTER_BLUEPRINT_CHOICE = 305914
+DESERTER_DIALOG_LINES = {
+    'D_Recruit_DronePilot_Deserter_Tag1': {2},
+    'D_Recruit_DronePilot_Deserter_Tag2': {2},
+    'D_Recruit_DronePilot_Deserter_Tag3': {2},
+}
 # The Racer's Fabber branch uses this action immediately after contact creation.
 RACER_FABBER_CONTACT_META = {
     'GroupId': 'Post_Recruit_DronePilot_Racer_Tag1', 'JsonId': 2,
@@ -197,11 +204,15 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
     choices, follow, options, prompts = [mod_id(f'B_{key}_{name}') for name in
                                          ('Traits', 'Followup', 'Choices', 'Prompts')]
     done, trained = mod_id(f'{key}_Done'), mod_id(f'{key}_Trait')
-    initial = [r for r in setup if r['ActorId'] != temporary or r['ConditionType'] != 'AddCharacter']
+    # The Deserter's Hub sponsor is a merc who vouched for the hire. The
+    # starter tells the story directly, so it needs neither the role nor its relationship tags.
+    offer_cast = '' if bid == DESERTER else offer['EventId']
+    initial = [] if bid == DESERTER else [r for r in setup
+                                        if r['ActorId'] != temporary or r['ConditionType'] != 'AddCharacter']
     paths = [b for path, _end, _finish in branches for b in path]
     action_rows = initial + [r for b in paths for field in ('PreDialogPostCondition', 'PostConditionGroup')
                              for r in stories.conditions[b[field]]]
-    match_ids = list(dict.fromkeys([offer['EventId']] + [r['ConditionKey'] for r in action_rows
+    match_ids = list(dict.fromkeys([offer_cast] + [r['ConditionKey'] for r in action_rows
                                                           if r['ConditionType'] == 'StoryMatch']))
     bindings = {temporary: actor}
     cast_tags = {}
@@ -285,7 +296,8 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
         if parts not in copied_dialogs:
             target = copied_dialogs[parts] = mod_id(f'D_{key}_{len(copied_dialogs) + 1}')
             lines = [(group, row) for group in parts
-                     for row in sorted(stories.dialogs[group], key=lambda r: r['JsonId'])]
+                     for row in sorted(stories.dialogs[group], key=lambda r: r['JsonId'])
+                     if group not in DESERTER_DIALOG_LINES or row['JsonId'] in DESERTER_DIALOG_LINES[group]]
             if parts == (followup['Dialog'],):
                 # Some offers spell these lines out, while newer ones use stock quips.
                 def recruitment_line(source):
@@ -375,7 +387,7 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
             kind = source['ConditionType']
             actor_id = source['ActorId']
             if kind not in OPERATIONS and not (
-                    bid == 305800 and actor_id in contact_actors
+                    bid == RACER and actor_id in contact_actors
                     and all(source[key] == value for key, value in RACER_FABBER_CONTACT_META.items())):
                 raise ValueError(f'Backstory {bid}: unreviewed {kind} in BlockCondition {source["BlockConditionId"]}')
             if kind == 'StoryMatch':
@@ -402,7 +414,7 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
     start = setup_id(bid)
     # Create fixed contacts before their relationship tags are applied. The
     # Warmachine Sister's shipped group references Dr. Allgood before his add row.
-    setup_batches = list(cast(offer['EventId'])) if offer['EventId'] else []
+    setup_batches = list(cast(offer_cast)) if offer_cast else []
     setup_batches.extend(operation_batches(sorted(initial, key=lambda r: r['ConditionType'] != 'AddCharacter')))
     repairs = []
     cast_retries = []
@@ -410,7 +422,7 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
     for identity, effects in setup_batches:
         kind, fields, _ = effects[0]
         block_id = None
-        if bid == 305800 and RACER_DEBT_ACTOR in (identity, fields.get('ActorId'), fields.get('ActorId2')):
+        if bid == RACER and RACER_DEBT_ACTOR in (identity, fields.get('ActorId'), fields.get('ActorId2')):
             block_id = next(debt_setup_ids, None)
             if block_id is None:
                 raise ValueError('Review additional Underway Racer debt setup actions')
@@ -483,7 +495,9 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
 
     greeting = mod_id(f'D_{key}_Intro')
     add('Dialog', GroupId=greeting, JsonId=FIRST_ID, ActorId=actor, DisplaySide=1)
-    texts[f'Dialog.{greeting}.{FIRST_ID}'] = 'Before we go any further, there are a few things you should know about me.'
+    texts[f'Dialog.{greeting}.{FIRST_ID}'] = (
+        hire_backstory_copy.DESERTER_GREETING if bid == DESERTER else
+        'Before we go any further, there are a few things you should know about me.')
     for step, dialog_id, target, trait in (('Intro', greeting, choices, 'NOT_'),
                                            ('Followup', dialog(followup['Dialog']), options, 'HAS_')):
         block(prompts, EventType='Choice', EventId=target, Dialog=dialog_id,
@@ -505,9 +519,12 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
     require_contacts(setup_contacts, contact_refs([followup, *traits]) | contact_refs(
         [row for part in [followup, *traits] for row in stories.dialogs[part['Dialog']]]), 'trait or follow-up')
     deferred_replies = []
+    blueprint_group = mod_id(f'B_{key}_Blueprints')
+    completion = {'PostState1': 'ADD_' + done, 'StoryNode1': 'DEL_' + node, 'StoryNode2': 'DEL_' + retry}
     for path, _closing, _ending in branches:
         source = path[0]
         index = source['BlockId']
+        blueprint_choice = bid == DESERTER and index == DESERTER_BLUEPRINT_CHOICE
         picked, ready = mod_id(f'{key}_Choice_{index}'), mod_id(f'{key}_Prepared_{index}')
         pre = native_conditions(source['PreDialogPostCondition'])
         post = native_conditions(source['PostConditionGroup'])
@@ -515,7 +532,8 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
         reply_contacts = named | contact_refs([r for step in path for r in stories.dialogs[step['Dialog']]])
         before_ct = bool(pre) or index in (91019, 91099) or len(path) > 1
         require_contacts(setup_contacts, contact_refs([source]), f'option {index}')
-        if any(b['PreConditionGroup'] or b['PreState1'] or b['PreState2'] or b['PostState1'] or b['PostState2']
+        if any(b['PreConditionGroup'] or b['PreState1'] or b['PreState2'] or b['PostState2']
+               or b['PostState1'] != ('ADD_Recruit_DronePilot_Deserter_Blueprints' if blueprint_choice else '')
                for b in path):
             raise ValueError(f'Backstory {bid}: branch state needs review at Block {index}')
         for step in path[1:]:
@@ -536,19 +554,19 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
         cases = (False, True) if identity else (False,)
 
         def terminal(resuming, prepared, existing, contact, repair=False, *, index=index, source=source, reply=reply,
-                     before=before, after=after, picked=picked, ready=ready):
+                     before=before, after=after, picked=picked, ready=ready, blueprints=blueprint_choice):
             flags = ['HAS_' + picked] if resuming else [*no_choice, 'HAS_' + trained]
             if before:
                 flags.append(('HAS_' if prepared else 'NOT_') + ready)
             ordinal = str(block_no + 1)
             start_post, end_post = mod_id(f'Post_{key}_Before_{ordinal}'), mod_id(f'Post_{key}_After_{ordinal}')
-            # `Event` is the choice itself. Its response and the end-of-dialog
-            # actions are handled by the same dialog player invocation.
-            row = copy_block(prompts if resuming else options, source, EventType='Event', Dialog=reply,
+            # The blueprint choice continues into the reward blocks after its reply.
+            row = copy_block(prompts if resuming else options, source, Dialog=reply,
+                             EventType='TalkOn' if blueprints else 'Event',
+                             EventId=blueprint_group if blueprints else '',
                              PreConditionGroup=gate('Reply_' + ordinal, flags, contact, existing),
                              PreDialogPostCondition=start_post, PostConditionGroup=end_post,
-                             PostState1='ADD_' + done, PostState3=source['PostState3'], StoryNode1='DEL_' + node,
-                             StoryNode2='DEL_' + retry,
+                             PostState3=source['PostState3'], **({} if blueprints else completion),
                              **(prompt if resuming else {}))
             copy_locale(f'BlockDesc.{index}', f'BlockDesc.{row["BlockId"]}')
             label = f'BlockDesc.{row["BlockId"]}'
@@ -583,6 +601,28 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
                 deferred_replies.append((terminal, True, identity, False))
             deferred_replies.append((terminal, False, identity, bool(identity)))
 
+    if bid == DESERTER:
+        rewards = stories.blocks[native_finish['EventId']]
+        if (native_finish['EventType'] != 'TalkOn' or native_finish['EventId'] != 'B_Recruit_DronePilot_Deserter_Blueprints'
+                or [row['BlockId'] for row in rewards] != [305919, 305920, 305921]):
+            raise ValueError('Review the Deserter blueprint reward blocks')
+        for tier, reward in zip((7, 5, 3), rewards):
+            native_pre = native_conditions(reward['PreConditionGroup'])
+            native_post = native_conditions(reward['PreDialogPostCondition'])
+            if ([(r['ConditionType'], r['ConditionValue']) for r in native_pre]
+                    != ([('TeamPower', tier)] if tier > 3 else [])
+                    or [(r['ConditionType'], r['ConditionValue'], r['ConditionCount'], r['OptionId'])
+                        for r in native_post] != [('AddBlueprint', tier, 3, 6)]):
+                raise ValueError(f'Review the Deserter tier {tier} blueprint reward')
+            pre = mod_id(f'Pre_{key}_Blueprints{tier}') if native_pre else ''
+            post = mod_id(f'Post_{key}_Blueprints{tier}')
+            if pre:
+                condition(pre, 'TeamPower', ConditionValue=tier)
+            condition(post, 'AddBlueprint', ConditionValue=tier, ConditionCount=3, OptionId=6)
+            # Keep the native 7, 5, 3 order. Completion also gates later rows.
+            block(blueprint_group, PreState1='NOT_' + done, PreConditionGroup=pre,
+                  PostConditionGroup=post, **completion)
+
     for r in traits:
         if r['PreConditionGroup'] or r['PreDialogPostCondition'] or r['PostConditionGroup']:
             raise ValueError(f'Backstory {bid}: trait option effects need review')
@@ -594,7 +634,7 @@ def emit(stories, bid, backstory, offer, temporary, setup, base, turns, add, con
 
     # Also retry on entry for an existing campaign whose starter setup ran
     # before the contact was fixed. Keep the existing conversation block IDs.
-    racer_debt_launch = bid == 305800 and not cast_retries and [actor for actor, _ in repairs] == [RACER_DEBT_ACTOR]
+    racer_debt_launch = bid == RACER and not cast_retries and [actor for actor, _ in repairs] == [RACER_DEBT_ACTOR]
     for identity, post in repairs:
         block_id = RACER_DEBT_RESTORE if racer_debt_launch else None
         before = gate(f'Restore_{block_id or block_no + 1}', [], identity)
@@ -699,9 +739,31 @@ def verify_events(connection, scope, document, locale=None):
         prompts = by_group[prompt_group]
         if len(traits) != 3 or not replies:
             raise ValueError(f'Backstory {bid}: missing a shipped choice')
-        endings = [*replies, *(r for r in prompts if r['EventType'] == 'Event')]
-        if any(r['EventType'] != 'Event' or r['EventId'] or not r['Dialog'] or r['StoryNode1'] != 'DEL_' + node
-               or r['StoryNode2'] != 'DEL_' + retry or r['PostState1'] != 'ADD_' + done for r in endings):
+        def completes(row):
+            return (row['EventType'] == 'Event' and not row['EventId'] and row['StoryNode1'] == 'DEL_' + node
+                    and row['StoryNode2'] == 'DEL_' + retry and row['PostState1'] == 'ADD_' + done)
+
+        endings = [*replies, *(r for r in prompts if r['EventType'] in ('Event', 'TalkOn'))]
+        blueprint_group = mod_id(f'B_{key}_Blueprints') if bid == DESERTER else ''
+        routed = [r for r in endings if blueprint_group and r['EventId'] == blueprint_group]
+        if bid == DESERTER:
+            if (len(routed) != 2 or any(r['EventType'] != 'TalkOn' or r['PostState1'] or r['StoryNode1']
+                                        or r['StoryNode2'] for r in routed)):
+                raise ValueError('The Deserter blueprint reply must reach its reward before closing')
+            rewards = sorted(by_group[blueprint_group], key=lambda r: r['BlockId'])
+            guarded_tiers = []
+            for reward in rewards:
+                if not completes(reward) or reward['PreState1'] != 'NOT_' + done:
+                    raise ValueError('The Deserter blueprint reward must close the prompt exactly once')
+                pre = [(r['ConditionType'], r['ConditionValue']) for r in actions[reward['PreConditionGroup']]]
+                post = [(r['ConditionType'], r['ConditionValue'], r['ConditionCount'], r['OptionId'])
+                        for r in actions[reward['PostConditionGroup']]]
+                guarded_tiers.append((pre, post))
+            if guarded_tiers != [([('TeamPower', 7)], [('AddBlueprint', 7, 3, 6)]),
+                                 ([('TeamPower', 5)], [('AddBlueprint', 5, 3, 6)]),
+                                 ([], [('AddBlueprint', 3, 3, 6)])]:
+                raise ValueError('The Deserter blueprint reward must use the three shipped tiers in order')
+        if any(not r['Dialog'] or (r not in routed and not completes(r)) for r in endings):
             raise ValueError(f'Backstory {bid}: the final choice must play its reply and close the prompt')
         if locale is not None:
             for row in endings + entries:
@@ -761,7 +823,8 @@ def check_availability(bid, key, actor, prompts, replies, actions):
             prepared = picked.replace('_Choice_', '_Prepared_')
             for states in (second | {picked}, second | {picked, prepared}):
                 resumed = visible(prompts, states, present)
-                if len(resumed) != 1 or resumed[0]['EventType'] != 'Event' or choice_flag(resumed[0]) != picked:
+                if (len(resumed) != 1 or resumed[0]['EventType'] not in ('Event', 'TalkOn')
+                        or choice_flag(resumed[0]) != picked):
                     raise ValueError(f'Backstory {bid}: pending follow-up {picked} cannot resume directly')
                 if visible(prompts, states | {mod_id(key + '_Done')}, present):
                     raise ValueError(f'Backstory {bid}: completed follow-up {picked} offers another prompt')

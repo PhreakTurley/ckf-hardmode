@@ -31,7 +31,8 @@ class HireEveryoneTests(unittest.TestCase):
         self.assertEqual([(actor, state) for actor, state, _ in branches],
             [('PCP_Emille', 'NOT_Hub_14_Hired_HireEveryone'), ('PCP_Soren', 'NOT_Hub_33_Hired_HireEveryone'),
              ('PCP_UHUB_Agent_Escaped', 'HAS_Finish_4012_Queued_HireEveryone'),
-             ('PCP_DronePilot_Racer', 'HAS_Finish_305800_Queued_HireEveryone')])
+             ('PCP_DronePilot_Racer', 'HAS_Finish_305800_Queued_HireEveryone'),
+             ('PCP_DronePilot_Deserter', 'HAS_Finish_305900_Queued_HireEveryone')])
         for actor, _, group in branches:
             choices = connection.execute("""SELECT PostConditionGroup FROM Block WHERE GroupId=?
                 AND Weight=1 AND PreConditionGroup=? ORDER BY BlockId""", (group, absent)).fetchall()
@@ -75,7 +76,7 @@ class HireEveryoneTests(unittest.TestCase):
             _, _, report = hire.build(database, result['document'])
             self.assertEqual(report['outsideStartingScope'], sorted(outside_scope))
 
-    def test_original_saved_choices_load_with_racer_in_slot_three(self):
+    def test_saved_choices_load_with_new_drone_pilots_in_slot_three(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             original = {'format': 1, 'starters': {str(bid): False for bid in hire.STARTERS},
@@ -85,7 +86,14 @@ class HireEveryoneTests(unittest.TestCase):
             result = hire.model(root, hire.DEFAULT_DB, '')
             self.assertIsNone(result['error'], result)
             self.assertEqual(result['document']['hub'].pop('305800'), {'include': True, 'slot': 3})
+            self.assertEqual(result['document']['hub'].pop('305900'), {'include': True, 'slot': 3})
             self.assertEqual(result['document'], original)
+            self.assertEqual(json.loads(path.read_bytes()), original)
+            original['hub']['305800'] = {'include': False, 'slot': 5}
+            path.write_bytes(hire.encode(original))
+            result = hire.load(root)
+            self.assertEqual(result['hub'].pop('305900'), {'include': True, 'slot': 3})
+            self.assertEqual(result, original)
             self.assertEqual(json.loads(path.read_bytes()), original)
 
     def test_save_and_export_selected_groups(self):
@@ -105,7 +113,7 @@ class HireEveryoneTests(unittest.TestCase):
             document = loaded['hireEveryone']['document']
             self.assertEqual(document['hub']['4000'], {'include': True, 'slot': 4})
             self.assertEqual(document['hub']['305800'], {'include': True, 'slot': 3})
-            self.assertNotIn('305900', document['hub'])
+            self.assertEqual(document['hub']['305900'], {'include': True, 'slot': 3})
             document['starters']['14'] = False
             document['hub']['4000']['slot'] = 5
             document['hub']['4003']['slot'] = 4
@@ -167,9 +175,32 @@ class HireEveryoneTests(unittest.TestCase):
                       'Tag', 'PCP_DronePilot_Racer', 'ADD_JobMem_Stealth')
                      for kind, key, option in [('HasCharacter', '', 1), ('Tag', 'JobMem_Stealth', -1),
                                                ('Tag', 'PersonID_StartingHacker', -1)]])
-                deserter = """SELECT BackstoryId, NewGame FROM Backstory
-                    WHERE CharStoryId='PCP_DronePilot_Deserter'"""
-                self.assertEqual(selected.execute(deserter).fetchall(), official.connection.execute(deserter).fetchall())
+                actor = 'PCP_DronePilot_Deserter'
+                self.assertEqual(selected.execute("""SELECT BackstoryId, NewGame, PetPrebuiltId1, BlockGroup
+                    FROM Backstory WHERE CharStoryId=? ORDER BY BackstoryId""", (actor,)).fetchall(),
+                    [(305900, 0, 2, ''), (567016, 3, 2, 'B_Start_305900_HireEveryone')])
+                self.assertEqual(selected.execute("""SELECT GroupId, ConditionType, ConditionValue, ConditionValue2
+                    FROM BlockCondition WHERE ActorId=? AND GroupId LIKE 'Post_%_TutorialSkipOrEnd'
+                    ORDER BY GroupId, JsonId""", (actor,)).fetchall(),
+                    [('Post_Amnesia_TutorialSkipOrEnd', 'CharAltStart', 98, 0),
+                     ('Post_Amnesia_TutorialSkipOrEnd', 'CharacterStatus', 1, 1),
+                     ('Post_SynDebts_TutorialSkipOrEnd', 'CharAltStart', 3, 0),
+                     ('Post_SynDebts_TutorialSkipOrEnd', 'CharacterStatus', 1, 1)])
+                self.assertEqual(selected.execute("""SELECT ActorId, ConditionKey FROM BlockCondition
+                    WHERE GroupId='Post_Start_305900_HireEveryone' AND ConditionType='Tag'""").fetchall(),
+                    [(actor, 'ADD_JobMem_Stealth')])
+                self.assertCountEqual(selected.execute("""SELECT c.ConditionKey, p.ConditionType, p.ConditionKey,
+                    p.ConditionValue, p.ConditionCount, p.OptionId
+                    FROM Block b JOIN BlockCondition c ON c.GroupId=b.PreDialogPostCondition
+                    JOIN BlockCondition p ON p.GroupId=b.PostConditionGroup
+                    WHERE b.GroupId IN ('B_Finish_305900_Choices_HireEveryone', 'B_Finish_305900_Prompts_HireEveryone')
+                    AND p.ActorId=?""", (actor,)).fetchall(), [
+                        ('ADD_Finish_305900_Choice_305912_HireEveryone', 'Tag',
+                         'ADD_Tag_StolenShadowSite+Faction_McKellen', 0, 0, 0),
+                        ('ADD_Finish_305900_Choice_305913_HireEveryone', 'Item', '', 305920, 1, 8),
+                        ('ADD_Finish_305900_Choice_305913_HireEveryone', 'Tag',
+                         'ADD_Tag_DeactivatedDeltaWare+Faction_McKellen', 0, 0, 0),
+                    ] * 2)
                 racer_replies = selected.execute("""SELECT b.PreDialogPostCondition, p.ActorId, p.OptionId
                     FROM Block b JOIN BlockCondition p ON p.GroupId=b.PreConditionGroup
                     JOIN BlockCondition c ON c.GroupId=b.PreDialogPostCondition
@@ -301,7 +332,8 @@ class HireEveryoneTests(unittest.TestCase):
                         (f'B_Finish_{bid}_Prompts_HireEveryone', f'B_Finish_{bid}_Traits_HireEveryone')).fetchone()
                     self.assertEqual(intro[1], '')
                     self.assertNotIn(f'BlockDesc.{intro[0]}', locale)
-                    self.assertTrue(locale[f'Dialog.{intro[2]}.567000'].startswith('Before we go any further'))
+                    start = 'I flew overwatch' if bid == 305900 else 'Before we go any further'
+                    self.assertTrue(locale[f'Dialog.{intro[2]}.567000'].startswith(start))
                     followup, = selected.execute('SELECT Dialog FROM Block WHERE GroupId=?',
                                                  (f'B_Finish_{bid}_Followup_HireEveryone',)).fetchone()
                     lines = [line for key, line in locale.items() if key.startswith(f'Dialog.{followup}.')]
@@ -320,6 +352,15 @@ class HireEveryoneTests(unittest.TestCase):
                             AND JsonId IN (3, 4) ORDER BY JsonId"""
                         self.assertEqual(selected.execute(hub_question).fetchall(),
                                          official.connection.execute(hub_question).fetchall())
+                    if bid == 305900:
+                        self.assertIn('What did you take with you when you left?', lines)
+                        replies = selected.execute("""SELECT DISTINCT b.Dialog, d.JsonId, d.ActorId
+                            FROM Block b JOIN Dialog d ON d.GroupId=b.Dialog
+                            WHERE b.GroupId='B_Finish_305900_Choices_HireEveryone' ORDER BY b.Dialog""").fetchall()
+                        self.assertEqual(len(replies), 3)
+                        for group, row, speaker in replies:
+                            self.assertEqual((row, speaker), (567000, 'PCP_DronePilot_Deserter'))
+                            self.assertFalse('hire' in locale[f'Dialog.{group}.{row}'].lower())
                     if bid == 4012:
                         self.assertTrue(locale[f'Dialog.{followup}.567001_Female'].startswith("I've got one more question"))
                         self.assertTrue(locale[f'Dialog.{followup}.567002'].startswith("Further define this merc's Backstory"))
@@ -337,6 +378,8 @@ setTimeout(async function () {
   ck('the shipped Hacker defaults to the Hacker/Wireghost group', control('group',4000).value==='4');
   ck('Racer defaults to the Vanguard / Agent EX group', control('group',305800).value==='3'
     && control('include',305800).checked && control('story',305800).textContent==='Finish Backstory');
+  ck('Eye in the Sky defaults to the Vanguard / Agent EX group', control('group',305900).value==='3'
+    && control('include',305900).checked && control('story',305900).textContent==='Finish Backstory');
   ck('unreviewed Hub candidates are outside scope', control('story',4888).textContent==='Outside mod scope'
     && MODEL.hireEveryone.hub.filter(r=>!r.editable).every(r =>
       control('story',r.id).textContent==='Outside mod scope' && control('include',r.id).disabled));
