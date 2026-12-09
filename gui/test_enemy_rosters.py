@@ -59,7 +59,7 @@ class EnemyRosterTests(unittest.TestCase):
         data = model(original, baseline)
         key = roster_export.lane_key(original[0])
         gated = roster_export.lane_key(original[3])
-        edits = {key: {'4': 2, '5': 2, '6': 0}, gated: {'5': 3}}
+        edits = {key: {'4': 2, '6': 0, '7': 5}, gated: {'5': 3}}
         sql = roster_export.compile_sql(data, original, baseline, edits)['sql']
         for _ in range(2):
             self.db.executescript(sql)
@@ -73,9 +73,23 @@ class EnemyRosterTests(unittest.TestCase):
             self.assertEqual([tuple(row) for row in rows],
                              [(0, 1, 10), (1, 4, 5), (4, 6, 2), (7, 21, 5), (21, 0, 4)])
 
+    def test_inheritance_keeps_leading_baselines_and_explicit_anchors(self):
+        data = model(self.shipped, self.shipped)
+        key = roster_export.lane_key(self.shipped[0])
+        other = roster_export.lane_key(self.shipped[2])
+        # PL3 and PL10 match their own starting weights. Both must still be saved.
+        edits = {key: {'10': 4, '6': 0, '3': 10}}
+        self.assertEqual(roster_export.normalize_draft(data, edits), edits)
+        sql = roster_export.compile_sql(data, self.shipped, self.shipped, edits)['sql']
+        self.db.executescript(sql)
+        levels = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 20, 21)
+        self.assertEqual([self.distribution(pl)[key] for pl in levels],
+                         [10, 10, 10, 10, 10, 10, 0, 0, 0, 4, 4, 4])
+        self.assertEqual([self.distribution(pl)[other] for pl in (3, 4, 20)], [0, 2, 2])
+
     def test_unchanged_draft_exports_no_sql_against_official(self):
         data = model(self.shipped, self.shipped)
-        edits = {roster_export.lane_key(self.shipped[0]): {'4': 14}}
+        edits = {roster_export.lane_key(self.shipped[0]): {'4': 14, '5': 4}}
         self.assertEqual(roster_export.compile_sql(data, self.shipped, self.shipped, edits)['statements'], 0)
 
     def test_missing_prepared_lane_can_be_restored(self):

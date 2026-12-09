@@ -22,12 +22,18 @@ function rosterLanes(old, base) {
  return [...lanes.values()];
 }
 
-function effectiveLaneWeight(lane, pl) {
- return draft[lane.key]?.[pl] ?? lane.weights[pl-1];
+function effectiveLaneWeight(key, pl, startingWeight) {
+ const changes = draft[key];
+ if (changes) {
+  for (let level=pl;level>=NEW_PLS[0];level--) {
+   if (changes[level]!==undefined) return changes[level];
+  }
+ }
+ return startingWeight;
 }
 
 function firstWeightedPL(lane) {
- return NEW_PLS.find(pl => effectiveLaneWeight(lane, pl)>0) ?? (NEW_PLS.at(-1)+1);
+ return NEW_PLS.find(pl => effectiveLaneWeight(lane.key,pl,lane.weights[pl-1])>0) ?? (NEW_PLS.at(-1)+1);
 }
 
 function previewRows(old, base) {
@@ -36,7 +42,7 @@ function previewRows(old, base) {
   if (!changes) return lane.source;
   const rows = [];
   for (const pl of NEW_PLS) {
-   const weight = effectiveLaneWeight(lane, pl);
+   const weight = effectiveLaneWeight(lane.key,pl,lane.weights[pl-1]);
    if (!weight) continue;
    const last = rows.at(-1);
    if (last && last.MaxPowerLevel === pl && last.WeightedRoll === weight) {
@@ -85,9 +91,10 @@ function renderWeightEditor() {
     stats(row.MonsterType);
    for (const pl of levels) {
     const value = draft[key]?.[pl];
+    const effective = effectiveLaneWeight(key,pl,weights[pl-1]);
     const description = unit.name+', slot '+slot+', '+label+', PL '+pl;
     html += '<td><input class="weight-cell" type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(description)+
-     '" data-assignment="'+key+'" data-pl="'+pl+'" data-base="'+weights[pl-1]+'" placeholder="'+weights[pl-1]+
+     '" data-assignment="'+key+'" data-pl="'+pl+'" data-base="'+weights[pl-1]+'" placeholder="'+effective+
      '" value="'+(value ?? '')+'"'+(value===undefined?'':' data-edited')+'></td>';
    }
    html += '</tr>';
@@ -167,7 +174,7 @@ function initializeRosterEditor() {
  $('weight-grid').addEventListener('input',event => {
   const input=event.target;
   if (!input.matches('.weight-cell')) return;
-  const {assignment,pl,base}=input.dataset;
+  const {assignment,pl}=input.dataset;
   const raw=input.value.trim();
   const value=Number(raw);
   if (raw && (!/^\d+$/.test(raw) || value>maxRosterWeight)) {
@@ -176,7 +183,7 @@ function initializeRosterEditor() {
    return;
   }
   input.removeAttribute('aria-invalid');
-  if (!raw || value===Number(base)) {
+  if (!raw) {
    if (draft[assignment]) {
     delete draft[assignment][pl];
     if (!Object.keys(draft[assignment]).length) delete draft[assignment];
@@ -185,6 +192,9 @@ function initializeRosterEditor() {
    (draft[assignment] ??= {})[pl]=value;
   }
   input.toggleAttribute('data-edited',draft[assignment]?.[pl]!==undefined);
+  for (const cell of input.closest('tr').querySelectorAll('.weight-cell')) {
+   cell.placeholder=effectiveLaneWeight(assignment,Number(cell.dataset.pl),Number(cell.dataset.base));
+  }
   renderComparison();
   updateRosterActions();
  });

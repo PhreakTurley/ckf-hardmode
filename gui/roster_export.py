@@ -20,12 +20,11 @@ def lane_weights(rows):
     return [sum(r['WeightedRoll'] for r in rows if pl_eligible(r, pl)) for pl in LEVELS]
 
 
-def editable_lanes(data, prepared_only=False):
+def editable_lanes(data):
     lanes = defaultdict(dict)
     for pool in data['pools']:
         for faction in pool['users']:
-            groups = faction['preparedGroups'] if prepared_only else faction['groups'] + faction['preparedGroups']
-            for group in groups:
+            for group in faction['groups'] + faction['preparedGroups']:
                 for row in group['rows']:
                     lanes[lane_key(row)][row[ID]] = row
     return lanes
@@ -35,19 +34,17 @@ def normalize_draft(data, edits):
     if not isinstance(edits, dict):
         raise ValueError('Roster weights must be an object.')
     lanes = editable_lanes(data)
-    effective = editable_lanes(data, prepared_only=True)
     result = {}
     for lane, changes in edits.items():
         if lane not in lanes or not isinstance(changes, dict):
             raise ValueError('An edited roster assignment is no longer available. Reload Enemy Rosters.')
-        weights = lane_weights(effective[lane].values())
         for pl, weight in changes.items():
             if pl not in PL_KEYS:
                 raise ValueError('Roster edits require PL 1–20.')
             if type(weight) is not int or not 0 <= weight <= MAX_WEIGHT:
                 raise ValueError(f'Roster weights must be whole numbers from 0 to {MAX_WEIGHT:,}.')
-            if weight != weights[int(pl) - 1]:
-                result.setdefault(lane, {})[pl] = weight
+        if changes:
+            result[lane] = dict(changes)
     return result
 
 
@@ -63,10 +60,16 @@ def spans(weights):
         start, previous = pl, weight
 
 
-def replace_lane(rows, template, changes):
-    weights = lane_weights(rows)
-    for pl, weight in changes.items():
-        weights[int(pl) - 1] = weight
+def effective_weights(starting_weights, changes):
+    override = None
+    weights = []
+    for pl, starting in zip(LEVELS, starting_weights, strict=True):
+        override = changes.get(str(pl), override)
+        weights.append(starting if override is None else override)
+    return weights
+
+
+def replace_lane(rows, template, weights):
     low, high = LEVELS.start, LEVELS.stop
     scope = {c: template[c] for c in SCOPE}
     new = [dict(scope, MinPowerLevel=lo, MaxPowerLevel=hi, WeightedRoll=weight)
@@ -107,8 +110,13 @@ def compile_sql(data, shipped, baseline, edits):
         if lane not in edits:
             output.extend(rows)
             continue
+        starting_weights = lane_weights(rows)
+        weights = effective_weights(starting_weights, edits[lane])
+        if weights == starting_weights:
+            output.extend(rows)
+            continue
         template = next(iter(assignments[lane].values()))
-        replacement = replace_lane(rows, template, edits[lane])
+        replacement = replace_lane(rows, template, weights)
         # Preserve exact rows first, then reuse remaining IDs from the lane.
         available = {r[ID]: r for r in rows}
         for row in replacement:

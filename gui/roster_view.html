@@ -81,7 +81,7 @@ body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surf
    <button id="save-roster" type="button">Save roster draft</button>
    <button id="export-roster" type="button">Export roster SQL</button>
   </div></div>
-  <p class="context" id="weight-help">Enter a whole number. Use 0 to remove this assignment at that PL or clear the cell to restore its starting weight. Shared assignments apply to every faction that uses the row.</p>
+  <p class="context" id="weight-help">Enter a whole number. A blank uses the nearest entered weight to its left, or its starting weight if there is none. Enter 0 to remove the assignment until the next entered weight. Shared assignments apply to every faction that uses the row.</p>
   <div class="table-scroll" id="weight-grid"></div>
   <p id="weight-feedback" class="panel-foot" role="status"></p>
  </section>
