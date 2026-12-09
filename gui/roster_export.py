@@ -20,14 +20,40 @@ def lane_weights(rows):
     return [sum(r['WeightedRoll'] for r in rows if pl_eligible(r, pl)) for pl in LEVELS]
 
 
-def editable_lanes(data):
+def editable_lanes(data, group_sets=('groups', 'preparedGroups')):
     lanes = defaultdict(dict)
     for pool in data['pools']:
         for faction in pool['users']:
-            for group in faction['groups'] + faction['preparedGroups']:
-                for row in group['rows']:
-                    lanes[lane_key(row)][row[ID]] = row
+            for group_set in group_sets:
+                for group in faction[group_set]:
+                    for row in group['rows']:
+                        lanes[lane_key(row)][row[ID]] = row
     return lanes
+
+
+def prepared_overrides(data):
+    """Express the prepared weights as editable changes from Official."""
+    official = editable_lanes(data, ('groups',))
+    prepared = editable_lanes(data, ('preparedGroups',))
+    result = {}
+    for lane in sorted(official.keys() | prepared.keys()):
+        shipped_weights = lane_weights(official[lane].values())
+        prepared_weights = lane_weights(prepared[lane].values())
+        override = None
+        for pl, shipped, weight in zip(LEVELS, shipped_weights, prepared_weights, strict=True):
+            if weight != (shipped if override is None else override):
+                result.setdefault(lane, {})[str(pl)] = weight
+                override = weight
+    return result
+
+
+def upgrade_draft(edits, prepared):
+    """Preserve format 1 weights, which took precedence from the first edit onward."""
+    result = {}
+    for lane, changes in edits.items():
+        first = min(map(int, changes))
+        result[lane] = {pl: None for pl in prepared.get(lane, {}) if int(pl) >= first} | changes
+    return result
 
 
 def normalize_draft(data, edits):
@@ -41,7 +67,7 @@ def normalize_draft(data, edits):
         for pl, weight in changes.items():
             if pl not in PL_KEYS:
                 raise ValueError('Roster edits require PL 1–20.')
-            if type(weight) is not int or not 0 <= weight <= MAX_WEIGHT:
+            if weight is not None and (type(weight) is not int or not 0 <= weight <= MAX_WEIGHT):
                 raise ValueError(f'Roster weights must be whole numbers from 0 to {MAX_WEIGHT:,}.')
         if changes:
             result[lane] = dict(changes)
@@ -100,6 +126,8 @@ def replace_lane(rows, template, weights):
 def compile_sql(data, shipped, baseline, edits):
     edits = normalize_draft(data, edits)
     assignments = editable_lanes(data)
+    official = editable_lanes(data, ('groups',))
+    prepared = prepared_overrides(data)
     native = {r[ID]: r for r in shipped}
     lanes = defaultdict(list)
     for row in baseline:
@@ -110,9 +138,10 @@ def compile_sql(data, shipped, baseline, edits):
         if lane not in edits:
             output.extend(rows)
             continue
-        starting_weights = lane_weights(rows)
-        weights = effective_weights(starting_weights, edits[lane])
-        if weights == starting_weights:
+        changes = prepared.get(lane, {}) | edits[lane]
+        weights = effective_weights(lane_weights(official[lane].values()),
+                                    {pl: weight for pl, weight in changes.items() if weight is not None})
+        if weights == lane_weights(rows):
             output.extend(rows)
             continue
         template = next(iter(assignments[lane].values()))

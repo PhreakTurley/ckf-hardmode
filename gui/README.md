@@ -640,10 +640,10 @@ Open **Enemy Balance → Enemy Rosters**, choose a faction and pool, then enter
 raw weights for PL 1–20 beside each unit's official PL 5 HP and armor. Switch
 between unit and category comparisons or view the shipped roster and gates.
 **As shipped** and **New distributions** appear side by side on desktop, and
-the new weights update as you type. A blank cell inherits the nearest entered
-weight to its left in the same row. Blanks before the first entered weight use
-the starting weight for their level. Enter zero to remove the assignment until
-the next entered weight.
+the new weights update as you type. Clear any filled cell to remove its
+override. A blank cell inherits the nearest entered weight to its left in the
+same row. Blanks before the first entered weight use the Official weight for
+their level. Enter zero to remove the assignment until the next entered weight.
 Select **Sort by introduction** to order each slot by the first PL with a
 positive weight, including draft edits. The faction’s Basic unit wins ties.
 
@@ -652,9 +652,9 @@ Exclusive value. A shared assignment changes the same row for every faction
 that uses it. The tables sum eligible raw weights within a slot and security
 band. See the [shipped bound contract](../docs/gotchas.md#game-data--databases).
 
-**Save roster draft** stores the overrides in `BepInEx/config/ckf.enemy-rosters.json`.
-Starting weights come from the matching prepared Enemy Difficulty roster when
-available, and from Official data otherwise. The page identifies the source.
+**Save roster draft** stores edits and removals in `BepInEx/config/ckf.enemy-rosters.json`.
+When a matching prepared Enemy Difficulty roster is available, its weights
+appear as editable overrides wherever a new weight is needed to reproduce it.
 
 **Export roster SQL** downloads a native `MonsterGroupMember` patch for the
 Official database identified in its header. It includes the displayed starting

@@ -99,6 +99,34 @@ class EnemyRosterTests(unittest.TestCase):
         self.db.executescript(sql)
         self.assertEqual([self.distribution(pl)[key] for pl in (19, 20, 21)], [0, 8, 0])
 
+    def test_clearing_prepared_overrides_inherits_then_falls_back_to_official(self):
+        baseline = [member(30, 0, 5, 10), member(561000, 5, 7, 7),
+                    member(561001, 7, 8, 17), member(31, 8, 0, 4), *self.shipped[2:]]
+        data = model(self.shipped, baseline)
+        key = roster_export.lane_key(self.shipped[0])
+        anchors = {'4': 10, '5': 7, '7': 17, '8': 4}
+        self.assertEqual(roster_export.prepared_overrides(data), {key: anchors})
+        for edits, expected in [
+            ({}, [10, 10, 7, 7, 17, 4, 4]),
+            ({key: {'7': None}}, [10, 10, 7, 7, 7, 4, 4]),
+            ({key: dict.fromkeys(anchors)}, [10, 14, 4, 4, 4, 4, 4]),
+        ]:
+            with self.subTest(edits=edits):
+                self.db.execute('SAVEPOINT clear_prepared')
+                sql = roster_export.compile_sql(data, self.shipped, baseline, edits)['sql']
+                for statement in sql.splitlines()[2:]:
+                    self.db.execute(statement)
+                self.assertEqual([self.distribution(pl)[key] for pl in (3, 4, 5, 6, 7, 8, 21)], expected)
+                self.db.execute('ROLLBACK TO clear_prepared')
+                self.db.execute('RELEASE clear_prepared')
+
+    def test_format_one_draft_keeps_its_weight_through_later_prepared_changes(self):
+        key = roster_export.lane_key(self.shipped[0])
+        prepared = {key: {'3': 12, '5': 7, '7': 17, '8': 4}}
+        edits = {key: {'5': 2, '8': 3}}
+        self.assertEqual(roster_export.upgrade_draft(edits, prepared),
+                         {key: {'5': 2, '7': None, '8': 3}})
+
     def test_invalid_keys_and_values_are_refused(self):
         data = model(self.shipped, self.shipped)
         key = roster_export.lane_key(self.shipped[0])

@@ -5239,16 +5239,18 @@ class App:
         with self.lock:
             data, _, _, path, _ = self.roster_context()
             state = modkit.state(path)
-            data.update(token=self.token, draft={}, draftTarget=str(path),
+            prepared = roster_export.prepared_overrides(data)
+            data.update(token=self.token, draft={}, preparedOverrides=prepared, draftTarget=str(path),
                         draftRevision=list(state) if state else None)
             if state:
                 try:
                     saved = json.loads(path.read_text(encoding='utf-8'))
                     if state != modkit.state(path):
                         raise ValueError('The draft changed during the read.')
-                    if not isinstance(saved, dict) or saved.get('format') != 1:
+                    if not isinstance(saved, dict) or saved.get('format') not in (1, 2):
                         raise ValueError('Unsupported draft format.')
-                    data['draft'] = roster_export.normalize_draft(data, saved.get('edits'))
+                    edits = roster_export.normalize_draft(data, saved.get('edits'))
+                    data['draft'] = roster_export.upgrade_draft(edits, prepared) if saved['format'] == 1 else edits
                     data['draftNeedsReview'] = saved.get('basis') != data['basis']
                 except (ValueError, OSError) as exc:
                     data['draftError'] = f'Could not open the roster draft. {exc}'
@@ -5272,7 +5274,7 @@ class App:
             current = modkit.state(path)
             if (list(current) if current else None) != payload.get('draftRevision'):
                 raise ValueError('The roster draft changed on disk. Reload Enemy Rosters before saving.')
-            saved = {'format': 1, 'basis': data['basis'], 'edits': edits}
+            saved = {'format': 2, 'basis': data['basis'], 'edits': edits}
             content = (json.dumps(saved, indent=2, sort_keys=True) + '\n').encode('utf-8')
             modkit.commit_files({path: content}, {path: current}, sources)
             return {'draftRevision': list(modkit.state(path))}

@@ -1,5 +1,6 @@
 // The reference page does not load this editor script.
 const draft = DATA.draft || {};
+const preparedOverrides = DATA.preparedOverrides || {};
 const maxRosterWeight = 2147483647;
 const rosterScope = ['MonsterGroupId','MonsterType','Slot','Faction','MinSecLevel','MaxSecLevel','Exclusive'];
 const rosterKey = row => rosterScope.map(field => row[field]).join(':');
@@ -13,21 +14,25 @@ function rosterLanes(old, base) {
  const lanes = new Map();
  for (const row of [...old.rows,...base.rows]) {
   const key = rosterKey(row);
-  if (!lanes.has(key)) lanes.set(key,{row,key,source:[],weights:[]});
+  if (!lanes.has(key)) lanes.set(key,{row,key,official:[],source:[],weights:[]});
  }
+ for (const row of old.rows) lanes.get(rosterKey(row)).official.push(row);
  for (const row of base.rows) lanes.get(rosterKey(row)).source.push(row);
  for (const lane of lanes.values()) {
-  lane.weights = NEW_PLS.map(pl => lane.source.reduce((total,row) => total + (plOK(row,pl) ? row.WeightedRoll : 0), 0));
+  lane.weights = NEW_PLS.map(pl => lane.official.reduce((total,row) => total + (plOK(row,pl) ? row.WeightedRoll : 0), 0));
  }
  return [...lanes.values()];
 }
 
+function laneOverride(key, pl) {
+ const change = draft[key]?.[pl];
+ return change===undefined ? preparedOverrides[key]?.[pl] : change ?? undefined;
+}
+
 function effectiveLaneWeight(key, pl, startingWeight) {
- const changes = draft[key];
- if (changes) {
-  for (let level=pl;level>=NEW_PLS[0];level--) {
-   if (changes[level]!==undefined) return changes[level];
-  }
+ for (let level=pl;level>=NEW_PLS[0];level--) {
+  const value=laneOverride(key,level);
+  if (value!==undefined) return value;
  }
  return startingWeight;
 }
@@ -90,7 +95,7 @@ function renderWeightEditor() {
    html += '<tr><th scope="row">'+esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>' +
     stats(row.MonsterType);
    for (const pl of levels) {
-    const value = draft[key]?.[pl];
+    const value = laneOverride(key,pl);
     const effective = effectiveLaneWeight(key,pl,weights[pl-1]);
     const description = unit.name+', slot '+slot+', '+label+', PL '+pl;
     html += '<td><input class="weight-cell" type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(description)+
@@ -117,7 +122,7 @@ function updateRosterActions(message) {
  else if (invalid) $('weight-feedback').textContent='Enter a whole number from 0 to '+maxRosterWeight.toLocaleString()+'.';
  else $('weight-feedback').textContent=DATA.draftError ||
   (DATA.draftNeedsReview?'The roster baseline changed. Review the retained edits before saving.':
-   count?(dirty? count+' overrides · Unsaved draft':count+' overrides · Saved draft'):'No weight overrides');
+   count?(dirty? count+' changes · Unsaved draft':count+' changes · Saved draft'):dirty?'Unsaved draft':'No draft changes');
 }
 
 async function rosterAction(action) {
@@ -161,7 +166,7 @@ function initializeRosterEditor() {
  document.body.classList.add('roster-editing');
  document.querySelector('h1').textContent='Enemy Rosters';
  document.querySelector('header .sub').textContent=DATA.provenance.preparedSql
-  ? 'Starting weights from the prepared Enemy Difficulty roster.'
+  ? 'Prepared Enemy Difficulty weights are loaded as editable overrides.'
   : 'Starting weights from Official data.';
  document.querySelector('[data-view="comparison"]').textContent='Edit and compare';
  document.querySelector('[data-view="squads"]').hidden=true;
@@ -183,15 +188,17 @@ function initializeRosterEditor() {
    return;
   }
   input.removeAttribute('aria-invalid');
-  if (!raw) {
+  const prepared = preparedOverrides[assignment]?.[pl];
+  const override = raw ? value : undefined;
+  if (override===prepared) {
    if (draft[assignment]) {
     delete draft[assignment][pl];
     if (!Object.keys(draft[assignment]).length) delete draft[assignment];
    }
   } else {
-   (draft[assignment] ??= {})[pl]=value;
+   (draft[assignment] ??= {})[pl]=override ?? null;
   }
-  input.toggleAttribute('data-edited',draft[assignment]?.[pl]!==undefined);
+  input.toggleAttribute('data-edited',override!==undefined);
   for (const cell of input.closest('tr').querySelectorAll('.weight-cell')) {
    cell.placeholder=effectiveLaneWeight(assignment,Number(cell.dataset.pl),Number(cell.dataset.base));
   }
@@ -201,7 +208,7 @@ function initializeRosterEditor() {
  $('weight-grid').addEventListener('focusout',event => {
   const input=event.target;
   if (!input.matches('.weight-cell')) return;
-  input.value=draft[input.dataset.assignment]?.[input.dataset.pl] ?? '';
+  input.value=laneOverride(input.dataset.assignment,input.dataset.pl) ?? '';
   input.removeAttribute('aria-invalid');
   updateRosterActions();
  });
