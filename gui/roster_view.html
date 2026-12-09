@@ -49,7 +49,17 @@ body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surf
 #weight-editor .section-row th{background:var(--surface-2)}
 #weight-editor .weight-cell{width:3.25em;min-height:28px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
 #weight-editor .weight-cell::placeholder{color:var(--muted);opacity:1}
-#weight-editor .weight-cell[data-edited]{background:color-mix(in srgb,var(--surface) 76%,var(--accent));border-color:var(--accent)}
+#weight-editor{--weight-modified-bg:#173f48;--weight-modified-ink:#9ce8ea;--weight-pending:#d9b4fe}
+#weight-editor .weight-cell[data-override]{font-weight:650}
+#weight-editor .overlay-overwrite .weight-cell{background:var(--weight-modified-bg);color:var(--weight-modified-ink)}
+#weight-editor .overlay-overwrite .weight-cell::placeholder{color:var(--weight-modified-ink)}
+#weight-editor .dirty .weight-cell{box-shadow:inset 3px 0 0 var(--weight-pending)}
+#weight-editor td.peer-highlight{box-shadow:inset 0 0 0 2px var(--accent)}
+#weight-key{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 18px 10px;color:var(--muted);font-size:12px}
+#weight-key span{display:inline-flex;align-items:center;gap:5px}
+#weight-key i{width:16px;height:12px;border:1px solid var(--line);border-radius:2px;background:var(--surface)}
+#weight-key .overlay-overwrite{background:var(--weight-modified-bg)}
+#weight-key .dirty{border-left:3px solid var(--weight-pending)}
 #weight-editor .weight-cell[aria-invalid]{border-color:var(--tag);background:var(--tag-bg)}
 #weight-editor .weight-cell:focus-visible{outline-width:2px;outline-offset:0}
 .roster-actions{margin-left:auto;display:flex;flex-wrap:wrap;gap:7px}
@@ -81,7 +91,8 @@ body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surf
    <button id="save-roster" type="button">Save roster draft</button>
    <button id="export-roster" type="button">Export roster SQL</button>
   </div></div>
-  <p class="context" id="weight-help">Clear a weight to remove its override. A blank uses the nearest weight entered to its left or the Official weight for that level if there is none. Enter 0 to remove the assignment until the next entered weight. Shared assignments apply to every faction that uses the row.</p>
+  <p class="context" id="weight-help">Each box shows the current weight. Clear an override to inherit from its left or use the shipped weight if there is none. Enter 0 to remove the assignment until the next override. Shared assignments apply to every faction that uses the row.</p>
+  <div id="weight-key"><span><i aria-hidden="true"></i>As shipped</span><span><i class="overlay-overwrite" aria-hidden="true"></i>Modified</span><span><i class="dirty" aria-hidden="true"></i>Pending edit</span></div>
   <div class="table-scroll" id="weight-grid"></div>
   <p id="weight-feedback" class="panel-foot" role="status"></p>
  </section>
@@ -239,7 +250,7 @@ function setBreakdown(view,updateHash=false){
  const {old,fresh}=comparisonContext();
  const rows=[...comparisonRows(old,comparisonLevels(PLS)),...comparisonRows(fresh,comparisonLevels(NEW_PLS))];
  $('comparison-meta').textContent=(old.id===null?'No resolvable pool':old.name+' pool '+old.id)+(breakdown==='unit'?' · official PL 5 stats on both sides':' · '+comparisonCategories(rows).map(([,name])=>name).join(' / '));
- highlightComparisonCell(null);
+ highlightComparisonCell(DATA.editor?document.activeElement:null);
  if(updateHash)history.replaceState(null,'',comparisonHash());
 }
 function renderComparison(){
@@ -264,22 +275,24 @@ function renderComparison(){
  const sourceRows=comparisonRows(old,shippedLevels);
  const newRows=comparisonRows(fresh,newLevels);
  const allRows=[...sourceRows,...newRows];
- const boundaries=[...new Set([0,...allRows.flatMap(r=>[r.MinSecLevel,...(r.MaxSecLevel?[r.MaxSecLevel]:[])])])].sort((a,b)=>a-b);
+ const assignments=DATA.editor?[...old.rows,...base.rows].filter(r=>squadSlot==='all'||r.Slot===Number(squadSlot)):allRows;
+ const boundaries=[...new Set([0,...assignments.flatMap(r=>[r.MinSecLevel,...(r.MaxSecLevel?[r.MaxSecLevel]:[])])])].sort((a,b)=>a-b);
  const scenarios=security==='all'?boundaries:[Number(security)];
  const blocks=[];
  for(let si=0;si<scenarios.length;si++){
   const sec=scenarios[si],next=scenarios[si+1];
   const eligible=rr=>rr.filter(r=>secAt(r,sec));
   const oldSec=eligible(sourceRows),newSec=eligible(newRows);
-  const slots=[...new Set([...oldSec,...newSec].map(r=>r.Slot))].sort((a,b)=>a-b);
+  const eligibleAssignments=eligible(assignments);
+  const slots=[...new Set(eligibleAssignments.map(r=>r.Slot))].sort((a,b)=>a-b);
   for(const slot of slots){
    const shipped=oldSec.filter(r=>r.Slot===slot),created=newSec.filter(r=>r.Slot===slot);
    const entry=(pg,rr)=>{const rows=rr.filter(r=>r.MonsterType===pg&&r.Slot===slot&&secAt(r,sec));return rows.length?Math.min(...rows.map(r=>Math.max(1,r.MinPowerLevel))):Infinity;};
-   const pgs=[...new Set([...shipped,...created].map(r=>r.MonsterType))].filter(matches).sort((a,b)=>
+   const pgs=[...new Set(eligibleAssignments.filter(r=>r.Slot===slot).map(r=>r.MonsterType))].filter(matches).sort((a,b)=>
     entry(a,fresh.rows)-entry(b,fresh.rows)||entry(a,old.rows)-entry(b,old.rows)||a-b);
    if(!pgs.length)continue;
    const secLabel=security==='all'?(next?'security '+sec+'–'+(next-1):'security '+sec+'+'):'security '+sec;
-   blocks.push({sec,slot,pgs,shipped,created,label:'Slot '+slot+(allRows.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')});
+   blocks.push({sec,slot,pgs,shipped,created,label:'Slot '+slot+(assignments.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')});
   }
  }
  function table(label,side,levels,group){
@@ -291,7 +304,7 @@ function renderComparison(){
    h+='<tr class="section-row"><th colspan="'+(3+levels.length)+'" scope="colgroup">'+b.label+'</th></tr>';
    for(const pg of b.pgs){
     const rr=rows.filter(r=>r.MonsterType===pg);
-    h+='<tr data-pg="'+pg+'" data-slot="'+b.slot+'" data-security="'+b.sec+'"><th scope="row" tabindex="0" title="'+esc(rr.length?sourceTitle(group,rr):'No eligible '+old.name+' membership in this distribution')+'">'+unitName(pg,false)+'</th>'+stats(pg);
+    h+='<tr data-pg="'+pg+'" data-category="'+f.categories[pg]+'" data-slot="'+b.slot+'" data-security="'+b.sec+'"><th scope="row" tabindex="0" title="'+esc(rr.length?sourceTitle(group,rr):'No eligible '+old.name+' membership in this distribution')+'">'+unitName(pg,false)+'</th>'+stats(pg);
     for(const pl of levels){
      const weight=rr.filter(r=>plOK(r,pl)).reduce((sum,r)=>sum+r.WeightedRoll,0),den=rows.filter(r=>plOK(r,pl)).reduce((sum,r)=>sum+r.WeightedRoll,0),share=den?weight/den*100:0;
      const alpha=weight ? .06+Math.pow(share/100,.65)*.18 : 0;
@@ -305,17 +318,16 @@ function renderComparison(){
  }
  // Shared row order and section bands make each enemy line up across the pair.
  $('comparison-tables').innerHTML=table('As shipped','shipped',shippedLevels,old)+table('New distributions','created',newLevels,fresh);
- renderCategoryComparison(sourceRows,newRows,scenarios);
+ renderCategoryComparison(sourceRows,newRows,assignments,scenarios);
  setBreakdown(breakdown);
 }
 function comparisonCategories(rows){
  const f=faction();
  return CATEGORY_LABELS.filter(([key])=>!['drone','tank'].includes(key)||rows.some(r=>secOK(r)&&f.categories[r.MonsterType]===key));
 }
-function renderCategoryComparison(sourceRows,newRows,scenarios){
+function renderCategoryComparison(sourceRows,newRows,assignments,scenarios){
  const f=faction(),{kind,old}=comparisonContext();
- const allRows=[...sourceRows,...newRows];
- const categories=comparisonCategories(allRows);
+ const categories=comparisonCategories(assignments);
  function table(side,levels,rows){
   const label=side==='shipped'?'As shipped':'New distributions';
   let h='<section class="panel category-card" data-side="'+side+'"><div class="phead"><h3>'+label+'</h3><span class="meta">'+(mode==='share'?'weight share (%)':'raw weight')+' by category</span></div><div class="table-scroll"><table class="comparison-table category-table '+side+'"><caption class="sr-only">'+esc(f.name)+' '+label+' '+esc(old.name)+' category distributions</caption><colgroup><col class="category">'+levels.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Category</th>'+levels.map(pl=>'<th scope="col" class="cell">PL '+pl+'</th>').join('')+'</tr></thead><tbody>';
@@ -323,11 +335,11 @@ function renderCategoryComparison(sourceRows,newRows,scenarios){
   for(let si=0;si<scenarios.length;si++){
    const sec=scenarios[si],next=scenarios[si+1];
    const eligible=rr=>rr.filter(r=>secAt(r,sec));
-   const secRows=eligible(rows),allSec=eligible(allRows);
+   const secRows=eligible(rows),allSec=eligible(assignments);
    for(const slot of [...new Set(allSec.map(r=>r.Slot))].sort((a,b)=>a-b)){
     const sr=secRows.filter(r=>r.Slot===slot);
     const secLabel=security==='all'?(next?'security '+sec+'–'+(next-1):'security '+sec+'+'):'security '+sec;
-    h+='<tr class="section-row"><th colspan="'+(levels.length+1)+'" scope="colgroup">Slot '+slot+(allRows.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')+'</th></tr>';
+    h+='<tr class="section-row"><th colspan="'+(levels.length+1)+'" scope="colgroup">Slot '+slot+(assignments.some(r=>r.MinSecLevel||r.MaxSecLevel)?' · '+secLabel:' · all security levels')+'</th></tr>';
     for(const [key,name] of categories){
      rowCount++;
      const rr=sr.filter(r=>f.categories[r.MonsterType]===key);
@@ -484,6 +496,10 @@ function highlightComparisonCell(target){
  tables.querySelectorAll('.peer-highlight').forEach(cell=>cell.classList.remove('peer-highlight'));
  const cell=target instanceof Element?target.closest('td.cell[data-pl]'):null;
  if(!cell||!tables.contains(cell))return;
+ if(DATA.editor){
+  highlightRosterPeers(cell,tables);
+  return;
+ }
  const side=cell.closest('[data-side]').dataset.side,pl=Number(cell.dataset.pl);
  const mirrorPL=side==='created'?NEW_TO_SHIPPED_PL[pl]:Object.keys(NEW_TO_SHIPPED_PL).find(key=>NEW_TO_SHIPPED_PL[key]===pl);
  if(mirrorPL===undefined)return;
@@ -494,11 +510,15 @@ function highlightComparisonCell(target){
  if(!mirror)return;
  cell.classList.add('peer-highlight');mirror.classList.add('peer-highlight');
 }
-$('comparison-panel').addEventListener('pointerover',e=>highlightComparisonCell(e.target));
-$('comparison-panel').addEventListener('pointerleave',()=>highlightComparisonCell(null));
+$('comparison-panel').addEventListener('pointerover',e=>{
+ const cell=e.target.closest('td.cell[data-pl]');
+ highlightComparisonCell(cell||(DATA.editor?document.activeElement:null));
+});
+$('comparison-panel').addEventListener('pointerleave',()=>highlightComparisonCell(DATA.editor?document.activeElement:null));
 $('comparison-panel').addEventListener('focusin',e=>highlightComparisonCell(e.target));
 $('comparison-panel').addEventListener('focusout',e=>{
- if(!$('comparison-panel').contains(e.relatedTarget))highlightComparisonCell(null);
+ if(DATA.editor)highlightComparisonCell(e.relatedTarget);
+ else if(!$('comparison-panel').contains(e.relatedTarget))highlightComparisonCell(null);
 });
 $('search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();render();});
 window.addEventListener('resize',alignCategoryRows);

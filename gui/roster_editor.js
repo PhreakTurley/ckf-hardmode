@@ -4,8 +4,8 @@ const preparedOverrides = DATA.preparedOverrides || {};
 const maxRosterWeight = 2147483647;
 const rosterScope = ['MonsterGroupId','MonsterType','Slot','Faction','MinSecLevel','MaxSecLevel','Exclusive'];
 const rosterKey = row => rosterScope.map(field => row[field]).join(':');
-const draftSignature = () => JSON.stringify(Object.entries(draft).sort());
-let savedDraft = draftSignature();
+const draftSignature = edits => JSON.stringify(Object.entries(edits).sort());
+let savedDraft = structuredClone(draft);
 let draftRevision = DATA.draftRevision;
 let rosterBusy = false;
 let sortByIntroduction = false;
@@ -24,14 +24,14 @@ function rosterLanes(old, base) {
  return [...lanes.values()];
 }
 
-function laneOverride(key, pl) {
- const change = draft[key]?.[pl];
+function laneOverride(key, pl, edits=draft) {
+ const change = edits[key]?.[pl];
  return change===undefined ? preparedOverrides[key]?.[pl] : change ?? undefined;
 }
 
-function effectiveLaneWeight(key, pl, startingWeight) {
+function effectiveLaneWeight(key, pl, startingWeight, edits=draft) {
  for (let level=pl;level>=NEW_PLS[0];level--) {
-  const value=laneOverride(key,level);
+  const value=laneOverride(key,level,edits);
   if (value!==undefined) return value;
  }
  return startingWeight;
@@ -68,6 +68,28 @@ function assignmentLabel(row) {
          row.Exclusive ? 'Exclusive '+row.Exclusive : ''].filter(Boolean).join(' · ');
 }
 
+function paintWeightCells(cells, activeInput=null) {
+ for (const input of cells) {
+  const {assignment,pl,base}=input.dataset;
+  const level=Number(pl), official=Number(base);
+  const override=laneOverride(assignment,level);
+  const weight=effectiveLaneWeight(assignment,level,official);
+  const saved=effectiveLaneWeight(assignment,level,official,savedDraft);
+  const modified=override!==undefined || weight!==official;
+  const pending=weight!==saved || override!==laneOverride(assignment,level,savedDraft);
+  const source=override!==undefined?'Override':modified?'Inherited override':'As shipped';
+  const cell=input.closest('td');
+  cell.classList.toggle('overlay-overwrite',modified);
+  cell.classList.toggle('dirty',pending);
+  input.toggleAttribute('data-override',override!==undefined);
+  input.placeholder=String(weight);
+  if (input!==activeInput) input.value=String(weight);
+  const description=source+'. Official '+official+'. Saved '+saved+'. Current '+weight+'.'+(pending?' Pending edit.':'');
+  input.title=description;
+  input.setAttribute('aria-description',description);
+ }
+}
+
 function renderWeightEditor() {
  const {old,base} = comparisonContext();
  const lanes = rosterLanes(old,base)
@@ -83,7 +105,7 @@ function renderWeightEditor() {
  const scroll = $('weight-grid');
  const scrollLeft = scroll.scrollLeft;
  const columnCount = levels.length+3;
- let html = '<table aria-describedby="weight-help"><thead><tr><th scope="col">Enemy</th>' +
+ let html = '<table aria-describedby="weight-help weight-key"><thead><tr><th scope="col">Enemy</th>' +
   '<th scope="col" class="num">HP · PL 5</th><th scope="col" class="num">Armor · PL 5</th>';
  html += levels.map(pl => '<th scope="col" class="cell">PL '+pl+'</th>').join('');
  html += '</tr></thead>';
@@ -92,15 +114,13 @@ function renderWeightEditor() {
   for (const {row,key,weights} of lanes.filter(lane => lane.row.Slot===slot)) {
    const unit = DATA.units[row.MonsterType];
    const label = assignmentLabel(row);
-   html += '<tr><th scope="row">'+esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>' +
-    stats(row.MonsterType);
+   html += '<tr data-assignment="'+key+'" data-pg="'+row.MonsterType+'" data-category="'+faction().categories[row.MonsterType]+
+    '" data-slot="'+slot+'" data-min-sec="'+row.MinSecLevel+'" data-max-sec="'+row.MaxSecLevel+'"><th scope="row">'+
+    esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>'+stats(row.MonsterType);
    for (const pl of levels) {
-    const value = laneOverride(key,pl);
-    const effective = effectiveLaneWeight(key,pl,weights[pl-1]);
     const description = unit.name+', slot '+slot+', '+label+', PL '+pl;
-    html += '<td><input class="weight-cell" type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(description)+
-     '" data-assignment="'+key+'" data-pl="'+pl+'" data-base="'+weights[pl-1]+'" placeholder="'+effective+
-     '" value="'+(value ?? '')+'"'+(value===undefined?'':' data-edited')+'></td>';
+    html += '<td class="cell" data-pl="'+pl+'"><input class="weight-cell" type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(description)+
+     '" data-assignment="'+key+'" data-pl="'+pl+'" data-base="'+weights[pl-1]+'"></td>';
    }
    html += '</tr>';
   }
@@ -108,28 +128,42 @@ function renderWeightEditor() {
  }
  if (!lanes.length) html += '<tbody><tr><td colspan="'+columnCount+'" class="empty">No assignments match the current filters.</td></tr></tbody>';
  scroll.innerHTML = html+'</table>';
+ paintWeightCells(scroll.querySelectorAll('.weight-cell'));
  scroll.scrollLeft=scrollLeft;
  updateRosterActions();
+}
+
+function highlightRosterPeers(cell, tables) {
+ const row=cell.closest('tr').dataset;
+ const eligible=(lane, scenario) => inBand(Number(scenario.security),Number(lane.minSec),Number(lane.maxSec));
+ for (const peer of tables.querySelectorAll('td.cell[data-pl="'+cell.dataset.pl+'"]')) {
+  const other=peer.closest('tr').dataset;
+  const sameUnit=row.pg!==undefined && other.pg!==undefined ? row.pg===other.pg : row.category===other.category;
+  if (row.slot!==other.slot || !sameUnit) continue;
+  const sameScope=row.assignment!==undefined
+   ? (other.assignment!==undefined ? row.assignment===other.assignment : eligible(row,other))
+   : (other.assignment!==undefined ? eligible(other,row) : row.security===other.security);
+  if (sameScope) peer.classList.add('peer-highlight');
+ }
 }
 
 function updateRosterActions(message) {
  const invalid = !!$('weight-grid').querySelector('[aria-invalid]');
  const count = Object.values(draft).reduce((n,cells) => n + Object.keys(cells).length, 0);
- const dirty = draftSignature()!==savedDraft || DATA.draftNeedsReview;
+ const dirty = draftSignature(draft)!==draftSignature(savedDraft) || DATA.draftNeedsReview;
  $('save-roster').disabled = rosterBusy || invalid || !dirty || !!DATA.draftError;
  $('export-roster').disabled = rosterBusy || invalid;
  if (message!==undefined) $('weight-feedback').textContent=message;
  else if (invalid) $('weight-feedback').textContent='Enter a whole number from 0 to '+maxRosterWeight.toLocaleString()+'.';
  else $('weight-feedback').textContent=DATA.draftError ||
   (DATA.draftNeedsReview?'The roster baseline changed. Review the retained edits before saving.':
-   count?(dirty? count+' changes · Unsaved draft':count+' changes · Saved draft'):dirty?'Unsaved draft':'No draft changes');
+   count?count+(count===1?' change':' changes')+(dirty?' · Unsaved draft':' · Saved draft'):dirty?'Unsaved draft':'No draft changes');
 }
 
 async function rosterAction(action) {
  rosterBusy=true;
  updateRosterActions(action==='save'?'Saving roster draft…':'Compiling roster SQL…');
  const edits = structuredClone(draft);
- const signature = draftSignature();
  let message;
  try {
   const response = await fetch('/api/rosters/'+action,{
@@ -142,8 +176,9 @@ async function rosterAction(action) {
   if (action==='save') {
    draftRevision=result.draftRevision;
    DATA.draftNeedsReview=false;
-   savedDraft=signature;
-   message=draftSignature()===signature?'Roster draft saved.':undefined;
+   savedDraft=edits;
+   paintWeightCells($('weight-grid').querySelectorAll('.weight-cell'),document.activeElement);
+   message=draftSignature(draft)===draftSignature(savedDraft)?'Roster draft saved.':undefined;
   } else {
    const url=URL.createObjectURL(new Blob([result.sql],{type:'application/sql'}));
    const link=document.createElement('a');
@@ -166,7 +201,7 @@ function initializeRosterEditor() {
  document.body.classList.add('roster-editing');
  document.querySelector('h1').textContent='Enemy Rosters';
  document.querySelector('header .sub').textContent=DATA.provenance.preparedSql
-  ? 'Prepared Enemy Difficulty weights are loaded as editable overrides.'
+  ? 'Showing weights from the prepared Enemy Difficulty roster and your draft.'
   : 'Starting weights from Official data.';
  document.querySelector('[data-view="comparison"]').textContent='Edit and compare';
  document.querySelector('[data-view="squads"]').hidden=true;
@@ -198,18 +233,15 @@ function initializeRosterEditor() {
   } else {
    (draft[assignment] ??= {})[pl]=override ?? null;
   }
-  input.toggleAttribute('data-edited',override!==undefined);
-  for (const cell of input.closest('tr').querySelectorAll('.weight-cell')) {
-   cell.placeholder=effectiveLaneWeight(assignment,Number(cell.dataset.pl),Number(cell.dataset.base));
-  }
+  paintWeightCells(input.closest('tr').querySelectorAll('.weight-cell'),input);
   renderComparison();
   updateRosterActions();
  });
  $('weight-grid').addEventListener('focusout',event => {
   const input=event.target;
   if (!input.matches('.weight-cell')) return;
-  input.value=laneOverride(input.dataset.assignment,input.dataset.pl) ?? '';
   input.removeAttribute('aria-invalid');
+  paintWeightCells([input]);
   updateRosterActions();
  });
  $('sort-roster').addEventListener('click',() => {

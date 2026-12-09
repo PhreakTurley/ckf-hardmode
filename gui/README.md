@@ -640,10 +640,13 @@ Open **Enemy Balance → Enemy Rosters**, choose a faction and pool, then enter
 raw weights for PL 1–20 beside each unit's official PL 5 HP and armor. Switch
 between unit and category comparisons or view the shipped roster and gates.
 **As shipped** and **New distributions** appear side by side on desktop, and
-the new weights update as you type. Clear any filled cell to remove its
-override. A blank cell inherits the nearest entered weight to its left in the
-same row. Blanks before the first entered weight use the Official weight for
-their level. Enter zero to remove the assignment until the next entered weight.
+the new weights update as you type. Edit weights shows the effective weight at
+each level. Teal marks an explicit or inherited modification, and a purple
+stripe marks a pending change from the saved draft. Hover over or focus a
+weight to outline its matching cells across the editor and comparisons.
+Clear a cell to remove its override. It then shows the nearest override to its
+left or the Official weight for its level. Enter zero to remove the assignment
+until the next override.
 Select **Sort by introduction** to order each slot by the first PL with a
 positive weight, including draft edits. The faction’s Basic unit wins ties.
 
