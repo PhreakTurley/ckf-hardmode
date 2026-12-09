@@ -47,6 +47,9 @@ body.roster-editing{padding:12px 14px 24px;color-scheme:dark;--bg:#14161a;--surf
 #weight-editor thead th:first-child{background:var(--surface-2);z-index:3}
 #weight-editor tbody th{min-width:190px;max-width:300px}
 #weight-editor .section-row th{background:var(--surface-2)}
+.weight-assignment{display:flex;align-items:center;gap:8px}
+.weight-assignment .row-reset{padding:2px 5px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);color:var(--ink);font-size:11px}
+.weight-assignment .row-reset:disabled{opacity:.5;cursor:default}
 #weight-editor .weight-cell{width:3.25em;min-height:28px;text-align:center;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--ink)}
 #weight-editor .weight-cell::placeholder{color:var(--muted);opacity:1}
 #weight-editor{--weight-modified-bg:#173f48;--weight-modified-ink:#9ce8ea;--weight-pending:#d9b4fe}

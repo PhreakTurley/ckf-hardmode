@@ -29,6 +29,15 @@ function laneOverride(key, pl, edits=draft) {
  return change===undefined ? preparedOverrides[key]?.[pl] : change ?? undefined;
 }
 
+function setLaneOverride(key, pl, value) {
+ if (value!==preparedOverrides[key]?.[pl]) {
+  (draft[key] ??= {})[pl]=value ?? null;
+ } else if (draft[key]) {
+  delete draft[key][pl];
+  if (!Object.keys(draft[key]).length) delete draft[key];
+ }
+}
+
 function effectiveLaneWeight(key, pl, startingWeight, edits=draft) {
  for (let level=pl;level>=NEW_PLS[0];level--) {
   const value=laneOverride(key,level,edits);
@@ -90,6 +99,11 @@ function paintWeightCells(cells, activeInput=null) {
  }
 }
 
+function paintWeightRow(row, activeInput=null) {
+ paintWeightCells(row.querySelectorAll('.weight-cell'),activeInput);
+ row.querySelector('.row-reset').disabled=!NEW_PLS.some(pl=>laneOverride(row.dataset.assignment,pl)!==undefined);
+}
+
 function renderWeightEditor() {
  const {old,base} = comparisonContext();
  const lanes = rosterLanes(old,base)
@@ -115,8 +129,10 @@ function renderWeightEditor() {
    const unit = DATA.units[row.MonsterType];
    const label = assignmentLabel(row);
    html += '<tr data-assignment="'+key+'" data-pg="'+row.MonsterType+'" data-category="'+faction().categories[row.MonsterType]+
-    '" data-slot="'+slot+'" data-min-sec="'+row.MinSecLevel+'" data-max-sec="'+row.MaxSecLevel+'"><th scope="row">'+
-    esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></th>'+stats(row.MonsterType);
+    '" data-slot="'+slot+'" data-min-sec="'+row.MinSecLevel+'" data-max-sec="'+row.MaxSecLevel+'"><th scope="row"><div class="weight-assignment">'+
+    '<button type="button" class="row-reset" aria-label="'+esc('Reset '+unit.name+', slot '+slot+', '+label)+
+    '" title="Clear all overrides in this row, including hidden power levels. Pending until Save.">reset</button>'+
+    '<span>'+esc(unit.name)+'<span class="weapon-class">'+esc(label)+' · PG '+row.MonsterType+'</span></span></div></th>'+stats(row.MonsterType);
    for (const pl of levels) {
     const description = unit.name+', slot '+slot+', '+label+', PL '+pl;
     html += '<td class="cell" data-pl="'+pl+'"><input class="weight-cell" type="text" inputmode="numeric" autocomplete="off" aria-label="'+esc(description)+
@@ -128,7 +144,7 @@ function renderWeightEditor() {
  }
  if (!lanes.length) html += '<tbody><tr><td colspan="'+columnCount+'" class="empty">No assignments match the current filters.</td></tr></tbody>';
  scroll.innerHTML = html+'</table>';
- paintWeightCells(scroll.querySelectorAll('.weight-cell'));
+ scroll.querySelectorAll('tr[data-assignment]').forEach(row=>paintWeightRow(row));
  scroll.scrollLeft=scrollLeft;
  updateRosterActions();
 }
@@ -223,17 +239,8 @@ function initializeRosterEditor() {
    return;
   }
   input.removeAttribute('aria-invalid');
-  const prepared = preparedOverrides[assignment]?.[pl];
-  const override = raw ? value : undefined;
-  if (override===prepared) {
-   if (draft[assignment]) {
-    delete draft[assignment][pl];
-    if (!Object.keys(draft[assignment]).length) delete draft[assignment];
-   }
-  } else {
-   (draft[assignment] ??= {})[pl]=override ?? null;
-  }
-  paintWeightCells(input.closest('tr').querySelectorAll('.weight-cell'),input);
+  setLaneOverride(assignment,pl,raw ? value : undefined);
+  paintWeightRow(input.closest('tr'),input);
   renderComparison();
   updateRosterActions();
  });
@@ -242,6 +249,15 @@ function initializeRosterEditor() {
   if (!input.matches('.weight-cell')) return;
   input.removeAttribute('aria-invalid');
   paintWeightCells([input]);
+  updateRosterActions();
+ });
+ $('weight-grid').addEventListener('click',event => {
+  const button=event.target.closest('.row-reset');
+  if (!button || button.disabled) return;
+  const row=button.closest('tr');
+  for (const pl of NEW_PLS) setLaneOverride(row.dataset.assignment,pl,undefined);
+  paintWeightRow(row);
+  renderComparison();
   updateRosterActions();
  });
  $('sort-roster').addEventListener('click',() => {

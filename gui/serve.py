@@ -5207,6 +5207,11 @@ def default_static_source():
     return None
 
 
+def _roster_draft_revision(state):
+    # Preserve the nanosecond timestamp across a browser JSON round trip.
+    return ':'.join(map(str, state)) if state else None
+
+
 class App:
     def __init__(self, settings, token, static_source=None):
         self.settings = settings
@@ -5241,7 +5246,7 @@ class App:
             state = modkit.state(path)
             prepared = roster_export.prepared_overrides(data)
             data.update(token=self.token, draft={}, preparedOverrides=prepared, draftTarget=str(path),
-                        draftRevision=list(state) if state else None)
+                        draftRevision=_roster_draft_revision(state))
             if state:
                 try:
                     saved = json.loads(path.read_text(encoding='utf-8'))
@@ -5272,12 +5277,12 @@ class App:
             if not path.parent.is_dir():
                 raise ValueError('Choose the game configuration directory before saving the roster draft.')
             current = modkit.state(path)
-            if (list(current) if current else None) != payload.get('draftRevision'):
+            if _roster_draft_revision(current) != payload.get('draftRevision'):
                 raise ValueError('The roster draft changed on disk. Reload Enemy Rosters before saving.')
             saved = {'format': 2, 'basis': data['basis'], 'edits': edits}
             content = (json.dumps(saved, indent=2, sort_keys=True) + '\n').encode('utf-8')
             modkit.commit_files({path: content}, {path: current}, sources)
-            return {'draftRevision': list(modkit.state(path))}
+            return {'draftRevision': _roster_draft_revision(modkit.state(path))}
 
     def api_data_status(self):
         path = static_data.database_path(self.data_source())

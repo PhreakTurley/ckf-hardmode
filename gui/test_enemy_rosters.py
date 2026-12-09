@@ -1,9 +1,12 @@
 """Roster SQL round trips against the shipped member-reader predicate."""
 from collections import Counter
+import json
+from pathlib import Path
 import sqlite3
+from tempfile import TemporaryDirectory
 import unittest
 
-from serve import enemy_rosters, roster_export
+from serve import App, enemy_rosters, roster_export
 
 MEMBER_FIELDS = enemy_rosters.MEMBER_FIELDS
 ID = roster_export.ID
@@ -126,6 +129,28 @@ class EnemyRosterTests(unittest.TestCase):
         edits = {key: {'5': 2, '8': 3}}
         self.assertEqual(roster_export.upgrade_draft(edits, prepared),
                          {key: {'5': 2, '7': None, '8': 3}})
+
+    def test_repeated_draft_saves_keep_an_exact_revision_and_refuse_a_stale_one(self):
+        data = model(self.shipped, self.shipped)
+        data.update(basis=['test-database', None], editor=True)
+        key = roster_export.lane_key(self.shipped[0])
+        app = App({}, 'test', static_source=False)
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / 'ckf.enemy-rosters.json'
+            app.roster_context = lambda: (data, self.shipped, self.shipped, target, {})
+            payload = dict(basis=data['basis'], draftTarget=str(target), draftRevision=None,
+                           edits={key: {'7': 42}})
+            first = app.roster_action('save', payload)['draftRevision']
+            self.assertIsInstance(first, str)
+            page = app.roster_page().decode('utf-8')
+            rendered, _ = json.JSONDecoder().raw_decode(page.split('const DATA = ', 1)[1])
+            self.assertEqual(rendered['draftRevision'], first)
+            payload.update(draftRevision=first, edits={})
+            second = app.roster_action('save', payload)['draftRevision']
+            self.assertNotEqual(second, first)
+            with self.assertRaisesRegex(ValueError, 'draft changed on disk'):
+                app.roster_action('save', payload)
+            self.assertEqual(json.loads(target.read_bytes())['edits'], {})
 
     def test_invalid_keys_and_values_are_refused(self):
         data = model(self.shipped, self.shipped)

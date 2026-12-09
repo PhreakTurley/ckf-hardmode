@@ -646,7 +646,9 @@ stripe marks a pending change from the saved draft. Hover over or focus a
 weight to outline its matching cells across the editor and comparisons.
 Clear a cell to remove its override. It then shows the nearest override to its
 left or the Official weight for its level. Enter zero to remove the assignment
-until the next override.
+until the next override. Use **reset** beside the unit name to clear every
+override in that row, including hidden power levels. The reset stays pending
+until **Save roster draft**.
 Select **Sort by introduction** to order each slot by the first PL with a
 positive weight, including draft edits. The faction’s Basic unit wins ties.
 
