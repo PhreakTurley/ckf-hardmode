@@ -114,7 +114,8 @@ def hub_entries(rows):
     pools = groups(rows['Backstory'], 'BackstoryGroup')
     available, unfinished = {}, []
     for block in rows['Block']:
-        if not (block['GroupId'] or '').startswith('B_UHUB_Recruit_'):
+        group = block['GroupId'] or ''
+        if not group.startswith('B_UHUB_Recruit_') or group == 'B_UHUB_Recruit_Types':
             continue
         setup = sorted(setups[block['PostConditionGroup']], key=lambda r: r['JsonId'])
         main = next((r for r in setup if r['ConditionType'] == 'AddCharacter'

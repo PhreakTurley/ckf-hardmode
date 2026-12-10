@@ -69,11 +69,6 @@ ORIGIN_CASTING = (
     ('Dialog', 'D_SynDebts_Intro', 5, 'PTG_JobMem_Soldier', 'PTG_JobMem_Combat'),
     ('Dialog', 'D_SynDebts_Intro', 6, 'PTG_JobMem_Gunslinger', None),
 )
-HUB_SYNDICATE_CASTS = {
-    291: 'SN_Recruit_Vanguard_Betray',
-    297: 'SN_Recruit_Sword_WeaponDev',
-    301: 'SN_Recruit_Sniper_Retired',
-}
 STARTING_GROUPS = [
     {'slot': 3, 'name': 'Vanguard / Agent EX', 'deploys': True},
     {'slot': 4, 'name': 'Hacker / Wireghost', 'deploys': False},
@@ -194,20 +189,6 @@ def origin_casting_sql():
     return statements
 
 
-def hub_syndicate_repairs(rows):
-    return {row['StoryMatchId']: row['GroupId'] for row in rows
-            if HUB_SYNDICATE_CASTS.get(row['StoryMatchId']) == row['GroupId']
-            and row['TagReq1'] == 'Faction_Syndicate'}
-
-
-def hub_syndicate_sql(repairs):
-    return [
-        "UPDATE StoryMatch SET TagReq1='Faction_Syndicates' "
-        f"WHERE StoryMatchId={identity} AND GroupId={literal(group)} AND TagReq1='Faction_Syndicate';"
-        for identity, group in sorted(repairs.items())
-    ]
-
-
 def emit_stealth_contact_repair(stories, backstories, document, add, condition):
     absent = mod_id('Pre_StealthContactsAbsent')
     contacts = []
@@ -266,12 +247,6 @@ def build(database, document=None):
         for table in ('Backstory', 'StoryMatch', 'Tag'):
             columns[table] = [c[1] for c in data.schema[table]]
         rows = official_rows(data, (*KEYS, 'Trait', 'ContactBackstory'))
-        syndicate_repairs = hub_syndicate_repairs(rows['StoryMatch'])
-        # The starter stories clone these matches. Correct the inputs as well as
-        # the existing Hub rows so both normal entry points use the same tag.
-        for row in rows['StoryMatch']:
-            if row['StoryMatchId'] in syndicate_repairs:
-                row['TagReq1'] = 'Faction_Syndicates'
         backstories = {r['BackstoryId']: r for r in rows['Backstory']}
         contacts = {r['ContactBackstoryId']: r for r in rows['ContactBackstory']}
         locale = data.locale
@@ -530,7 +505,6 @@ def build(database, document=None):
                f'WHERE NOT EXISTS (SELECT 1 FROM {quote(table)} WHERE {where});'
                for table, cols, row, where in authored]
         sql.extend(origin_casting_sql())
-        sql.extend(hub_syndicate_sql(syndicate_repairs))
         source = {'Metadata': {'Name': 'Hire Everyone', 'StartingId': BASE},
                   'RawSQL': sql, 'RawText': {'Generic': texts}}
         return source, added, {'roster': roster, 'excludedUnfinished': sorted(disabled),
@@ -561,9 +535,7 @@ def verify_namespace(rows):
 def verify(database, sql_bytes, text_bytes, expected, source_text, document=None):
     verify_namespace(expected)
     with StaticData(database) as original, closing(sqlite3.connect(':memory:')) as memory:
-        origin_casting = origin_casting_sql()
-        syndicate_casting = hub_syndicate_sql(hub_syndicate_repairs(official_rows(original, ('StoryMatch',))['StoryMatch']))
-        casting = origin_casting + syndicate_casting
+        casting = origin_casting_sql()
         additions, *edits = sql_bytes.decode('utf-8-sig').rstrip('\r\n').rsplit('\n', len(casting))
         if [line.removesuffix('\r') for line in edits] != casting:
             raise ValueError('Packaged casting edits differ from the reviewed statements')
@@ -645,8 +617,7 @@ def verify(database, sql_bytes, text_bytes, expected, source_text, document=None
             if r['ConditionType'] == 'StoryMatch' and r['ConditionKey'] not in matches:
                 raise ValueError('Missing casting group: ' + r['ConditionKey'])
         verify_policy(memory, document, parsed)
-    return {'status': 'PASS', 'otherNativeRowsUnchanged': True, 'originCastingEdits': len(origin_casting),
-            'syndicateCastingEdits': len(syndicate_casting),
+    return {'status': 'PASS', 'otherNativeRowsUnchanged': True, 'originCastingEdits': len(casting),
             'repeatApplication': 'PASS',
             'addedRows': {t: len(rs) for t, rs in expected.items()},
             'localizationKeys': len(parsed), 'gameplay': 'NOT RUN: review before a game session'}
@@ -847,20 +818,30 @@ def selftest(database):
     with StaticData(database) as original, closing(sqlite3.connect(':memory:')) as memory:
         original.connection.backup(memory)
         memory.executescript(sql_bytes.decode())
-        casts = memory.execute("""SELECT StoryMatchId, GroupId, TagReq1 FROM StoryMatch
-            WHERE StoryMatchId IN (291, 297, 301, 567353, 567402, 567546) ORDER BY StoryMatchId""").fetchall()
-        expected_casts = [(291, 'SN_Recruit_Vanguard_Betray'), (297, 'SN_Recruit_Sword_WeaponDev'),
-                          (301, 'SN_Recruit_Sniper_Retired'), (567353, 'SM_Finish_4004_1_HireEveryone'),
-                          (567402, 'SM_Finish_4005_1_HireEveryone'), (567546, 'SM_Finish_4009_1_HireEveryone')]
-        if casts != [(identity, group, 'Faction_Syndicates') for identity, group in expected_casts]:
-            raise AssertionError('Hub and Finish Backstory sponsor tags differ from the reviewed rows')
+        for native, starter in ((291, 567353), (297, 567402), (301, 567546)):
+            select = 'SELECT TagReq1 FROM StoryMatch WHERE StoryMatchId=?'
+            shipped = original.connection.execute(select, (native,)).fetchone()
+            if not shipped or any(memory.execute(select, (identity,)).fetchone() != shipped
+                                  for identity in (native, starter)):
+                raise AssertionError(f'Hub and Finish Backstory sponsor tags differ from the shipped row {native}')
         mission_casts = 'SELECT * FROM StoryMatch WHERE StoryMatchId IN (96, 175) ORDER BY StoryMatchId'
         if memory.execute(mission_casts).fetchall() != original.connection.execute(mission_casts).fetchall():
             raise AssertionError('Hire Everyone changed mission casting')
-    passed = ['origin and Syndicate sponsor casting, additive scope, pointers, slots, duplicate guards, and repeat application']
+        traits = original.connection.execute('''SELECT BlockId, PostState3 FROM Block
+            WHERE BlockId IN (305908, 305909, 305910) ORDER BY BlockId''').fetchall()
+        starter_traits = memory.execute('''SELECT BlockId, PostState3 FROM Block
+            WHERE GroupId='B_Finish_305900_Traits_HireEveryone' ORDER BY BlockId''').fetchall()
+        if len(traits) != 3 or [tag for _, tag in starter_traits] != [tag for _, tag in traits]:
+            raise AssertionError('Deserter starter choices differ from the shipped trait set')
+        native_id, _ = traits[0]
+        starter_id, _ = starter_traits[0]
+        if source['RawText']['Generic'][f'BlockDesc.{starter_id}'] != original.locale[f'BlockDesc.{native_id}']:
+            raise AssertionError('Deserter starter text differs from the shipped first trait choice')
+    passed = ['origin casting, shipped sponsor tags and Deserter traits, additive scope, pointers, slots, duplicate guards, and repeat application']
     for name, operation in [
         ('native UPDATE refused', 'UPDATE Backstory SET NewGame=0 WHERE BackstoryId=22;'),
         ('unreviewed dialogue UPDATE refused', 'UPDATE Dialog SET ActorId=\'PCP_Face\' WHERE DialogId=3380;'),
+        ('native sponsor UPDATE refused', "UPDATE StoryMatch SET TagReq1='Faction_Syndicates' WHERE StoryMatchId=291;"),
         ('native DELETE refused', 'DELETE FROM Backstory WHERE BackstoryId=22;'),
         ('unrelated INSERT refused', 'INSERT INTO Rule (RuleId) VALUES (567000);')]:
         try:

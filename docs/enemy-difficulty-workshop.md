@@ -26,12 +26,6 @@ the installed Data Parser declaration, and live armor inputs under
 - all authored fields in `ArmorModel.csv`;
 - only `ArmorTypeId` from `MonsterTypeModel.csv`.
 
-The exporter also corrects Syndicate tag requirements in proc-gen mission and
-Ward War casting. The repairs only write `StoryMatch.TagReq1`. Developer Mode
-still gates the two development templates. [measured] `Official/data.db`,
-`StoryMatch` groups `Match_PGenTreaty_*` and `Match_EraWW_EndLZ`, and `Block`
-rows with `PreConditionGroup = 'Pre_DevOnly'`.
-
 Build the roster input with `ckf-enemy-scaling/scripts/build_overlays.py` before
 exporting. Its policy, builder, planner, prepared SQL/locale and receipt hashes
 are included in Enemy Difficulty's provenance. The roster input owns only

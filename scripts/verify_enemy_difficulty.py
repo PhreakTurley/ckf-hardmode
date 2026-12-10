@@ -1,8 +1,7 @@
 """Independently verify enemy armor, PL1-20 rosters and surgical corrections.
 
 Every official row is compared with an independently evaluated target. The
-verifier checks armor, the roster policy, Rule82, the live surgical document,
-and the reviewed Syndicate casting requirements.
+verifier checks armor, the roster policy, Rule82, and the live surgical document.
 """
 from __future__ import annotations
 
@@ -20,8 +19,7 @@ import sqlite3
 
 from static_data import StaticData, DEFAULT_DB, quote, integer_text
 from export_enemy_difficulty import (CONFIG, PROJECT, FIXES_FILE, ROSTER_ROOT, roster_module,
-                                    FIRST_ARMOR_ID, FIRST_ROSTER_ID, LAST_ENEMY_ID, security_card_descriptions,
-                                    SYNDICATE_MISSION_CASTS)
+                                    FIRST_ARMOR_ID, FIRST_ROSTER_ID, LAST_ENEMY_ID, security_card_descriptions)
 
 
 def require(condition, message):
@@ -175,16 +173,7 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 "MonsterTalent": {"TargetEffect", "MonsterTalentGroup"},
             }
             permitted_columns, inserted_tables, seen_updates = defaultdict(set), {"Armor", "MonsterGroupMember"}, set()
-            group_column, tag_column = (next(c[0] for c in db.schema["StoryMatch"] if c[1] == name)
-                                        for name in ("GroupId", "TagReq1"))
-            expected_casts = []
-            for row in before["StoryMatch"]:
-                if row[group_column] in SYNDICATE_MISSION_CASTS and row[tag_column] == "Faction_Syndicate":
-                    row = row[:tag_column] + ("Faction_Syndicates",) + row[tag_column + 1:]
-                    counts["syndicate_casting_rows"] += 1
-                expected_casts.append(row)
-            if counts["syndicate_casting_rows"]:
-                permitted_columns["StoryMatch"].add("TagReq1")
+
             def check_numeric(spec):
                 for value in spec['set'].values():
                     require(type(value) in (int, float) and math.isfinite(value), 'Non-numeric surgical value')
@@ -257,9 +246,8 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                     counts["exact_owned_rows"] += 1
             for row in raw_rows("Armor"):
                 require(tuple(exact_armor[row[0]].values()) == row, f"Raw armor row mismatch: {row[0]}")
-            require(raw_rows("StoryMatch") == expected_casts, "Syndicate casting rows differ from the reviewed scope")
             for t in db.schema:
-                if t not in kinds and t != "StoryMatch":
+                if t not in kinds:
                     require(raw_rows(t) == before[t], "Unowned table changed: " + t)
                     counts["unchanged_tables"] += 1
             card_text = security_card_descriptions(db.locale)

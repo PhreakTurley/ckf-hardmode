@@ -6,13 +6,11 @@ DESERTER_GREETING = (
 )
 
 REPLACEMENTS = {
-    'BlockDesc.305908': 'I learned <style=DialogTerm>Careful Precision</style> on overwatch. One shot has to count.',
     'BlockDesc.305909': "I'm a <style=DialogTerm>Professional</style>. I run the checks even when the plan falls apart.",
     'BlockDesc.305910': "I'm <style=DialogTerm>Secretive</style>. New name, no records, no trail.",
     'BlockDesc.305912': 'I copied flight logs that lead to a <style=DialogTerm>Shadow Site</style>.',
     'BlockDesc.305913': 'I shut down my military-grade <style=DialogTerm>HotMesh Linker</style> before I ran.',
     'BlockDesc.305914': 'I brought three stolen <style=DialogTerm>Drone Module Blueprints</style> for the crew.',
-    'Dialog.D_Recruit_DronePilot_Deserter_Trait1.1': "They docked our pay for missed shots. I learned to wait.",
     'Dialog.D_Recruit_DronePilot_Deserter_Trait2.1': 'Preflight, comms, fallback route. Same routine on every job.',
     'Dialog.D_Recruit_DronePilot_Deserter_Trait3.1': "Keep my old name to yourself and I'll keep your secrets too.",
     'Dialog.D_Recruit_DronePilot_Deserter_PreTag.1': 'One of our jobs might take us up against McKellen. Can you handle that?',
