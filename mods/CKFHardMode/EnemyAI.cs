@@ -38,6 +38,8 @@ namespace CKFHardMode
             InitFix(harmony, "team-bonuses", TeamBonuses.Init);
             InitFix(harmony, "matrix-lockdown", MatrixLockdown.Init);
             InitFix(harmony, "patrol", EnemyPatrol.Init);
+            InitFix(harmony, "witness-reports", CombatVisibility.InitWitnessReports);
+            InitFix(harmony, "pet-recovery", CombatVisibility.InitPetRecovery);
 
             var ai = RequireType("RPG.Control.AIController");
             canMove = RequireMethod(ai, "CanMove");
