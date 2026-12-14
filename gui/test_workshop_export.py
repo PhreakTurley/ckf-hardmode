@@ -63,11 +63,18 @@ class WorkshopSettingsTests(unittest.TestCase):
         self.assertEqual(settings['partySizeProjectDir'], custom)
         self.assertEqual(settings['hireEveryoneProjectDir'], '')
 
-    def test_talent_refresh_uses_the_selected_project_contract(self):
+    def test_talent_refresh_uses_the_installed_contract_for_relocated_projects(self):
         name = self.projects['modkitProjectDir']
         self.create_project(self.current, name)
-        contract = self.current / 'config.json'
+        (self.current / 'config.json').write_bytes(b'{"stale":true}')
+        engine = self.legacy.parent
+        dll = engine / serve.modkit.PARSER_DLL
+        dll.parent.mkdir(parents=True)
+        dll.touch()
+        contract = engine / serve.modkit.PARSER_SCHEMA
+        contract.parent.mkdir(parents=True)
         contract.write_bytes(b'{}')
+        self.enterContext(patch.object(serve.modkit, 'DEFAULT_UPLOADER_DIR', engine))
         project = self.root / 'source'
         config = self.root / 'config'
         config.mkdir()
@@ -88,9 +95,10 @@ class WorkshopSettingsTests(unittest.TestCase):
         self.assertEqual([call.kwargs['parser_config'] for call in exporter.build_export.call_args_list],
                          [contract, contract])
 
-        app.settings['modkitProjectDir'] = str(self.legacy / name)
+        app.catalog_sha = None
+        contract.unlink()
         app.refresh_talent_catalog()
-        self.assertIn(str(self.legacy / 'config.json'), app.catalog_error)
+        self.assertIn(str(contract), app.catalog_error)
 
 
 class WorkshopExportTests(unittest.TestCase):

@@ -19,7 +19,7 @@ def send(config_dir, project_dir, database=None, expect=None, *, title, filename
         raise ValueError('Choose the initialized mod folder beside its .workshop.json.')
     tuning = config / filename
     database_path = static_data.database_path(database)
-    contract_path = project.parent / 'config.json'
+    contract_path = modkit.parser_contract(project)
     inputs = {p: modkit.state(p) for p in (tuning, database_path, contract_path, metadata)}
     workshop, install_inputs = modkit.steam_workshop.local_install_target(project, modkit.state)
     inputs.update(install_inputs)

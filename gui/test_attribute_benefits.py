@@ -192,8 +192,11 @@ class AttributeBenefitsTests(unittest.TestCase):
             (Path(config) / pb.FILE).write_bytes(pb.encode(doc))
             data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
             content = modkit.workshop_content_dir(engine)
-            files, _ = modkit.prepare_parser(data, content / 'Unused', content / 'config.json')
-            self.assertEqual(json.loads(files['en-US.json']), {
+            project = content / 'Unused'
+            files, _ = modkit.prepare_parser(data, project, modkit.parser_contract(project))
+            localized = json.loads(files['en-US.json'])
+            self.assertEqual(localized, json.loads(data)['RawText']['Generic'])
+            expected = {
                 'Effect.311.AttributeDesc': '+1% Evasion per 2 Reaction\n+1% Move Speed per 2 Reaction\n+1 Initiative per 4 Reaction',
                 'Effect.324.AttributeDesc': '',
                 'MatrixEffect.330.AttributeDesc': '+1 Matrix AP per 1 Tech\n+1 Cyberdeck Armor per 4 Tech',
@@ -203,7 +206,8 @@ class AttributeBenefitsTests(unittest.TestCase):
                 'Job.Effects.SpecialCodes.FaceHackLeverageBasic': 'up to 8 new or upgraded Leverages for the selected mission',
                 'Job.Effects.SpecialCodes.FaceFieldLeverage1': 'capacity for 3 more Leverage upgrades',
                 'Job.Effects.SpecialCodes.FaceFieldLeverage5': 'Hype Booster Leverage plus 1 bonus Room Token',
-                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token'})
+                'Job.Effects.SpecialCodes.FaceHackLeverage6': 'Inject Blueprints plus 1 bonus Room Token'}
+            self.assertEqual({key: localized[key] for key in expected}, expected)
             db = sqlite3.connect(':memory:')
             try:
                 source.connection.backup(db)

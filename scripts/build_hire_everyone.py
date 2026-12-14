@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT / 'gui'))
 from static_data import StaticData, DEFAULT_DB, database_path, quote
-from modkit import commit_files, payload_paths, state, prepare_parser, steam_workshop
+from modkit import commit_files, parser_contract, payload_paths, state, prepare_parser, steam_workshop
 import hire_backstories
 import hire_backstory_copy
 from hire_backstories import FIRST_ID as BASE, LAST_ID, mod_id
@@ -794,7 +794,7 @@ def send(config_dir, project_dir, database=None, expect=None):
     workshop, inputs = steam_workshop.local_install_target(project, state)
     database = database_path(database)
     tuning = config / FILE
-    contract = project.parent / 'config.json'
+    contract = parser_contract(project)
     inputs.update({p: state(p) for p in (database, database.parent / 'en-US.json', tuning, contract)})
     if expect is not None:
         for key, path in ((FILE, tuning), ('@official-data.db', database)):
@@ -930,7 +930,7 @@ def main():
     if args.selftest:
         print(json.dumps({'status': 'PASS', 'checks': selftest(args.data)}, indent=2))
         return
-    schema = MODKIT / 'CyberKnightsModkit_Data/StreamingAssets/config.json'
+    schema = parser_contract(UPLOADER)
     watched = [args.data, args.data.parent / 'en-US.json', Path(__file__), Path(hire_backstories.__file__),
                Path(hire_backstory_copy.__file__), schema, args.config / FILE]
     inputs = {p: state(p) for p in watched}

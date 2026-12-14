@@ -105,8 +105,6 @@ class HireEveryoneTests(unittest.TestCase):
             project = root / 'WorkshopContent/HireEveryone'
             (project / 'upload_content').mkdir(parents=True)
             workshop = registered_project(root, project, '1001')
-            contract = 'CyberKnightsModkit_Data/StreamingAssets/config.json'
-            (project.parent / 'config.json').write_bytes((hire.MODKIT / contract).read_bytes())
             app = serve.App({'configDirOverride': str(config), 'hireEveryoneProjectDir': str(project)},
                             'test', static_source=hire.DEFAULT_DB)
             loaded = app.api_model(editor=True)

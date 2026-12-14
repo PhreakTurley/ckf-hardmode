@@ -5308,12 +5308,8 @@ class App:
         project = self.settings.get('talentProjectDir')
         config = Path(config_dir_for(self.settings))
         modkit_project = self.settings.get('modkitProjectDir')
-        if modkit_project:
-            workshop = Path(modkit_project).parent
-        else:
-            uploader = Path(self.settings.get('gameDir') or default_game_dir()).parent / modkit.UPLOADER_NAME
-            workshop = modkit.workshop_content_dir(uploader)
-        parser_config = workshop / 'config.json'
+        uploader = Path(self.settings.get('gameDir') or default_game_dir()).parent / modkit.UPLOADER_NAME
+        parser_config = modkit.parser_directory(modkit_project, uploader=uploader) / modkit.PARSER_SCHEMA
         signature = (digest, project, config, parser_config)
         if signature == self.catalog_sha:
             return

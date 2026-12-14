@@ -28,7 +28,7 @@ NODE_TUNING = ('BuyCost', 'MaxCharges', 'RechargeTurns', 'TurnMaxUses',
                'TalentDamage', 'TalentCount', 'TalentAp', 'TalentLimit')
 ATTRIBUTES = ('AttStrong', 'AttFast', 'AttWill', 'AttTech')
 # Numeric Effect fields declared by the installed Modkit parser's
-# WorkshopContent/config.json, excluding its key and text asset fields.
+# Mod Uploader schema, excluding its key and text asset fields.
 # Keep attributes first; the captured dump checks these authored declarations.
 EFFECT_TUNING = ATTRIBUTES + (
     'MaxHitPoints', 'MinLoyalty', 'WoundRes', 'StressRes', 'DeathSave', 'DumpShockRes',
@@ -293,7 +293,7 @@ def semantics(data):
 
 def complete(config, dump, project, parser_config=None):
     if parser_config is None:
-        parser_config = modkit.workshop_content_dir() / 'config.json'
+        parser_config = modkit.parser_contract()
     contract_state = modkit.state(parser_config)
     if contract_state is None:
         raise FileNotFoundError('Mod Uploader parser contract is missing: ' + str(parser_config))
@@ -359,6 +359,6 @@ if __name__ == '__main__':
     ap.add_argument('--data', '--dump', dest='dump', type=Path, default=static_data.DEFAULT_DB,
                     help='static content DB; explicit CSV captures remain supported')
     ap.add_argument('--project', type=Path, required=True)
-    ap.add_argument('--parser-config', type=Path, help='override the Mod Uploader WorkshopContent/config.json path')
+    ap.add_argument('--parser-config', type=Path, help='override the installed Mod Uploader schema path')
     args = ap.parse_args()
     print(json.dumps(complete(args.config, args.dump, args.project, args.parser_config), indent=2))

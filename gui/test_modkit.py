@@ -34,7 +34,12 @@ class PlayerExportTests(unittest.TestCase):
         self.registration = self.workshop.parents[2] / 'appworkshop_1021210.acf'
         self.registration.write_text('"AppWorkshop" { "appid" "1021210" '
             '"WorkshopItemsInstalled" { "3814427009" { "size" "1" } } }')
-        self.contract = self.mod.parent / 'config.json'
+        engine = self.mod.parent.parent
+        dll = engine / modkit.PARSER_DLL
+        dll.parent.mkdir(parents=True)
+        dll.touch()
+        self.contract = engine / modkit.PARSER_SCHEMA
+        self.contract.parent.mkdir(parents=True)
         self.contract.write_bytes(b'{}')
         for path, content in {
             self.project / 'scripts/export_talent_balance.py': b'# synthetic exporter',
@@ -169,12 +174,23 @@ class PlayerExportTests(unittest.TestCase):
 class InstalledParserTests(unittest.TestCase):
     def test_prepared_bytes_survive_temporary_directory_cleanup(self):
         engine = modkit.DEFAULT_UPLOADER_DIR
-        if not (engine / 'CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll').is_file() or not shutil.which('pwsh'):
+        if not (engine / modkit.PARSER_DLL).is_file() or not shutil.which('pwsh'):
             self.skipTest('Installed Modkit parser and PowerShell 7 unavailable')
-        content = modkit.workshop_content_dir(engine)
-        files, inputs = modkit.prepare_parser(
-            b'{"Rule":[{"RuleId":83,"Value":6,"SQL":"update"}]}',
-            content / 'Unused', content / 'config.json')
+        with tempfile.TemporaryDirectory() as directory:
+            content = Path(directory) / 'WorkshopContent'
+            content.mkdir()
+            project = content / 'Unused'
+            contract = modkit.parser_contract(project)
+            stale = json.loads(contract.read_bytes())
+            stale['Mission']['aliases']['Type'] = 'MissionTypeId'
+            project_schema = content / 'config.json'
+            project_schema.write_text(json.dumps(stale), encoding='utf-8')
+            data = b'{"Rule":[{"RuleId":83,"Value":6,"SQL":"update"}]}'
+            with self.assertRaisesRegex(ValueError, 'alias "Type" points at primary-key field'):
+                modkit.prepare_parser(data, project, project_schema)
+            files, inputs = modkit.prepare_parser(data, project, contract)
+            self.assertIn(engine / modkit.PARSER_SCHEMA, inputs)
+            self.assertNotIn(project_schema, inputs)
         self.assertEqual(files['data.sql'].decode('utf-8-sig').strip(), 'UPDATE Rule SET Value=6 WHERE RuleId=83;')
         self.assertEqual(json.loads(files['en-US.json']), {})
         self.assertTrue(all(modkit.state(path) == expected for path, expected in inputs.items()))

@@ -188,8 +188,9 @@ the config, checks source and destination fingerprints before replacement,
 verifies the written bytes, and rolls back its own completed replacements if
 that mod's handoff fails. Earlier successful mods remain updated. A conflicting
 Modkit manifest is refused for review.
-The handoff reads the selected project's `WorkshopContent/config.json`, converts
-mapped enum numbers to the parser's named values, and validates the final native
+The handoff reads the schema shipped with the installed Mod Uploader parser
+at `CyberKnightsModkit_Data/StreamingAssets/config.json`, converts mapped enum
+numbers to the parser's named values, and validates the final native
 records against its field, type and value-mapping declarations. Unknown or
 ambiguous mappings refuse the handoff before replacing any output. The contract
 is fingerprinted with the other inputs and its hash is recorded in provenance.
@@ -622,9 +623,8 @@ request opens a fresh read transaction. While the editor is open, it checks for
 replacement every 20 seconds and reloads clean working copies. Pending edits
 are preserved with a warning; saves and exports refuse changed fingerprints.
 Talent catalogs refresh through `talent_catalog.complete` when the database or
-selected Modkit contract path changes. The refresh checks that exported assignments
-stay the same using `config.json` beside the selected Player Balance Modkit folder.
-Without a selection, it uses the standard Mod Uploader WorkshopContent directory.
+parser contract path changes. The refresh checks that exported assignments
+stay the same using the same installed parser schema as the Workshop handoff.
 A failed refresh reports its reason.
 An absent, corrupt or incompatible database shows a warning instead of a stale
 catalog. No encrypted game/save database is used.

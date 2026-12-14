@@ -44,10 +44,7 @@ class PartySizeTests(unittest.TestCase):
         self.metadata = self.project.parent / 'IncreasedPartySize.workshop.json'
         self.workshop = registered_project(self.root, self.project, '1001')
         self.metadata_bytes = self.metadata.read_bytes()
-        (self.project.parent / 'config.json').write_text(json.dumps({'Rule': {'sql': {
-            'table': 'Rule', 'fields': [
-                {'name': 'RuleId', 'type': 'INTEGER', 'primaryKey': True},
-                {'name': 'Value', 'type': 'INTEGER'}]}}}))
+        (self.project.parent / 'config.json').write_text('{}', encoding='utf-8')
         self.tuning = self.config / party_size.FILE
         self.tuning.write_bytes(party_size.encode({'format': 1, 'maximum': 6}))
 

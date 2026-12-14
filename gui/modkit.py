@@ -21,6 +21,8 @@ import steam_workshop
 
 UPLOADER_NAME = 'Cyber Knights Mod Uploader'
 DEFAULT_UPLOADER_DIR = Path(r'C:\Program Files (x86)\Steam\steamapps\common') / UPLOADER_NAME
+PARSER_DLL = Path('CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll')
+PARSER_SCHEMA = Path('CyberKnightsModkit_Data/StreamingAssets/config.json')
 
 
 def workshop_content_dir(uploader=DEFAULT_UPLOADER_DIR):
@@ -29,22 +31,34 @@ def workshop_content_dir(uploader=DEFAULT_UPLOADER_DIR):
     return current if current.is_dir() or not legacy.is_dir() else legacy
 
 
+def parser_directory(mod=None, *, uploader=None):
+    engine = Path(mod).parent.parent if mod else uploader
+    if engine is not None and (engine / PARSER_DLL).is_file():
+        return engine
+    return DEFAULT_UPLOADER_DIR
+
+
+def parser_contract(mod=None):
+    """Use the schema shipped with the parser, including for relocated projects."""
+    path = parser_directory(mod) / PARSER_SCHEMA
+    if not path.is_file():
+        raise FileNotFoundError('Mod Uploader parser contract is missing: ' + str(path))
+    return path
+
+
 def prepare_parser(data, mod, parser_config, source_name='talent-balance.json'):
     """Return the installed parser's exact output bytes and checked inputs."""
     root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
     script = root / 'scripts/prepare_enemy_difficulty.ps1'
-    engine = Path(mod).parent.parent
-    dll_name = 'CyberKnightsModkit_Data/Managed/DataParserNETStandard.dll'
-    if not (engine / dll_name).is_file():
-        engine = DEFAULT_UPLOADER_DIR
-    if not (engine / dll_name).is_file():
-        raise ValueError('Export requires the installed Modkit parser: ' + str(engine / dll_name))
+    engine = parser_directory(mod)
+    if not (engine / PARSER_DLL).is_file():
+        raise ValueError('Export requires the installed Modkit parser: ' + str(engine / PARSER_DLL))
     if not script.is_file():
         raise ValueError('The editor is missing its bundled Modkit preparation script; rebuild the editor.')
     pwsh = shutil.which('pwsh')
     if not pwsh:
         raise ValueError('Export requires PowerShell 7 (pwsh) on the Windows PATH.')
-    inputs = {path: state(path) for path in (script, engine / dll_name, Path(parser_config))}
+    inputs = {path: state(path) for path in (script, engine / PARSER_DLL, Path(parser_config))}
     with tempfile.TemporaryDirectory(prefix='ckf-player-parser-') as directory:
         directory = Path(directory)
         source = directory / 'source'
@@ -224,7 +238,7 @@ def send(config_dir, project_dir, mod_dir, database=None):
     inputs[database_path] = state(database_path)
     inputs[script] = script_state
     inputs.update(install_inputs)
-    parser_config = mod.parent / 'config.json'
+    parser_config = parser_contract(mod)
     inputs[parser_config] = state(parser_config)
     manifest = project / 'source_content' / 'stories.manifest'
     inputs[manifest] = state(manifest)
