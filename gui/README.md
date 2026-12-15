@@ -1,14 +1,14 @@
 # CKF Balance Editor (`gui/`)
 
-A local web page that edits Hard Mode and Workshop player tuning under the game's
-`BepInEx/config/`. Hard Mode controls come from `schema/*.schema.json`; player
-catalogs come from the selected official database. Use this page to run it
-from source, understand a refused save, or maintain the frozen executable.
+The [player download](../README.md) edits Hard Mode without a game database.
+Running from source or building the maintainer edition adds Workshop controls.
+Both editions edit files under the game's `BepInEx/config/`.
+
 Per-key meanings are in
 [`../docs/config-reference.md`](../docs/config-reference.md); the schema format
 is in [`../schema/SCHEMA-FORMAT.md`](../schema/SCHEMA-FORMAT.md).
 
-The plugin version is `4.3.0`; the ten settings documents carry layout stamp `4.1.0`.
+The plugin version is `4.4.0`; the ten settings documents carry layout stamp `4.1.0`.
 The plugin version and settings-layout stamp are independent even when their
 values happen to agree. The editor writes the live files and keeps no backup.
 
@@ -1006,22 +1006,24 @@ The suite checks structure only. No automated check sees CSS or a drawn page, so
 - `MIGRATION_CLOSED_DIVERGENCES` is a record of closed divergences. Nothing reads it now that the selftest's diff is gone; it is kept as the record, and an entry is never the way to make a check pass.
 - `IMPLANTS_GLOBAL_DOC` copies `implants-global.json`'s `_doc` word for word. Edit both together.
 
-## Build the maintainer release executable
+## Build the editor
 
-Players use the executable from the release zip. Building and packaging that
-executable is a maintainer path. `scripts/make_release.py` runs PyInstaller on
-`gui/ckf-config-editor.spec` into `dist/`, then runs
-`serve.py --selftest --frozen-exe` against the result before packaging. By
-hand:
+The default build is the player edition. It opens Hard Mode and runs
+`check_schema.py --player` for validation and saves. The maintainer build
+includes Workshop authoring and the roster tools. Use separate output
+directories to keep the two builds distinct during testing.
 
+```bat
+pyinstaller gui\ckf-config-editor.spec
+pyinstaller --distpath dist\maintainer gui\ckf-config-editor.spec -- --maintainer
+dist\CKF-Config-Editor.exe --edition
+dist\maintainer\CKF-Config-Editor.exe --edition
 ```
-pip install pyinstaller
-pyinstaller gui\ckf-config-editor.spec          # -> dist\CKF-Config-Editor.exe
-python gui\serve.py --selftest --frozen-exe dist\CKF-Config-Editor.exe
-```
 
-- The output is a single file; nothing is installed on the player's machine.
-- Run the spec from the repo root. It bundles `gui/app.html`, `schema/*.schema.json`, `schema/check_schema.py`, `scripts/gen_teampl_labels.py`, the Modkit parser runner `scripts/prepare_enemy_difficulty.ps1`, and `docs/mission-reference.json`. `check_schema` and `gen_teampl_labels` are both hidden imports and data files. Keep `check_schema.py` as a data file: together with the `--schema` that `run_check_schema_entry` adds when the caller names none, it is what lets the frozen checker find the schemas. Remove both and the exe validates nothing.
+The release gate requires `player`. The full editor reports `maintainer`.
+Keep `check_schema.py` in the bundle as both a hidden import and a data file
+so the child validator can find the schemas.
+
 - `console=True`, so the listening URL and any traceback stay visible. `upx=False`, because UPX-packed exes get flagged by antivirus.
 - The bundle keeps the repo layout (`gui/`, `schema/`, `scripts/`, `docs/`) under `sys._MEIPASS`, so `serve.py` derives every path the same way it does in a checkout.
 - Frozen, settings are written beside the exe as `CKF-Config-Editor.settings.json`, which after install is the game root. `_MEIPASS` is deleted when the exe exits.

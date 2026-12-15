@@ -215,8 +215,13 @@ def check_range(name, val, rng, problems):
 
 # --------------------------------------------------------------------------
 
+def plugin_schema(schema):
+    return bool((schema.get('enable') or {}).get('cfg')) and not schema.get('retiredGate')
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--player', action='store_true', help='Validate the BepInEx player installation')
     ap.add_argument('--game')
     ap.add_argument('--config')
     ap.add_argument('--schema', default=os.path.dirname(os.path.abspath(__file__)))
@@ -239,6 +244,18 @@ def main():
             schemas.append(load_jsonc(os.path.join(a.schema, fn)))
     if not schemas:
         sys.exit(f'no *.schema.json in {a.schema}')
+
+    # Upgrades may leave Workshop inputs beside the runtime files. They have
+    # no effect on the plugin. A full authoring check still validates them.
+    retired_keys, retired_overlays = set(), set()
+    if a.player:
+        for sch in schemas:
+            if not plugin_schema(sch):
+                retired_keys.update(f['path'] for f in sch['fields'] if f['in'] == 'cfg')
+                retired_overlays.update(sch.get('targets', {}).get('overlays', []))
+        schemas = [s for s in schemas if plugin_schema(s)]
+        if not schemas:
+            sys.exit('No BepInEx schemas found')
 
     cfg_path = os.path.join(cfgdir, 'ckf.hardmode.cfg')
     cfg = {} if a.no_cfg else load_cfg(cfg_path)
@@ -371,7 +388,7 @@ def main():
 
     # Older installs may still carry the retired Player Weapon Classes switch.
     for key in sorted(cfg):
-        if key not in declared_cfg and key != 'Slices.GearClasses':
+        if key not in declared_cfg and key not in retired_keys and key != 'Slices.GearClasses':
             problems.append(('STALE', f'cfg key {key} = {cfg[key]!r} is on disk but no schema declares it'))
 
     # A top-level key in a shared file that no schema claims as a section.
@@ -587,7 +604,8 @@ def main():
     # The loader ignores the retired Player Weapon Classes sheet.
     on_disk = sorted(n for n in (os.listdir(ov_dir) if os.path.isdir(ov_dir) else [])
                      if n.lower().endswith(('.csv', '.tsv'))
-                     and n.lower() != 'gear-classes.csv')
+                     and n.lower() != 'gear-classes.csv'
+                     and 'ckf.hardmode.d/' + n not in retired_overlays)
     unclaimed = [n for n in on_disk
                  if 'ckf.hardmode.d/' + n not in claimed_overlays
                  and n not in LEGITIMATELY_UNCLAIMED]

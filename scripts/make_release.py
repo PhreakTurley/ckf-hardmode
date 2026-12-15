@@ -23,10 +23,8 @@ in the editor" and "what the zip ships" cannot name two different folders.
 --config overrides it. The repo holds no copy of the tuning: one source of
 truth, the live config (David's rule; he backs it up himself).
 
-The release carries loose files for both the plugin and the Workshop editor.
-Defaults.Install checks the plugin inputs at startup. The release self-test
-also checks authoring paths against their editor declarations. Native
-Workshop packages are installed separately.
+Validate the full authoring directory, then ship only the plugin inputs
+declared in Defaults.Expected. Workshop mods are installed separately.
 
 All but one come out of the live directory by the names in CONFIG_FILES. The
 exception, ckf.hardmode.cfg, is rendered from release/ckf.hardmode.cfg.in
@@ -1047,6 +1045,10 @@ def gate(exe, cwd=REPO, cmd=None, echo=True, log_dir=None, config_dir=None):
     out of it and never writes to it, so the gate runs against the config the
     zip carries rather than whatever settings.json names at that moment.
     """
+    if cmd is None:
+        edition = subprocess.run([exe, '--edition'], capture_output=True, timeout=120)
+        if edition.returncode or edition.stdout.strip() != b'player':
+            raise Refused('Build the BepInEx player editor before packaging a release.')
     cmd = cmd or ([sys.executable, os.path.join(cwd, 'gui', 'serve.py'),
                    '--selftest', '--frozen-exe', exe]
                   + (['--config', config_dir] if config_dir else []))
@@ -1133,6 +1135,24 @@ def collect(vendor_dir, dll, exe, version, config_dir, release_dir=RELEASE_DIR):
     return out
 
 
+def player_members(members):
+    """Project the fully checked snapshot onto the plugin's declared inputs."""
+    runtime = {CONFIG_IN_ZIP + p for p in cs_expected()}
+    authoring = {CONFIG_IN_ZIP + p for p in editor_expected()}
+    editor = _serve()
+    for schema in editor.load_schemas():
+        if schema.get('retiredGate'):
+            authoring.update(CONFIG_IN_ZIP + p for p in editor.overlay_paths(schema))
+    supplied = {name for name in members if name.startswith(CONFIG_IN_ZIP)}
+    if runtime - supplied or runtime & authoring:
+        raise Refused('Missing or conflicting plugin inputs: ' +
+                      ', '.join(sorted((runtime - supplied) | (runtime & authoring))))
+    unknown = supplied - runtime - authoring
+    if unknown:
+        raise Refused('Classify these files before shipping: ' + ', '.join(sorted(unknown)))
+    return {name: data for name, data in members.items() if name not in authoring}
+
+
 def write_zip(path, members):
     """Deterministic: sorted names, one timestamp, one permission bit."""
     tmp = path + '.part'
@@ -1181,13 +1201,13 @@ def build(out_dir, vendor_dir, dll, config_dir, skip_exe=False, echo=True,
         if echo:
             print('  version %s, in the csproj, Plugin.cs and the DLL' % version)
             print('  config from %s' % config_dir)
-            print('  %d config file(s) shipping loose under BepInEx\\config, at '
+            print('  %d config file(s) validated under BepInEx\\config, at '
                   'layout _version %s across %d stamped slice(s); every '
                   '.json parses, check_schema '
                   'clean, Team PL mirror current'
                   % (len(sources) + 1, doc_version, len(DOC_STAMPED)))
             for _src, dest in sources[len(CONFIG_FILES):]:
-                print('    also shipping %s' % dest)
+                print('    also validated %s' % dest)
             for rel in skipped:
                 print('    NOT shipping %s (the loader would not read it)' % rel)
             print('  BepInEx %s+%s' % (build_no, commit[:7]))
@@ -1199,7 +1219,7 @@ def build(out_dir, vendor_dir, dll, config_dir, skip_exe=False, echo=True,
                   % (os.path.basename(exe), os.path.getsize(exe)))
         (gate_fn or gate)(exe, echo=echo, log_dir=out_dir, config_dir=snap)
 
-        members = collect(vendor_dir, dll, exe, version, snap)
+        members = player_members(collect(vendor_dir, dll, exe, version, snap))
     if echo and os.path.exists(snap):
         print('  (the config snapshot could not be removed and is still at %s)'
               % snap)
@@ -1662,6 +1682,13 @@ def selftest(config_dir=None):
                  if members.get(CONFIG_IN_ZIP + r) != _stub_config_bytes(r)]
         t.check('every config file is in the zip at its mapped path, '
                 'byte-identical to the live copy', not wrong, wrong)
+        public = player_members(members)
+        t.check('only runtime configuration ships, byte for byte',
+                {n: v for n, v in public.items() if n.startswith(CONFIG_IN_ZIP)}
+                == {CONFIG_IN_ZIP + n: members[CONFIG_IN_ZIP + n] for n in cs_expected()})
+        t.refuses('an unclassified file cannot leak into the public download',
+                  lambda: player_members({**members, CONFIG_IN_ZIP + 'extra.json': b'{}'}),
+                  'extra.json')
         _cfg = members.get('BepInEx/config/ckf.hardmode.cfg')
         _name = ('the master switch lands in BepInEx/config with its version '
                  'filled in and the key BepInEx binds, not the live file')
@@ -2022,7 +2049,8 @@ def selftest(config_dir=None):
                             == read_bytes(os.path.join(cd, *r.split('/')))
                             + (b'#snap\n' if r == 'ckf.hardmode.selfcheck.csv'
                                else b'')
-                            for r in CONFIG_FILES)
+                            for r in CONFIG_FILES if r in cs_expected())
+                    and set(shipped) == {CONFIG_IN_ZIP + r for r in cs_expected()}
                     and shipped.get(CONFIG_IN_ZIP + CFG_NAME, b'').startswith(
                         b'## Settings file was created by plugin CKF Hard Mode v'
                         + csproj_version().encode()),

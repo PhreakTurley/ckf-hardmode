@@ -11,7 +11,7 @@ Install or upgrade
 
 Choose features
 
-With the game closed, run CKF-Config-Editor.exe. Open BepInEx > Hard Mode.
+With the game closed, open CKF-Config-Editor.exe. Select Master Switch.
 Check the features you want. Select a name to adjust its settings.
 Click Save and launch the game. Allow extra time for the first launch.
 
@@ -25,10 +25,10 @@ mods alone.
 
 Steam Workshop
 
-Upgrading from a bundle? Subscribe separately to Player Balance and
-Bugfixes, Enemy Variety and Scaling, or Hire Everyone. Enable them in
+Upgrading from 4.3.0? To keep its mods, subscribe to Player Balance and
+Bugfixes, Enemy Variety and Scaling, and Hire Everyone. Enable them in
 the game's Mods menu and restart. Start a new campaign for the expanded
-Hire Everyone starting roster. The editor’s Workshop tab is for authors.
+Hire Everyone starting roster. The editor controls Hard Mode only.
 
 Unofficial mod. Trese Brothers Games does not provide support.
 Includes BepInEx @BE_BUILD@. See LICENSE-BepInEx.txt.

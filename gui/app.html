@@ -401,7 +401,7 @@ dialog form{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   </form>
 </dialog>
 
-<details class="card" style="margin:0 16px 10px" id="modkit-export">
+<details class="card" style="margin:0 16px 10px" id="modkit-export" hidden>
   <summary>Workshop export</summary>
   <div class="field">
     <label class="lab" for="talent-project">Player Balance source repository</label>
@@ -1031,6 +1031,7 @@ function selectionFromURL() {
 
 function selectPage(id, push) {
   if (WORKING_REQUEST) return;
+  if (MODEL.playerOnly && !sectionOf(id)) id=sections()[0].id;
   SEL=id;
   const section=sectionOf(id);
   const page=MODEL.playerBalance.pages.find(function(p) {return SEL==='pb:'+p.id;});
@@ -2053,7 +2054,7 @@ function renderIndex() {
   }
   const current=isPluginPage() ? 'BepInEx' : 'Workshop';
   const platforms=el('div',{class:'platforms',role:'group','aria-label':'Tuning source'});
-  nav.appendChild(platforms);
+  if (!MODEL.playerOnly) nav.appendChild(platforms);
   for (const platform of new Set(MODEL.modOwners.map(o=>o.platform))) {
     platforms.appendChild(el('button',{text:platform,'data-platform':platform,
       'aria-pressed':String(current===platform), onclick:function() {
@@ -4953,7 +4954,8 @@ function acceptModel(model) {
   // warning. (Under 'use strict' an assignment to an undeclared name here is a
   // ReferenceError that stops load(); undeclared_globals_in_app_html in
   // serve.py guards that.)
-  const requested=selectionFromURL() || SEL;
+  const requestedPage=selectionFromURL() || SEL;
+  const requested=MODEL.playerOnly && !sectionOf(requestedPage) ? null : requestedPage;
   const selectable=requested && (requested==='enemy-rosters' || sectionOf(requested) || MODEL.modOwners.some(function(o) {return o.selection===requested;})
     || (requested.startsWith('pb:') && (MODEL.deferredCatalogs || MODEL.playerBalance.pages.some(function(p) {return requested==='pb:'+p.id;}))));
   SEL=selectable ? requested : (MODEL.sections[0] || {}).id;

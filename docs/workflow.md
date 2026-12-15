@@ -28,7 +28,7 @@ All relative paths in this table start at the game directory:
 
 The game installation contains the only tuning copy. Hard Mode does not create missing settings files. `Defaults.Install` reports the required paths declared by `Defaults.Expected` and stops there.
 
-The public plugin version is `4.3.0`; the independent settings-layout stamp is `4.1.0`.
+The public plugin version is `4.4.0`; the independent settings-layout stamp is `4.1.0`.
 
 Remove these legacy files when they appear:
 
@@ -197,13 +197,16 @@ The full build requires:
 
 `make_release.py` snapshots the configuration before validation. It refuses an editor save journal, any schema problem, a stale Team Power Level mirror, mismatched layout stamps, a version mismatch, an invalid vendor tree, or a failed editor gate.
 
-The release collects the required tuning files plus the rendered `ckf.hardmode.cfg`. It also packages every additional `.csv`, `.tsv`, or `.json` in `ckf.hardmode.d`, including Workshop authoring inputs. Workshop packages are distributed separately.
+The builder validates all inputs. The final ZIP includes the paths in
+`Defaults.Expected`, with `ckf.hardmode.cfg` rendered from its template.
+Workshop projects and authoring files stay local. The release gate checks
+that the executable identifies itself as the player edition.
 
 The builder writes:
 
 ```text
 dist\CKF-Config-Editor.exe
-dist\CKF-Hard-Mode-4.3.0.zip
+dist\CKF-Hard-Mode-4.4.0.zip
 ```
 
 `dist/` is private and ignored. Attach the finished archive to the GitHub Release manually.
@@ -213,7 +216,7 @@ Useful flags:
 | Flag | Effect |
 |---|---|
 | `--config config_dir` | Package an explicit config directory |
-| `--skip-exe` | Reuse the existing editor executable and still run its gate |
+| `--skip-exe` | Reuse the existing player executable and still run its gate |
 | `--out output_dir` | Change the output directory |
 | `--dll plugin_path` | Use an explicit plugin DLL |
 | `--vendor vendor_dir` | Use an explicit vendor tree |

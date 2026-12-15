@@ -127,6 +127,7 @@ else:
     EXE_DIR = None
     SETTINGS_PATH = os.path.join(GUI_DIR, 'settings.json')
 
+PLAYER_BUILD = FROZEN and not os.path.isfile(os.path.join(GUI_DIR, 'maintainer.flag'))
 SCHEMA_DIR = os.path.join(REPO, 'schema')
 SCRIPTS_DIR = os.path.join(REPO, 'scripts')
 DOCS_DIR = os.path.join(REPO, 'docs')
@@ -2803,8 +2804,10 @@ def files_check_schema_reads(schemas):
     `fingerprints` uses the same list, so an overlay edited on disk between the
     browser's read and the save is detected too.
     """
-    rel = {'ckf.hardmode.cfg', player_balance.FILE, party_size.FILE, contact_limit_breaks.FILE,
-           build_hire_everyone.FILE}
+    rel = {'ckf.hardmode.cfg'}
+    if any(not check_schema.plugin_schema(s) for s in schemas):
+        rel.update((player_balance.FILE, party_size.FILE, contact_limit_breaks.FILE,
+                    build_hire_everyone.FILE))
     rel.update(overlay_paths_all(schemas))
     for sch in schemas:
         j = sch.get('targets', {}).get('json')
@@ -2894,7 +2897,7 @@ _CHECK_SUMMARY_RE = re.compile(r'^(\d+) problem\(s\)\.', re.M)
 _CHECK_PROBLEM_RE = re.compile(r'^(STALE|MISSING|RANGE|INVARIANT)\s+(.*)$')
 
 
-def run_check_schema(config_dir):
+def run_check_schema(config_dir, player=False):
     """-> {'ran': bool, 'problems': [...], 'error': str|None}
 
     check_schema.py is the implementation of all four drift classes. It is run,
@@ -2920,6 +2923,8 @@ def run_check_schema(config_dir):
     file, so every could-not-run shape is re-run over the re-entry command.
     """
     cmd = check_schema_argv(config_dir)
+    if player:
+        cmd.append('--player')
     try:
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -3872,7 +3877,7 @@ def apply_table_formats(doc, extras_store, model, edits):
 # ---------------------------------------------------------------------------
 # the save transaction
 
-def stage_and_validate(doc, proposed):
+def stage_and_validate(doc, proposed, player=False):
     """Copy everything check_schema reads into a temp dir, overlay the proposed
     bytes, and run check_schema there."""
     staging = tempfile.mkdtemp(prefix='ckf-gui-stage-')
@@ -3888,7 +3893,7 @@ def stage_and_validate(doc, proposed):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, 'wb') as f:
                 f.write(data)
-        return run_check_schema(staging)
+        return run_check_schema(staging, player=player)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
@@ -4171,7 +4176,7 @@ MIGRATION_DOC_VERSION = '4.1.0'
 # selftest block. The release path still catches a bad stamp, because
 # make_release.build runs --selftest over a snapshot whose .cfg carries the real
 # plugin version.
-MIGRATION_PLUGIN_VERSION = '4.3.0'
+MIGRATION_PLUGIN_VERSION = '4.4.0'
 
 # The BepInEx header line, as BepInEx itself writes it: the plugin name, then
 # " v" and the version. Anchored to the WHOLE first line, so a line that only
@@ -5115,6 +5120,8 @@ def load_settings():
         s['gameDir'] = default_game_dir()
     s.setdefault('configDirOverride', None)
     s.setdefault('stripReadme', True)
+    if PLAYER_BUILD:
+        return s
     s.setdefault('talentProjectDir', os.path.join(REPO, 'ckf-talent-balance')
                  if not FROZEN else '')
     uploader = Path(s['gameDir']).parent / modkit.UPLOADER_NAME
@@ -5201,11 +5208,15 @@ def _roster_draft_revision(state):
 
 
 class App:
-    def __init__(self, settings, token, static_source=None):
+    def __init__(self, settings, token, static_source=None, *, player=PLAYER_BUILD):
         self.settings = settings
         self.token = token
-        self.static_source = static_source
+        self.player = player
+        self.static_source = False if player else static_source
         self.schemas = load_schemas()
+        self.field_count = sum(len(s['fields']) for s in self.schemas)
+        if player:
+            self.schemas = [s for s in self.schemas if check_schema.plugin_schema(s)]
         self.lock = threading.Lock()
         self.catalog_sha = None
         self.catalog_error = None
@@ -5281,6 +5292,8 @@ class App:
 
     def current_fingerprints(self, cd):
         result = fingerprints(cd, self.schemas)
+        if self.player:
+            return result
         for rel in enemy_armor.fingerprints(Path(cd)) + [enemy_rules.FILE]:
             path = Path(cd) / rel
             result[rel] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
@@ -5394,11 +5407,14 @@ class App:
     def api_model(self, editor=False):
         doc, model, _extras, cd, recovery = self.snapshot()
         secs = sections_for(self.schemas)
-        check = run_check_schema(cd) if os.path.isdir(cd) else {
+        check = run_check_schema(cd, player=self.player) if os.path.isdir(cd) else {
             'ran': False, 'problems': [], 'error': 'config directory does not exist'}
         source = False if self.static_source is False else self.data_source()
         digests = self.current_fingerprints(cd) if os.path.isdir(cd) else {}
-        player = self.editor_player_document(cd, digests) if editor else self.player_catalog(cd)
+        if self.player:
+            player = {'pages': []}
+        else:
+            player = self.editor_player_document(cd, digests) if editor else self.player_catalog(cd)
         # Retain the original schemas for file validation and compatibility.
         # Talent sheets also feed the Workshop editor, without plugin gates.
         retired = {s['subsystem'] for s in self.schemas
@@ -5421,9 +5437,10 @@ class App:
         visible_ids = {s['id'] for s in visible_sections}
         for group in nav_groups['groups']:
             group['sections'] = [sid for sid in group['sections'] if sid in visible_ids]
-        nav_groups['groups'] = [g for g in nav_groups['groups'] if g['sections'] or g['absent']]
-        armor = {} if editor else enemy_armor.model(cd, source, self.settings)
-        talent = None if editor else ({'pages': {}, 'error': player['error']} if player['error']
+        nav_groups['groups'] = [g for g in nav_groups['groups']
+                                if g['sections'] or (g['absent'] and not self.player)]
+        armor = {} if editor or self.player else enemy_armor.model(cd, source, self.settings)
+        talent = None if editor or self.player else ({'pages': {}, 'error': player['error']} if player['error']
             else talent_editor.catalog(model['overlays'], source, ATTRIBUTE_EFFECT_COLUMNS,
                 ATTRIBUTE_EFFECT_ALWAYS, TALENT_EFFECT_EXCLUDED, player['document'], cd))
         return {
@@ -5432,9 +5449,10 @@ class App:
             'configDir': cd,
             'configDirOverride': self.settings.get('configDirOverride'),
             'stripReadme': bool(self.settings.get('stripReadme', True)),
-            'officialDataPath': str(static_data.database_path(self.data_source())),
-            'modkit': {'talentProjectDir': self.settings.get('talentProjectDir', ''),
-                       'modkitProjectDir': self.settings.get('modkitProjectDir', '')},
+            'playerOnly': self.player,
+            'officialDataPath': '' if self.player else str(static_data.database_path(self.data_source())),
+            'modkit': {'talentProjectDir': '' if self.player else self.settings.get('talentProjectDir', ''),
+                       'modkitProjectDir': '' if self.player else self.settings.get('modkitProjectDir', '')},
             'defaultGameDir': default_game_dir(),
             'probe': {'config': probe_writable(cd),
                       'overlays': probe_writable(os.path.join(cd, 'ckf.hardmode.d'))
@@ -5442,19 +5460,20 @@ class App:
             'schemas': visible_schemas,
             'sections': visible_sections,
             'playerBalance': player,
-            'deferredCatalogs': editor,
-            'enemyRules': enemy_rules.model(cd, False if self.static_source is False else self.data_source()),
-            'partySize': party_size.model(cd, self.data_source(),
+            'deferredCatalogs': editor and not self.player,
+            'enemyRules': None if self.player else enemy_rules.model(cd, False if self.static_source is False else self.data_source()),
+            'partySize': None if self.player else party_size.model(cd, self.data_source(),
                                          self.settings.get('partySizeProjectDir', '')),
-            'contactBreaks': contact_limit_breaks.model(cd, self.data_source(),
+            'contactBreaks': None if self.player else contact_limit_breaks.model(cd, self.data_source(),
                                          self.settings.get('contactBreaksProjectDir', '')),
-            'hireEveryone': build_hire_everyone.model(cd, source, self.settings.get('hireEveryoneProjectDir', '')),
+            'hireEveryone': None if self.player else build_hire_everyone.model(cd, source, self.settings.get('hireEveryoneProjectDir', '')),
             'enemyArmor': dict(armor,
                 sectionId=next((s['id'] for s in visible_sections if 'EnemyArmor' in s['subsystems']), None)),
             'talentCatalogError': self.catalog_error,
             'talentBalance': talent,
             'navGroups': nav_groups,
-            'modOwners': navigation.MOD_OWNERS,
+            'modOwners': [o for o in navigation.MOD_OWNERS
+                          if not self.player or o['platform'] == 'BepInEx'],
             'values': model,
             'enableIndex': enable_index(doc, model),
             'masterKey': MASTER_KEY,
@@ -5464,7 +5483,7 @@ class App:
             'check': check,
             'missionReference': read_mission_reference(),
             'recovery': recovery,
-            'fieldCount': sum(len(s['fields']) for s in self.schemas),
+            'fieldCount': self.field_count,
             'visibleFieldCount': sum(len(s['fields']) for s in visible_schemas),
             'fingerprints': digests,
         }
@@ -5744,6 +5763,10 @@ class App:
         except (ValueError, OSError, static_data.DataError) as exc:
             raise SaveRefused({'summary': 'Content override validation failed', 'detail': str(exc)})
 
+    def check_edit_scope(self, edits):
+        if self.player and set(edits) - {'cfg', 'json', 'overlays'}:
+            raise SaveRefused({'summary': 'The player editor accepts only BepInEx settings.'})
+
     def api_validate(self, edits, strip_readme=None, expect=None):
         with self.lock:
             doc, model, extras, cd, _rec = self.snapshot()
@@ -5752,6 +5775,7 @@ class App:
             try:
                 if expect and self.current_fingerprints(cd) != expect:
                     raise SaveRefused({'summary': 'Configuration changed; reload before validating.'})
+                self.check_edit_scope(edits)
                 apply_table_formats(doc, extras, model, edits)
                 edits, notes = requires_pass(doc.schemas, doc, edits)
                 edits, cleared, normalization_notes = self.normalize_overrides(doc, edits)
@@ -5767,7 +5791,7 @@ class App:
                          + notes + more + normalization_notes)
             except SaveRefused as e:
                 return {'ok': False, 'refused': e.payload, 'check': None, 'notes': []}
-            check = stage_and_validate(doc, proposed)
+            check = stage_and_validate(doc, proposed, player=self.player)
             blocking = [p for p in check['problems'] if p['kind'] in BLOCKING]
             ok = check['ran'] and not blocking
             return {'ok': ok, 'refused': None, 'check': check,
@@ -5796,6 +5820,7 @@ class App:
                                   'attach preserved keys to the wrong row.'
                                   % ', '.join(moved)}, 'stale': moved}
             try:
+                self.check_edit_scope(edits)
                 apply_table_formats(doc, extras, model, edits)
                 # Before anything is rendered and before check_schema is run:
                 # the downward refusal has to be the editor's, because only the
@@ -5824,7 +5849,7 @@ class App:
             except SaveRefused as e:
                 return {'ok': False, 'refused': e.payload}
 
-            check = stage_and_validate(doc, proposed)
+            check = stage_and_validate(doc, proposed, player=self.player)
             if not check['ran']:
                 return {'ok': False, 'refused': {
                     'summary': 'validation could not run, so the save is refused',
@@ -5864,11 +5889,12 @@ class App:
                     'summary': 'the write failed; see the detail before retrying',
                     'detail': '%s: %s' % (type(e).__name__, e)}}
 
-            after = run_check_schema(cd)
+            after = run_check_schema(cd, player=self.player)
             return {'ok': True, 'written': result['written'],
                     'skipped': result['skipped'],
                     'notes': notes, 'check': check, 'checkAfter': after,
-                    'relaunch': 'Restart the game for BepInEx changes. Workshop changes need an export.'}
+                    'relaunch': ('Restart the game to apply changes.' if self.player else
+                                 'Restart the game for BepInEx changes. Workshop changes need an export.')}
 
 
 # ---------------------------------------------------------------------------
@@ -5929,6 +5955,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, 'app.html: %s' % e, 'text/plain; charset=utf-8')
             page = page.replace(b'__CKF_TOKEN__', self.app.token.encode('ascii'))
             return self._send(200, page, 'text/html; charset=utf-8')
+        if self.app.player and path in ('/enemy-rosters', '/api/data-status'):
+            return self._send(404, 'no such route', 'text/plain; charset=utf-8')
         if path == '/enemy-rosters':
             try:
                 body = self.app.roster_page()
@@ -5973,6 +6001,8 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._json(400, {'error': 'body must be an object'})
         try:
+            if self.app.player and path not in ('/api/validate', '/api/save', '/api/settings', '/api/quit'):
+                return self._send(404, 'no such route', 'text/plain; charset=utf-8')
             if path in ('/api/rosters/save', '/api/rosters/export'):
                 try:
                     return self._json(200, self.app.roster_action(path.rsplit('/', 1)[1], body))
@@ -6015,7 +6045,7 @@ class Handler(BaseHTTPRequestHandler):
                         s['stripReadme'] = bool(body['stripReadme'])
                     for key in ('talentProjectDir', 'modkitProjectDir', 'officialDataPath', 'partySizeProjectDir',
                                 'contactBreaksProjectDir', 'enemySourceDir', 'enemyModkitProjectDir', 'hireEveryoneProjectDir'):
-                        if key in body:
+                        if key in body and not self.app.player:
                             s[key] = str(body[key] or '').strip()
                     save_settings(s)
                     self.app.settings = s
@@ -11962,6 +11992,13 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                     t.check('/api/model from the exe carries every schema field',
                             jm['fieldCount'] == sum(len(sc['fields']) for sc in appz.schemas),
                             jm.get('fieldCount'))
+                    if jm.get('playerOnly'):
+                        active = [sc for sc in appz.schemas if check_schema.plugin_schema(sc)]
+                        t.check('player edition exposes exactly the runtime controls without Workshop',
+                                [sc['subsystem'] for sc in jm['schemas']] == [sc['subsystem'] for sc in active]
+                                and jm['visibleFieldCount'] == sum(len(sc['fields']) for sc in active)
+                                and [o['id'] for o in jm['modOwners']] == ['hard-mode']
+                                and not jm['deferredCatalogs'] and '@official-data.db' not in jm['fingerprints'])
                     t.check('the exe validated through its own re-entry and the '
                             'result is complete', jm['check']['ran'], jm['check'])
                     t.check('the exe read docs/mission-reference.json out of the bundle',
@@ -14520,6 +14557,9 @@ def main(argv=None):
     # well as the server, and the two are told apart by argv[1] and nothing
     # else -- argparse would have to be built, and a stray --config would be
     # parsed as the server's, before it could decide. See check_schema_argv.
+    if args == ['--edition']:
+        print('player' if PLAYER_BUILD else 'maintainer')
+        return 0
     if args and args[0] == RUN_CHECK_SCHEMA:
         return run_check_schema_entry(args[1:])
 
@@ -14551,6 +14591,8 @@ def main(argv=None):
                     help='run the retired legacy cyberware prose checks in --selftest')
     a = ap.parse_args(args)
 
+    if PLAYER_BUILD and (a.migrate or a.data):
+        ap.error('Database authoring and migration require the maintainer editor.')
     if a.selftest:
         return selftest(a.config, a.frozen_exe, a.legacy_cyberware_help)
     if a.selftest_js:

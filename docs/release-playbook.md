@@ -26,6 +26,7 @@ The public version must be updated in:
 - `mods\CKFHardMode\Plugin.cs` (`PluginVersion`)
 - `gui\serve.py` (`MIGRATION_PLUGIN_VERSION`)
 - Current-version prose in the README and subsystem documentation
+- Direct ZIP links in `README.md` and `release/README.md`
 
 Find every current declaration before editing:
 
@@ -164,6 +165,7 @@ Confirm all of the following:
 - The tag is `vX.Y.Z` and targets the saved source commit.
 - `CKF-Hard-Mode-X.Y.Z.zip` is attached.
 - GitHub's asset digest matches the SHA-256 recorded in step 6.
+- Both README download links return the published ZIP without authentication. Verify its SHA-256.
 - `main` remains synchronized with `origin/main`.
 
-The release is complete only after all five checks pass.
+The release is complete only after all checks pass.

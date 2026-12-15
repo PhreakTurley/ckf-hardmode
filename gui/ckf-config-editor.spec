@@ -51,7 +51,12 @@ console=True is deliberate. The editor prints the URL it is listening on, and
 a windowed build would swallow a traceback that a player then cannot report.
 """
 
+import argparse
 import os
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--maintainer', action='store_true', help='Include Workshop authoring tools')
+authoring = parser.parse_args().maintainer
 
 REPO = os.path.dirname(SPECPATH)          # noqa: F821  PyInstaller defines it
 
@@ -66,14 +71,16 @@ a = Analysis(                             # noqa: F821
     binaries=[],
     datas=[
         (os.path.join(GUI, 'app.html'), 'gui'),
-        (os.path.join(GUI, 'roster_view.html'), 'gui'),
-        (os.path.join(GUI, 'roster_editor.js'), 'gui'),
         (os.path.join(SCHEMA, '*.schema.json'), 'schema'),
         (os.path.join(SCHEMA, 'check_schema.py'), 'schema'),
         (os.path.join(SCRIPTS, 'gen_teampl_labels.py'), 'scripts'),
-        (os.path.join(SCRIPTS, 'prepare_enemy_difficulty.ps1'), 'scripts'),
         (os.path.join(DOCS, 'mission-reference.json'), 'docs'),
-    ],
+    ] + ([
+        (os.path.join(GUI, 'maintainer.flag'), 'gui'),
+        (os.path.join(GUI, 'roster_view.html'), 'gui'),
+        (os.path.join(GUI, 'roster_editor.js'), 'gui'),
+        (os.path.join(SCRIPTS, 'prepare_enemy_difficulty.ps1'), 'scripts'),
+    ] if authoring else []),
     hiddenimports=['check_schema', 'gen_teampl_labels', 'modkit', 'steam_workshop', 'override_validation', 'navigation', 'party_size', 'rule_mod', 'contact_limit_breaks', 'player_balance', 'talent_catalog', 'talent_editor', 'talent_tree', 'enemy_armor', 'enemy_rules', 'pathlib', 'static_data', 'sqlite3'],
     hookspath=[],
     hooksconfig={},

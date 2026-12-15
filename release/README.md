@@ -1,9 +1,10 @@
-# `release/`: maintainer-only player-zip templates
+# [Download CKF Hard Mode 4.4.0 for Windows (.zip)](https://github.com/PhreakTurley/ckf-hardmode/releases/download/v4.4.0/CKF-Hard-Mode-4.4.0.zip)
 
-This folder is not part of the public source-build path. It holds three text
-templates that the private release workflow renders into the player zip. To
-build only the plugin or run the editor from source, use the component READMEs.
-For a full release, use [`../docs/workflow.md`](../docs/workflow.md).
+[Installation and features](../README.md) · [All releases](https://github.com/PhreakTurley/ckf-hardmode/releases)
+
+## Release templates
+
+Maintainers use these files to [build the ZIP](../docs/workflow.md#build-a-player-release).
 
 ## Rendering
 
@@ -25,12 +26,9 @@ Where each file goes in the zip is set by the `TEMPLATES` table in `make_release
 
 `make_release.py --selftest` fails on any `*.in` in this folder that `TEMPLATES` doesn't list. It also fails if `README.txt.in` or `LICENSE-BepInEx.txt.in` is missing. Checks that need a missing template report NOT RUN.
 
-The release requires the paths in `CONFIG_FILES`, copied byte for byte from
-the live config or `--config DIR`, plus the rendered
-`BepInEx/config/ckf.hardmode.cfg`. The self-test checks runtime files against
-`Defaults.Expected` and authoring inputs against editor declarations. The directory sweep also ships any additional `.csv`,
-`.tsv` or `.json` in `ckf.hardmode.d/`. None of those loose files comes from
-this folder.
+The builder validates the full authoring configuration. `player_members` includes
+only the plugin inputs declared in `Defaults.Expected`, including the rendered
+`ckf.hardmode.cfg`. The editor opens directly to Hard Mode.
 
 ## `README.txt.in`
 
