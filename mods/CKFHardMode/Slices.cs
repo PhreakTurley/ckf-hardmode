@@ -9,10 +9,7 @@
 // happens, so that is where every gate goes.
 //
 // WHAT A SLICE IS. The unit a player turns on and off: one toggle, one concern.
-// Most slices are one file; a talent pack is two or three, because its rows are
-// rows of two or three game tables and the overlay dialect keys the target
-// table off the filename. The nine settings subsystems are slices too, each
-// with its own settings file in ckf.hardmode.d.
+// Workshop editing files are reserved by name and carry no runtime gate.
 //
 // EVERY KEY IS BOUND, EAGERLY, ON EVERY LAUNCH. Init binds every row of
 // Binds.All (Plugin.Binds.g.cs), because BepInEx only writes a .cfg line for a
@@ -74,138 +71,109 @@ namespace CKFHardMode
         internal static int OffCount { get; private set; }
         internal static int UnknownCount { get; private set; }
 
-        // ---- the file table ---------------------------------------------------
-        //
-        // Overlay filename -> the slice key that gates it. Transcribed from the
-        // "Files this toggle gates:" block in each schema's `doc` array, which
-        // is where the pairing is declared; keep the two in step by hand. One
-        // row no schema's block declares: the MissionPowerLevelModel mirror
-        // (see its own comment).
-        //
-        // A name here that is not on disk costs nothing; a file on disk with no
-        // entry here is reported as unclaimed rather than silently skipped.
-        //
-        // THE TEN SETTINGS FILES ARE IN THIS TABLE AND ARE NOT OVERLAY FILES.
-        // ConfigDoc reads them; Overlays skips them by name before it opens
-        // them (ConfigDoc.OwnsFile), because a settings file deserialised as a
-        // RuleFile yields zero rules and no error. They are listed here for the
-        // other reader of this member: scripts/validate_rules.py --enabled-set
-        // parses this table at run time to decide which files the enabled set
-        // contains, and a settings file absent from it would be reported as
-        // claimed by no slice. Keep the one-entry-per-line shape it parses.
-        //
-        // OrdinalIgnoreCase: the names come off a Windows filesystem, and a
-        // case difference must not quietly unclaim a file and hand it the
-        // always-on path.
+        // The enabled-set validator reads both maps. Keep one entry per line.
+        // ConfigDoc handles settings files before overlay parsing.
         private static readonly Dictionary<string, string> OverlayOwner =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "ArmorModel.csv",            "LegacyEnemyData" },
-            { "WeaponModel.csv",           "LegacyEnemyData" },
-            { "MonsterTypeModel.csv",      "LegacyEnemyData" },
-            { "EffectModel.aex.csv",        "TalentsAEX" },
-            { "EffectModel.ck.csv",         "TalentsCyberKnight" },
-            { "EffectModel.cs.csv",         "TalentsCS" },
-            { "EffectModel.dp.csv",         "TalentsDronePilot" },
-            { "EffectModel.face.csv",       "TalentsFace" },
-            { "EffectModel.gs.csv",         "TalentsGunslinger" },
-            { "EffectModel.hkr.csv",        "TalentsHacker" },
-            { "EffectModel.sc.csv",         "TalentsSawbones" },
-            { "EffectModel.sn.csv",         "TalentsSniper" },
-            { "EffectModel.sol.csv",        "TalentsSoldier" },
-            { "EffectModel.vg.csv",         "TalentsVanguard" },
-            { "EffectModel.wg.csv",         "TalentsWraith" },
-            { "EffectModel.wm.csv",         "TalentsWarMachine" },
-            { "JobNodeModel.aex.csv",       "TalentsAEX" },
-            { "JobNodeModel.ck.csv",        "TalentsCyberKnight" },
-            { "JobNodeModel.cs.csv",        "TalentsCS" },
-            { "JobNodeModel.dp.csv",        "TalentsDronePilot" },
-            { "JobNodeModel.face.csv",      "TalentsFace" },
-            { "JobNodeModel.gs.csv",        "TalentsGunslinger" },
-            { "JobNodeModel.hkr.csv",       "TalentsHacker" },
-            { "JobNodeModel.sc.csv",        "TalentsSawbones" },
-            { "JobNodeModel.sn.csv",        "TalentsSniper" },
-            { "JobNodeModel.sol.csv",       "TalentsSoldier" },
-            { "JobNodeModel.vg.csv",        "TalentsVanguard" },
-            { "JobNodeModel.wg.csv",        "TalentsWraith" },
-            { "JobNodeModel.wm.csv",        "TalentsWarMachine" },
-            { "MatrixEffectModel.hkr.csv",  "TalentsHacker" },
-            // The limit-break trait effects. Its own slice, not Fatigue's: this
-            // file changes what a limit-break trait DOES, while Slices.Fatigue
-            // decides who is granted one and when. The game grants these same
-            // traits through its own Stress Limit Break with no help from this
-            // mod, so the two are separable and are separate switches.
             { "EffectModel.limitbreak.csv", "LimitBreakTraits" },
-            // Not declared by any schema's "Files this toggle gates:" block.
-            // gen_teampl_labels.py generates this file from teampl.override
-            // merged over teampl.table, which is Progression's own data, so it
-            // belongs to the Progression slice. Ungated, it would give a stock
-            // award with a label that disagrees, and nothing would log it.
             { "MissionPowerLevelModel.generated.json", "Progression" },
-            { "RuleModel.csv",              "RuleModel" },
-            { "TalentModel.aex.csv",        "TalentsAEX" },
-            { "TalentModel.ck.csv",         "TalentsCyberKnight" },
-            { "TalentModel.cs.csv",         "TalentsCS" },
-            { "TalentModel.dp.csv",         "TalentsDronePilot" },
-            { "TalentModel.face.csv",       "TalentsFace" },
-            { "TalentModel.gs.csv",         "TalentsGunslinger" },
-            { "TalentModel.hkr.csv",        "TalentsHacker" },
-            { "TalentModel.sc.csv",         "TalentsSawbones" },
-            { "TalentModel.sn.csv",         "TalentsSniper" },
-            { "TalentModel.sol.csv",        "TalentsSoldier" },
-            { "TalentModel.vg.csv",         "TalentsVanguard" },
-            { "TalentModel.wg.csv",         "TalentsWraith" },
-            { "TalentModel.wm.csv",         "TalentsWarMachine" },
-            { "consumables-chems.csv",      "ConsumablesChems" },
-            // The nine subsystem settings files (implants-global.json is below).
-            // Read by ConfigDoc, not by Overlays. See the note at the head of
-            // this table.
-            { "difficulty.json",            "Difficulty" },
-            { "elapse.json",                "Elapse" },
-            { "fatigue.json",               "Fatigue" },
-            { "missions.json",              "MissionRewards" },
-            { "modelrules.json",            "ModelRules" },
-            { "powerlevel.json",            "PowerLevel" },
-            { "rewardcurve.json",           "RewardCurve" },
-            { "selfcheck.json",             "SelfCheck" },
-            { "teampl.json",                "Progression" },
-            { "consumables-devices.csv",    "ConsumablesDevices" },
-            { "consumables-grenades.csv",   "ConsumablesGrenades" },
-            { "consumables-matrix.csv",     "ConsumablesMatrix" },
-            { "consumables-medical.csv",    "ConsumablesMedical" },
-            { "consumables-sploitkits.csv", "ConsumablesSploitkits" },
-            { "cyberweapons-claws.csv",     "CyberweaponsClaws" },
-            { "cyberweapons-lasers.csv",    "CyberweaponsLasers" },
-            // Twelve spawn pools, not thirteen. MonsterGroupId 500 (the Corp
-            // shared pool) is fielded only by Demo Corp, whose
-            // FactionModel.ProcGenSelect is 0, so no generated mission builds
-            // it and gen_spawn_weights.py writes no file for it. See
-            // schema/spawnweights.schema.json and docs/tuning-enemies.md.
+            { "difficulty.json", "Difficulty" },
+            { "elapse.json", "Elapse" },
+            { "fatigue.json", "Fatigue" },
+            { "missions.json", "MissionRewards" },
+            { "modelrules.json", "ModelRules" },
+            { "powerlevel.json", "PowerLevel" },
+            { "rewardcurve.json", "RewardCurve" },
+            { "selfcheck.json", "SelfCheck" },
+            { "teampl.json", "Progression" },
+        };
+
+        // Keep old filenames reserved on upgrades. Unclaimed files are
+        // custom rules, so dropping a name would silently turn its edits on.
+        private static readonly Dictionary<string, string> RetiredOwner =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "ArmorModel.csv", "LegacyEnemyData" },
+            { "EffectModel.aex.csv", "TalentsAEX" },
+            { "EffectModel.ck.csv", "TalentsCyberKnight" },
+            { "EffectModel.cs.csv", "TalentsCS" },
+            { "EffectModel.dp.csv", "TalentsDronePilot" },
+            { "EffectModel.face.csv", "TalentsFace" },
+            { "EffectModel.gs.csv", "TalentsGunslinger" },
+            { "EffectModel.hkr.csv", "TalentsHacker" },
+            { "EffectModel.sc.csv", "TalentsSawbones" },
+            { "EffectModel.sn.csv", "TalentsSniper" },
+            { "EffectModel.sol.csv", "TalentsSoldier" },
+            { "EffectModel.vg.csv", "TalentsVanguard" },
+            { "EffectModel.wg.csv", "TalentsWraith" },
+            { "EffectModel.wm.csv", "TalentsWarMachine" },
+            { "JobNodeModel.aex.csv", "TalentsAEX" },
+            { "JobNodeModel.ck.csv", "TalentsCyberKnight" },
+            { "JobNodeModel.cs.csv", "TalentsCS" },
+            { "JobNodeModel.dp.csv", "TalentsDronePilot" },
+            { "JobNodeModel.face.csv", "TalentsFace" },
+            { "JobNodeModel.gs.csv", "TalentsGunslinger" },
+            { "JobNodeModel.hkr.csv", "TalentsHacker" },
+            { "JobNodeModel.sc.csv", "TalentsSawbones" },
+            { "JobNodeModel.sn.csv", "TalentsSniper" },
+            { "JobNodeModel.sol.csv", "TalentsSoldier" },
+            { "JobNodeModel.vg.csv", "TalentsVanguard" },
+            { "JobNodeModel.wg.csv", "TalentsWraith" },
+            { "JobNodeModel.wm.csv", "TalentsWarMachine" },
+            { "MatrixEffectModel.hkr.csv", "TalentsHacker" },
+            { "MonsterGroupMemberModel.spawn-bravestar.csv", "SpawnWeights" },
             { "MonsterGroupMemberModel.spawn-corp-a.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-gang.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-syndicate.csv", "SpawnWeights" },
             { "MonsterGroupMemberModel.spawn-corp-c.csv", "SpawnWeights" },
             { "MonsterGroupMemberModel.spawn-fsc.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-bravestar.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-warnerbraun.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-ultratek.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-matsumoto.csv", "SpawnWeights" },
-            { "MonsterGroupMemberModel.spawn-mckellen.csv", "SpawnWeights" },
+            { "MonsterGroupMemberModel.spawn-gang.csv", "SpawnWeights" },
             { "MonsterGroupMemberModel.spawn-jupiter.csv", "SpawnWeights" },
             { "MonsterGroupMemberModel.spawn-kemco.csv", "SpawnWeights" },
-            { "implants-global.json",       "ImplantsGlobal" },
-            { "implants-slot01.csv",        "ImplantsSlot01" },
-            { "implants-slot02.csv",        "ImplantsSlot02" },
-            { "implants-slot03.csv",        "ImplantsSlot03" },
-            { "implants-slot04.csv",        "ImplantsSlot04" },
-            { "implants-slot05.csv",        "ImplantsSlot05" },
-            { "implants-slot06.csv",        "ImplantsSlot06" },
-            { "implants-slot07.csv",        "ImplantsSlot07" },
-            { "implants-slot08.csv",        "ImplantsSlot08" },
-            { "implants-slot09.csv",        "ImplantsSlot09" },
-            { "implants-slot10.csv",        "ImplantsSlot10" },
-            { "implants-slot11.csv",        "ImplantsSlot11" },
+            { "MonsterGroupMemberModel.spawn-matsumoto.csv", "SpawnWeights" },
+            { "MonsterGroupMemberModel.spawn-mckellen.csv", "SpawnWeights" },
+            { "MonsterGroupMemberModel.spawn-syndicate.csv", "SpawnWeights" },
+            { "MonsterGroupMemberModel.spawn-ultratek.csv", "SpawnWeights" },
+            { "MonsterGroupMemberModel.spawn-warnerbraun.csv", "SpawnWeights" },
+            { "MonsterTypeModel.csv", "LegacyEnemyData" },
+            { "RuleModel.csv", "RuleModel" },
+            { "TalentModel.aex.csv", "TalentsAEX" },
+            { "TalentModel.ck.csv", "TalentsCyberKnight" },
+            { "TalentModel.cs.csv", "TalentsCS" },
+            { "TalentModel.dp.csv", "TalentsDronePilot" },
+            { "TalentModel.face.csv", "TalentsFace" },
+            { "TalentModel.gs.csv", "TalentsGunslinger" },
+            { "TalentModel.hkr.csv", "TalentsHacker" },
+            { "TalentModel.sc.csv", "TalentsSawbones" },
+            { "TalentModel.sn.csv", "TalentsSniper" },
+            { "TalentModel.sol.csv", "TalentsSoldier" },
+            { "TalentModel.vg.csv", "TalentsVanguard" },
+            { "TalentModel.wg.csv", "TalentsWraith" },
+            { "TalentModel.wm.csv", "TalentsWarMachine" },
+            { "WeaponModel.csv", "LegacyEnemyData" },
+            { "consumables-chems.csv", "ConsumablesChems" },
+            { "consumables-devices.csv", "ConsumablesDevices" },
+            { "consumables-grenades.csv", "ConsumablesGrenades" },
+            { "consumables-matrix.csv", "ConsumablesMatrix" },
+            { "consumables-medical.csv", "ConsumablesMedical" },
+            { "consumables-sploitkits.csv", "ConsumablesSploitkits" },
+            { "cyberweapons-claws.csv", "CyberweaponsClaws" },
+            { "cyberweapons-lasers.csv", "CyberweaponsLasers" },
+            { "gear-classes.csv", "GearClasses" },
+            { "implants-global.json", "ImplantsGlobal" },
+            { "implants-slot01.csv", "ImplantsSlot01" },
+            { "implants-slot02.csv", "ImplantsSlot02" },
+            { "implants-slot03.csv", "ImplantsSlot03" },
+            { "implants-slot04.csv", "ImplantsSlot04" },
+            { "implants-slot05.csv", "ImplantsSlot05" },
+            { "implants-slot06.csv", "ImplantsSlot06" },
+            { "implants-slot07.csv", "ImplantsSlot07" },
+            { "implants-slot08.csv", "ImplantsSlot08" },
+            { "implants-slot09.csv", "ImplantsSlot09" },
+            { "implants-slot10.csv", "ImplantsSlot10" },
+            { "implants-slot11.csv", "ImplantsSlot11" },
         };
+
+        internal static bool Retired(string name) => RetiredOwner.ContainsKey(name);
 
         // ---- binding ----------------------------------------------------------
 
@@ -381,14 +349,13 @@ namespace CKFHardMode
             internal string SliceKey;
         }
 
-        /// <summary>The verdict for one overlay filename. Called once per file,
-        /// before the read. A file no slice claims is OPENED — turning the
-        /// enemy gear overlays off here would be a silent tuning change — and the
-        /// caller counts and names them so "nothing claims this" is never
-        /// indistinguishable from "a slice claims it and it is on".</summary>
+        /// <summary>Skip retired inputs and disabled slices. Unclaimed files
+        /// remain available for custom rules.</summary>
         internal static Verdict VerdictForOverlay(string fileName)
         {
             string key;
+            if (fileName != null && RetiredOwner.TryGetValue(fileName, out key))
+                return new Verdict { Open = false, SliceKey = key };
             if (fileName == null || !OverlayOwner.TryGetValue(fileName, out key))
                 return new Verdict { Open = true, SliceKey = null };
 

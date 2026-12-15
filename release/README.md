@@ -25,10 +25,10 @@ Where each file goes in the zip is set by the `TEMPLATES` table in `make_release
 
 `make_release.py --selftest` fails on any `*.in` in this folder that `TEMPLATES` doesn't list. It also fails if `README.txt.in` or `LICENSE-BepInEx.txt.in` is missing. Checks that need a missing template report NOT RUN.
 
-The release requires the 16 paths in `CONFIG_FILES`, copied byte for byte from
+The release requires the paths in `CONFIG_FILES`, copied byte for byte from
 the live config or `--config DIR`, plus the rendered
-`BepInEx/config/ckf.hardmode.cfg`. Those 17 paths match
-`Defaults.Expected`. The directory sweep also ships any additional `.csv`,
+`BepInEx/config/ckf.hardmode.cfg`. The self-test checks runtime files against
+`Defaults.Expected` and authoring inputs against editor declarations. The directory sweep also ships any additional `.csv`,
 `.tsv` or `.json` in `ckf.hardmode.d/`. None of those loose files comes from
 this folder.
 

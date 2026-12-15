@@ -236,17 +236,11 @@ MASTER_KEY = 'General.Enabled'
 SECTION_GROUPS = [
     {'id': 'bundled-rebalances', 'title': 'Bundled Mods',
      'sections': ['PlayerRebalance', 'HireEveryone', 'EnemyRebalance']},
-    # design.md: "Cyberware sits under Player Gear, not Talent
-    # Balance. Its 11 slot tables describe items a player buys and installs,
-    # which is the same kind of decision as buying a weapon or carrying a
-    # grenade."
+    # These groups keep legacy files addressable for validation. api_model
+    # filters out retired controls before presenting sections to the editor.
     {'id': 'player-gear', 'title': 'Player Gear', 'sections': [
-        # "Weapons is one section holding three tables ... because all three
-        # tune player weapons, and a player asking 'why does my gun feel
-        # different' should find one place rather than three. Each table keeps
-        # its own file and its own toggle." (design.md)
         {'id': 'weapons', 'title': 'Player Weapons',
-         'subsystems': ['CyberweaponsLasers', 'CyberweaponsClaws', 'StunClub']},
+         'subsystems': ['CyberweaponsLasers', 'CyberweaponsClaws']},
         {'id': 'consumables', 'title': 'Consumables',
          'subsystems': ['ConsumablesChems', 'ConsumablesDevices',
                         'ConsumablesGrenades', 'ConsumablesMatrix',
@@ -269,26 +263,20 @@ SECTION_GROUPS = [
     {'id': 'game-constants', 'title': 'Game Constants', 'sections': [
         'RuleModel',
     ]},
-    # Progression and RewardCurve are the `mission-pay` merge. SelfCheck is declared
-    # last here and SECTION_LAST pins it last overall; the two agree, and
-    # SECTION_LAST is what decides.
-    {'id': 'systems', 'title': 'Systems', 'sections': [
-        'Difficulty', 'EnemyAI', 'Elapse', 'Fatigue', 'LimitBreakTraits',
-        'MissionRewards', 'PowerLevel',
-        'ModelRules',
+    {'id': 'combat', 'title': 'Difficulty and Combat',
+     'sections': ['Difficulty', 'EnemyAI', 'EnemyPatrol', 'StunClub']},
+    {'id': 'fixes', 'title': 'Bug Fixes',
+     'sections': ['TeamBonuses', 'MatrixLockdown', 'WitnessReports', 'PetRecovery']},
+    {'id': 'crew', 'title': 'Crew and Stress', 'sections': ['Fatigue', 'LimitBreakTraits']},
+    {'id': 'missions', 'title': 'Missions and Rewards', 'sections': [
+        'Elapse', 'PowerLevel', 'MissionRewards',
         {'id': 'mission-pay', 'title': 'What a Mission Pays',
          'subsystems': ['Progression', 'RewardCurve']},
-        'SelfCheck',
     ]},
-    # Armor has a dedicated reader/writer; enemy weapon and monster-row
-    # edits remain outside the editor. SpawnWeights owns the legacy
-    # MonsterGroupMemberModel sheets.
-    # The note is here rather than in app.html because it names files, and
-    # app.html names none.
-    {'id': 'enemy-gear', 'title': 'Enemy Gear',
-     'sections': ['EnemyArmor', 'SpawnWeights', 'LegacyEnemyData'],
-     'note': 'Enemy armors and spawn weights are edited here. Enemy weapon and '
-             'monster-row overlays remain outside the editor.'},
+    {'id': 'advanced', 'title': 'Advanced', 'sections': ['ModelRules', 'SelfCheck']},
+    {'id': 'enemy-gear', 'title': 'Enemy Gear', 'sections': ['EnemyArmor']},
+    {'id': 'legacy-enemy', 'title': 'Former Enemy Settings',
+     'sections': ['SpawnWeights', 'LegacyEnemyData']},
 ]
 
 # Sections pinned to the end. SelfCheck is a verification tool, off by default
@@ -5411,20 +5399,24 @@ class App:
         source = False if self.static_source is False else self.data_source()
         digests = self.current_fingerprints(cd) if os.path.isdir(cd) else {}
         player = self.editor_player_document(cd, digests) if editor else self.player_catalog(cd)
-        retired = {'CyberweaponsClaws', 'CyberweaponsLasers', 'ImplantsGlobal',
-                   'StunClub', 'PowerLevel', 'RuleModel',
-                   'ConsumablesChems', 'ConsumablesDevices', 'ConsumablesGrenades',
-                   'ConsumablesMatrix', 'ConsumablesMedical', 'ConsumablesSploitkits'}
-        retired.update('ImplantsSlot%02d' % n for n in range(1, 12))
-        # Keep legacy declarations readable for validation and old installations;
-        # their controls are replaced by the Workshop catalogs.
+        # Retain the original schemas for file validation and compatibility.
+        # Talent sheets also feed the Workshop editor, without plugin gates.
+        retired = {s['subsystem'] for s in self.schemas
+                   if s.get('retiredGate') and not s['subsystem'].startswith('Talents')}
         visible_sections = [dict(s, subsystems=[u for u in s['subsystems'] if u not in retired]) for s in secs]
         visible_sections = [s for s in visible_sections if s['subsystems']]
         for section in visible_sections:
             section['owner'] = navigation.section_owner(section)
             if len(section['subsystems']) == 1 and section['subsystems'][0].startswith('Talents'):
                 section['title'] = section['title'].removesuffix(' Talent Balance')
-        visible_schemas = [s for s in self.schemas if s['subsystem'] not in retired]
+        visible_schemas = decorate_schemas([s for s in self.schemas if s['subsystem'] not in retired])
+        for sch in visible_schemas:
+            if sch.get('retiredGate'):
+                sch['title'] = sch['title'].removesuffix(' Talent Balance')
+                sch.pop('enable', None)
+                sch['targets'].pop('cfg', None)
+                sch['fields'] = [f for f in sch['fields'] if f['in'] != 'cfg']
+                sch['docParagraphs'] = ['Save these edits and export Player Balance to apply them in Workshop.']
         nav_groups = nav_groups_for(self.schemas, secs)
         visible_ids = {s['id'] for s in visible_sections}
         for group in nav_groups['groups']:
@@ -5447,9 +5439,7 @@ class App:
             'probe': {'config': probe_writable(cd),
                       'overlays': probe_writable(os.path.join(cd, 'ckf.hardmode.d'))
                       if os.path.isdir(cd) else {'state': 'unset', 'detail': 'config dir not readable'}},
-            'schemas': [dict(s, title=s['title'].removesuffix(' Talent Balance'))
-                        if s['subsystem'].startswith('Talents') else s
-                        for s in decorate_schemas(visible_schemas)],
+            'schemas': visible_schemas,
             'sections': visible_sections,
             'playerBalance': player,
             'deferredCatalogs': editor,
@@ -5812,15 +5802,23 @@ class App:
                 # editor knows which key the player just moved and can name the
                 # dependent. See requires_pass.
                 edits, notes = requires_pass(doc.schemas, doc, edits)
-                edits, cleared, normalization_notes = self.normalize_overrides(doc, edits)
-                proposed, more = apply_edits(doc, extras, edits, strip_readme)
-                self.player_edits(cd, edits, proposed)
-                self.party_edits(cd, edits, proposed)
-                self.hire_edits(cd, edits, proposed)
-                self.enemy_armor_edits(cd, edits, proposed)
-                self.enemy_rule_edits(cd, edits, proposed)
-                self.validate_enemy_armor(cd, proposed)
-                self.validate_talent_tree(cd, proposed)
+                # Plugin-only edits have no Workshop inputs. Validate still
+                # checks the complete catalog, and all saves run check_schema.
+                plugin_only = bool(edits.get('cfg') or edits.get('json')) and not any(
+                    value for key, value in edits.items() if key not in ('cfg', 'json'))
+                if plugin_only:
+                    normalization_notes = []
+                    proposed, more = apply_edits(doc, extras, edits, strip_readme)
+                else:
+                    edits, cleared, normalization_notes = self.normalize_overrides(doc, edits)
+                    proposed, more = apply_edits(doc, extras, edits, strip_readme)
+                    self.player_edits(cd, edits, proposed)
+                    self.party_edits(cd, edits, proposed)
+                    self.hire_edits(cd, edits, proposed)
+                    self.enemy_armor_edits(cd, edits, proposed)
+                    self.enemy_rule_edits(cd, edits, proposed)
+                    self.validate_enemy_armor(cd, proposed)
+                    self.validate_talent_tree(cd, proposed)
                 notes = (reformat_notes(doc) + stray_notes(doc, doc.schemas)
                          + notes + more + normalization_notes)
             except SaveRefused as e:
@@ -5870,8 +5868,7 @@ class App:
             return {'ok': True, 'written': result['written'],
                     'skipped': result['skipped'],
                     'notes': notes, 'check': check, 'checkAfter': after,
-                    'relaunch': 'Every subsystem reads its config once in Plugin.Load(). '
-                                'Restart Cyber Knights Flashpoint for these values to take effect.'}
+                    'relaunch': 'Restart the game for BepInEx changes. Workshop changes need an export.'}
 
 
 # ---------------------------------------------------------------------------
@@ -10653,7 +10650,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
     # schemas (cfg gates, json fields and rulemodel's `"in": "reference"`
     # field). It changes only when a schema gains or loses a documented field,
     # and then this literal moves with it.
-    expected_docs = 93
+    expected_docs = 98
     t.check('all %d documented fields are included in the help check' % expected_docs,
             len(all_docs) == expected_docs, 'found %d' % len(all_docs))
     emptied, unbalanced, mangled, changed = [], [], [], []
@@ -12948,7 +12945,7 @@ const document = {
   },
 };
 for (const id of ['banners', 'index', 'panel', 'dirty', 'save', 'gamedir', 'probe',
-                  'applydir', 'revalidate', 'talent-project', 'modkit-project',
+                  'applydir', 'revalidate', 'modkit-export', 'talent-project', 'modkit-project',
                   'modkit-paths', 'send-talents', 'modkit-status', 'technical', 'official-data']) {
   const n = new Node(id === 'gamedir' ? 'input' : 'div');
   n.setAttribute('id', id); document._ids[id] = n;
@@ -13951,8 +13948,9 @@ setTimeout(function () {
       return c.find(function (n) {
         return n.tagName === 'CODE' && n._cls().includes('loc')
                && JSON.stringify(locParts2(n)) === JSON.stringify(gateKey); }).length > 0; };
-    const mine = cards2.filter(owns);
-    ck(s.subsystem + ': exactly one card in its section carries its gate',
+    const workshop = FIXTURE.sections[si].owner === 'player-balance';
+    const mine = cards2.filter(workshop ? c=>c.attrs['data-subsystem']===s.subsystem : owns);
+    ck(s.subsystem + (workshop ? ': one Workshop header' : ': exactly one card in its section carries its gate'),
        mine.length === 1, [mine.length, gateKey]);
     const card = mine[0];
     // A SUBSYSTEM'S BLOCK IS TWO CARDS: a header card carrying the one gate
@@ -13976,7 +13974,9 @@ setTimeout(function () {
       const boxes = block.reduce(function (acc, c) {
         return acc.concat(c.find(function (n) {
           return n.tagName === 'INPUT' && n.type === 'checkbox'; })); }, []);
-      ck(s.subsystem + ': its ' + files.length + ' file(s) sit in the block '
+      if (workshop) ck(s.subsystem + ': Workshop sheets have no plugin gate',
+                       !s.enable && boxes.length===0, boxes.length);
+      else ck(s.subsystem + ': its ' + files.length + ' file(s) sit in the block '
          + 'carrying its own gate, and that block holds exactly one toggle — '
          + 'flipping it skips all of them', boxes.length === 1, boxes.length);
       const ct = block.map(txt).join('\n');
@@ -14208,6 +14208,7 @@ setTimeout(function () {
     // several subsystems, and another one's boxes are not this one's to count.
     const mycards = panel.children.filter(function (c) { return c._cls().includes('card'); });
     const gcard = mycards.filter(function (c) {
+      if (FIXTURE.sections[si].owner === 'player-balance') return c.attrs['data-subsystem']===s.subsystem;
       return c.find(function (n) {
         return n.tagName === 'CODE' && n._cls().includes('loc')
                && JSON.stringify(lp(n)) === JSON.stringify(gk); }).length > 0; })[0];

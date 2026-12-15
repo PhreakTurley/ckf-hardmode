@@ -147,7 +147,11 @@ def model(config, database, settings, proposed=None):
             refs = player_references(source, stock)
             by_id = {r['ArmorId']: r for r in authored}
             columns = []
+            # Order the core stats first, within the selected game's schema.
+            # Authored columns absent from that schema still fail above.
             for name in dict.fromkeys(CORE_COLUMNS + tuple(declared)):
+                if name not in declared:
+                    continue
                 columns.append({'name': name, 'label': pb.label(name), 'order': len(columns),
                     'metadata': name not in CORE_COLUMNS, 'integer': 'INT' in declared[name].upper(),
                     'visibilityPolicy': 'nonzero'})
@@ -229,7 +233,7 @@ def apply_edits(config, database, cells):
 def prepare(config, database, source_dir, uploader):
     validate(config, database)
     root, destination = Path(source_dir).resolve(), Path(uploader).resolve()
-    script = root / 'scripts/build_bundled_rebalances.py'
+    script = root / 'scripts/prepare_workshop.py'
     roster = root / 'ckf-enemy-scaling/scripts/build_overlays.py'
     if not script.is_file() or not roster.is_file():
         raise ValueError('Choose the Hard Mode maintainer checkout containing the rebalance and roster builders.')

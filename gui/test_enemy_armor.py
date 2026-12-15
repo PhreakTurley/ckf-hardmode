@@ -15,7 +15,7 @@ class ArmorTests(unittest.TestCase):
         from subprocess import CompletedProcess
         from unittest.mock import patch
         root = self.config / 'tools'
-        for name in ('scripts/build_bundled_rebalances.py', 'ckf-enemy-scaling/scripts/build_overlays.py'):
+        for name in ('scripts/prepare_workshop.py', 'ckf-enemy-scaling/scripts/build_overlays.py'):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('# fixture')
@@ -35,7 +35,7 @@ class ArmorTests(unittest.TestCase):
         from subprocess import CompletedProcess
         from unittest.mock import patch
         root = self.config / 'tools'
-        for name in ('scripts/build_bundled_rebalances.py', 'ckf-enemy-scaling/scripts/build_overlays.py'):
+        for name in ('scripts/prepare_workshop.py', 'ckf-enemy-scaling/scripts/build_overlays.py'):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('# fixture')

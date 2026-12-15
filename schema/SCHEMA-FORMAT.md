@@ -47,6 +47,8 @@ From `elapse.schema.json`:
 | `subsystem` | Subsystem name. Used in problem messages, as the GUI section id, and as the slice key's name (`Slices.<subsystem>`). Two do not match their file name: `teampl.schema.json` is `Progression`, `missionrewards.schema.json` is `MissionRewards` (file `missions.json`). |
 | `title` | Display name, in Title Case. The `serve.py` selftest asserts Title Case ("every section title is Title Case"). Five talent schemas keep a retired class name in their filename and cfg key, because the filename is the binding; `title` has the real name (table in [`../mods/CKFHardMode/README.md`](../mods/CKFHardMode/README.md#content-slices)). |
 | `doc` | Array of lines, the maintainer text. Rendered into `config-reference.md`. `""` is a paragraph break. |
+| `summary` | Short description on the Hard Mode feature list. |
+| `retiredGate` | Compatibility declaration. The old cfg field is optional. Code generation omits the switch, and only Workshop editing fields can appear in the editor. |
 | `uiDoc` | Array of lines, the player-facing text. The GUI shows it in place of `doc` (`serve.py:section_prose`). Selftests require every schema to have one and reject a `uiDoc` that contains a source citation or an evidence tag. A `uiDoc` may only restate claims already made in `doc`, a field `doc`, or an invariant `reason`. |
 | `targets` | Files this schema owns. See below. |
 | `enable` | The gate. Every schema has `{ "cfg": "<Section.Key>" }` naming its own `"in": "cfg"` field. |
@@ -98,14 +100,14 @@ Nothing in the schema marks which kind a file is. The schema also declares no ov
 A slice is a schema that declares `targets.cfg`. Its toggle is the schema's one
 `"in": "cfg"` field, `Slices.<subsystem>`, a `bool`. `general.schema.json`
 follows the same one-file-one-key rule with `General.Enabled`, the master
-switch. `Plugin.Binds.g.cs` declares 49 keys: `General.Enabled` plus 48
-`Slices.*`.
+switch. `Plugin.Binds.g.cs` declares active keys. Older keys retain their
+original names in the schema so existing files can still be checked.
 
-A slice schema looks like this (`rulemodel.schema.json`, trimmed):
+A slice schema looks like this (`teambonuses.schema.json`, trimmed):
 
 ```json
-{ "path": "Slices.RuleModel", "in": "cfg", "type": "bool",
-  "default": true, "ui": "form", "label": "Enable Game Rule Constants" }
+{ "path": "Slices.TeamBonuses", "in": "cfg", "type": "bool",
+  "default": true, "ui": "form", "label": "Enable Team Bonuses" }
 ```
 
 `gen_binds.collect` fails (exit 2) if the slice set and the key set disagree in any of these ways:

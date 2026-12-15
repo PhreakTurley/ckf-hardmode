@@ -11,7 +11,7 @@ split-config-into-toggleable-slices turns ImplantModel into eleven per-slot
 lever sheets plus one global block.  This script is the repo-side half: it
 GENERATES the eleven CSVs from the dump, CHECKS the sheets against the dump
 and the plugin's column map, and (under --ruleset-3x) compares what the sheets
-compile to against the 3.x rules they replaced.  mods/CKFHardMode/Implants.cs is the runtime half; the two
+compile to against the 3.x rules they replaced.  scripts/legacy-maps/Implants.cs preserves the old runtime map; the two
 transcribe one column map and check_map_matches_plugin() refuses if they differ.
 
 THE THREE THINGS IT IS CAREFUL ABOUT
@@ -109,7 +109,7 @@ def sheet_name(slot):
 # ---------------------------------------------------------------------------
 # BEGIN LEVER MAP
 #
-# Scraped by check_map_matches_plugin() out of mods/CKFHardMode/Implants.cs
+# Scraped by check_map_matches_plugin() out of scripts/legacy-maps/Implants.cs
 # between its own BEGIN LEVER MAP / END LEVER MAP markers and compared against
 # this table.  The reader REFUSES rather than guessing when it cannot find the
 # markers: "could not look" is not "they agree".
@@ -235,7 +235,7 @@ class LiveRules(object):
     An unreadable source RAISES; it is not counted as "writes nothing".
 
     AND FROM implants-global.json.  The blanket implant multipliers live there,
-    and mods\CKFHardMode\Implants.cs ExpandGlobal emits them as one unscoped
+    and scripts/legacy-maps/Implants.cs ExpandGlobal emits them as one unscoped
     ImplantModel rule, no `where`, at the end of the overlay walk.
 
     Not reading it is not a silent nothing.  columns_for drops a constant
@@ -1378,13 +1378,19 @@ def selftest(dump, live, sheets, plugin_path, run_3x=False):
         def writes_column(self, *a):
             return False
     blind = Blind()
-    _, dropped = columns_for(dump, blind, 8)
+    # Plant the constant explicitly. Newer official rows may vary within a slot.
+    import copy
+    constant = copy.deepcopy(dump)
+    for row in constant.rows_for(8):
+        row["ImplantStress"] = "2"
+    _, dropped = columns_for(constant, blind, 8)
     ck("F3 with the live rules hidden, ImplantStress is dropped -- the Phase 6 trap",
        any(c == "ImplantStress" for c, _, _, _ in dropped))
     ck("F3b and with them visible it is carried",
-       not any(c == "ImplantStress" for c, _, _, _ in columns_for(dump, live, 8)[1]))
+       not any(c == "ImplantStress" for c, _, _, _ in columns_for(constant, live, 8)[1]))
     ck("F3c and P-DROP, checked against the real rules, catches the blind dropper",
-       bool(probe_drop(dump, blind, [], checker=live)))
+       any("slot 8 drops ImplantModel.ImplantStress" in error
+           for error in probe_drop(constant, blind, [], checker=live)))
 
     # ---- faults on P-GONE, the assertion that replaced P-CHECK's old side --
     #
@@ -1491,9 +1497,14 @@ def selftest(dump, live, sheets, plugin_path, run_3x=False):
             and list(r["where"].values())[0] == 50126]) == 1)
 
     h1, r1 = sheets[sheet_name(1)]
+    # Exercise a hidden co-owner even on versions where drones have
+    # separate effects. The live shared_rows census still runs above.
+    shared = copy.deepcopy(dump)
+    drone = next(row for row in shared.implants if int(row[IMPLANT_TABLE_KEY]) not in SLOTS)
+    drone[EFFECT_KEY] = "50000"
     p4, m4 = [], []
     expand(h1, r1, sheet_name(1), p4, m4,
-           dict((e, u) for e, (sh, u) in shared_rows(dump).items() if u))
+           dict((e, u) for e, (sh, u) in shared_rows(shared).items() if u))
     ck("F10 50000 carries an INFORMATIONAL marker, not a blocking one",
        any(m[0] == "informational" and m[1] == 50000 for m in m4), str(m4))
     ck("F10b and nothing about 50000 is refused",
@@ -1505,7 +1516,7 @@ def selftest(dump, live, sheets, plugin_path, run_3x=False):
     ed[at][h1.index(col1)] = "=7"
     p5, m5 = [], []
     r5 = expand(h1, ed, sheet_name(1), p5, m5,
-                dict((e, u) for e, (sh, u) in shared_rows(dump).items() if u))
+                dict((e, u) for e, (sh, u) in shared_rows(shared).items() if u))
     ck("F11 an edit on 50000 is ALLOWED and emits its rule",
        not p5 and any(r["model"] == EFFECT_MODEL and list(r["where"].values())[0] == 50000
                       for r in r5), str(p5))
@@ -1603,7 +1614,7 @@ def main(argv=None):
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", help="game root (holds BepInEx\\config)")
     static_data.add_argument(ap)
-    ap.add_argument("--plugin", default=os.path.join("mods", "CKFHardMode", "Implants.cs"))
+    ap.add_argument("--plugin", default=os.path.join("scripts", "legacy-maps", "Implants.cs"))
     ap.add_argument("--emit", action="store_true", help="write the eleven CSVs")
     ap.add_argument("--check", action="store_true", help="prove double application is a no-op")
     ap.add_argument("--selftest", action="store_true")

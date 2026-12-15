@@ -134,7 +134,7 @@ all three controls and the independent save payload.
 
 ## Export Workshop mods to Modkit Uploader
 
-Open **Workshop export** above the editor. Set **Player Balance
+Select **Workshop** and open **Workshop export**. Set **Player Balance
 source repository** to a checkout of `ckf-talent-balance` containing
 `scripts/export_talent_balance.py` with `build_export()`. Set **Player Balance Modkit
 folder** to the initialized `WorkshopContent/<ModName>` folder beside its
@@ -173,15 +173,8 @@ The editor does not edit Workshop metadata, subscriptions, activation or saves.
 Steam can replace local test files when it downloads a Workshop update; export
 again to restore the current authoring values.
 
-The export includes the native talent packs, including Face and Drone Pilot,
-even when their BepInEx slice switches are off, plus saved player drone edits.
-The English Field and Digital Coordination tooltips show the base Token and
-Leverage limits followed by the bonuses from the game's learned effects.
-See [Player Balance payloads](../docs/bundled-rebalances.md#coordination-tooltips).
-Keep those talent slices off when testing the Workshop package to
-avoid applying both implementations. The handoff uses the standalone exporter
-for native talent field mappings and `player_balance.py` for the additional
-Workshop SQL. Unmoved Hard Mode settings remain in the BepInEx workflow.
+Player Balance exports the talent packs, including Face and Drone Pilot, and
+saved player drone edits. See [Coordination tooltips](../docs/bundled-rebalances.md#coordination-tooltips).
 
 The button requires saved edits and saved folder paths. The server validates
 the config, checks source and destination fingerprints before replacement,
@@ -303,7 +296,7 @@ sharing that effect; clearing a cell restores its baseline. Missing intrinsic
 links remain explicit. **Other armor overrides** retains unavailable armor while
 its armor or intrinsic effect has saved adjustments, so filtering never strands
 those edits. Player armor adjustments export through the existing player
-balance document into both Workshop and bundled Player Rebalance SQL.
+balance document into Player Balance Workshop SQL.
 
 **Other weapon overrides** appears only while weapons or weapon mods without
 an acquisition reference have saved adjustments. Its separate tables retain
@@ -598,9 +591,8 @@ and absent links have no editable cells. Each cell retains its native
 table/id/column address for saving. Shared actions and effects keep one stored
 adjustment, synchronize their visible cells as you type, and identify other
 items using the same record in their tooltips. These adjustments export through
-Player Balance. The legacy Player Weapons, Consumables, Game Constants and
-Mission Power Level Ceiling controls are omitted from the navigation; their
-declarations remain available to validation and the plugin.
+Player Balance. Mission Power Level Ceiling and Stun Club have independent
+switches under BepInEx.
 
 Numeric baseline placeholders show the number alone. Legacy `_comment` fields
 remain on disk for compatibility and byte-preserving saves but have no raw
@@ -671,8 +663,8 @@ starting roster outside PL 1–20. Use the patch as the roster portion of a nati
 
 **Enemy Balance → Rules** edits the enemy-owned Rule value. It is saved and
 exported by Enemy Balance, using the [enemy authoring document](../docs/enemy-difficulty-workshop.md#authoring-and-outputs).
-Clear it to restore the shipped value. After Save, use **Prepare Hard Mode + Workshop**
-on Enemy Armors to update both distribution paths.
+Clear it to restore the shipped value. After Save, use **Prepare Enemy Difficulty**
+on Enemy Armors to update the Workshop project and local installation.
 
 **Enemy Gear → Enemy Armors** shows armor referenced by effective enemy assignments and
 all authored armor rows, including clones. Each row says **Shipped** or
@@ -699,23 +691,17 @@ or its parked `.disabled` file. Empty cells on Enemy Variety clones inherit
 from their Official donor. The page shares this authoring source with the
 [Enemy Difficulty exporter](../docs/enemy-difficulty-workshop.md).
 
-After saving, **Prepare Hard Mode + Workshop** prepares one payload for both
-Hard Mode's bundled Enemy Rebalance and the selected Enemy Difficulty Modkit
-project. It regenerates the maintainer roster artifacts, then runs the installed
-parser, the independent enemy verifier and the
-player/enemy application-order check before guarded writes. It updates the
-bundle receipt, the Modkit project's sources and prepared SQL/locales, and the
-downloaded Workshop item's `_data`. Start or restart the game to test; use the
-uploader to publish. The local target follows the same item-id and Steam
-registration checks as [Workshop export](#export-all-four-workshop-mods-to-modkit-uploader).
-Preparation does not activate mods.
+After saving, **Prepare Enemy Difficulty** regenerates the roster artifacts,
+runs the installed parser and verifies the enemy payload. If Player Balance
+is installed, it checks both orders of application. The editor updates the
+Modkit project and the installed Workshop item. Restart the game to test.
+Use the uploader to publish. Preparation does not activate mods.
 
 Set **Source checkout** to this repository and **Enemy Difficulty
 Modkit folder** to its initialized `WorkshopContent/EnemyDifficulty` directory.
 These paths persist as `enemySourceDir` and `enemyModkitProjectDir` in the editor's
 settings. Preparation requires the maintainer checkout and its roster-policy
-inputs, Python, PowerShell 7 and the installed Mod Uploader. A normal Hard Mode
-installation uses the prepared bundle without these tools.
+inputs, Python, PowerShell 7 and the installed Mod Uploader. Only authors need these tools.
 
 ## What it edits
 
@@ -723,7 +709,7 @@ Every file a schema names in `targets`, all under `BepInEx/config/`:
 
 | File | What |
 |---|---|
-| `ckf.hardmode.cfg` | 49 keys: `[General] Enabled` and 48 `[Slices]` toggles. |
+| `ckf.hardmode.cfg` | `[General] Enabled` and the active BepInEx feature switches. |
 | `ckf.hardmode.d/*.json` | Ten settings documents stamped `4.1.0` (`difficulty`, `elapse`, `fatigue`, `implants-global`, `missions`, `modelrules`, `powerlevel`, `rewardcurve`, `selfcheck`, `teampl`), plus `MissionPowerLevelModel.generated.json`, which the editor regenerates from `teampl.json` and never edits directly. |
 | `ckf.hardmode.d/*.csv` | The overlay and lever sheets a schema lists in `targets.overlays`. Only lever cells are editable. |
 
@@ -928,6 +914,10 @@ The Team PL matrix draws `MissionPowerLevel` 1–10 only (`serve.py:AXIS_WINDOWS
 
 ## Save and validation
 
+A switch-only save submits just the changed keys. BepInEx settings saves run
+schema validation independently of Workshop cleanup. Explicit validation and
+content edits also check the Workshop catalogs.
+
 `serve.py:App.api_save`, in order:
 
 1. **Stale check.** If the SHA-256 of any file the editor reads (`fingerprints`, which covers the cfg, the sidecars, the mirror and every declared sheet) changed since the page loaded, the save is refused.
@@ -966,18 +956,7 @@ negative assignments, text columns, arithmetic terms and clone preservation.
 - A string column counts as an adjust column when it declares `"format": "adjust"` (the five slot columns in `missions.json`). With no declaration, a column counts when every non-empty value parses as an adjustment.
 - `retroactive` (on `teampl`'s `enabled` and `override`) is passed to the page as data. The page builds no warning or confirmation from it.
 - A gate that could not be read shows as unknown, never as off. Each subsystem page has one gate control with three states: on, off, and indeterminate (unreadable). A key missing from the file is still settable ("not in the file yet — saving adds it").
-- **Nav.** `navigation.py:MOD_OWNERS` declares the outer mod sections: Player Balance, Enemy Balance, Hard Mode, Party Size Mod and Faster Contact Limit Breaks. Each multi-page mod folds independently; the selected mod opens initially. Existing category and page headings remain inside their owner. Category order comes from `serve.py:SECTION_GROUPS` and `SECTION_LAST`; the master switch stays first within Hard Mode. A section with several gates folds them into a `<details>` summary that reads `on/declared`, adds ` ?` when some gates are unreadable, and reads `N pages` when the section declares no gates.
-
-  Talent Balance belongs to Player Balance. Enemy Gear is split: Enemy Armors
-  belongs to Enemy Balance, while Enemy Spawn Weights and Legacy Enemy Overlays
-  remain Hard Mode controls. Bundled Rebalances also remains under Hard Mode
-  because those entries control its native-package loader. Rules and Traits
-  retain their names in each relevant mod: the enemy-owned rule moves to Enemy
-  Balance, and protected Hard Mode trait/effect rows move to its read-only Traits
-  reference page. Player weapons, including rows shared with enemies, appear only
-  under Player Balance. The grouping preserves authoring targets, switch names,
-  export scopes, every catalog row and all unsaved edits. Verification:
-  `python gui/test_navigation.py` and `python gui/test_navigation.py --ui`.
+- **Navigation.** `navigation.py:MOD_OWNERS` separates BepInEx from Workshop. The Hard Mode master page lists each feature with a switch and a link. `serve.py:SECTION_GROUPS` groups the detail pages. Workshop talent sheets keep their editing grids without the old plugin switches. Run `python gui/test_navigation.py` and `python gui/test_navigation.py --ui` to check the mapping.
 - **Help text.** Uses `uiDoc`, falling back to `doc`. At render time `strip_maintainer_marks` removes evidence tags (`[measured …]` etc.), parentheticals made up entirely of citations, and a trailing citation. The schema files are not changed.
 - **Page links and drafts.** The URL records the open page. Back and Forward move
   between pages, and returning to a catalog restores its filter and column

@@ -1,6 +1,6 @@
 # Prepare Enemy Difficulty for Workshop
 
-For armor edits and preparation to both Hard Mode and this Modkit project,
+For armor edits and preparation of the Modkit project and local Workshop item,
 use the editor's [Enemy Armors page](../gui/README.md#enemy-armors).
 
 Enemy Difficulty applies authored enemy armor and armor assignments, reads
@@ -42,7 +42,7 @@ rules, kept outside Git like the armor inputs. The editor saves the Enemy Balanc
 rule in `rules` as a sparse `"82": {"Value": <integer>}` assignment. Clearing it
 restores the shipped Rule 82 value; Validate clears an equal-to-shipped assignment
 in the editor, and Save persists its removal. Preparation reads this field for
-both the bundled Hard Mode payload and the uploader/installed Workshop payload.
+the uploader and installed Workshop item.
 The roster input's own Rule assignment is excluded from the merged export.
 Each surgical update names its table, id, changed fields, expected native values
 and replacements. Surgical fixes must point to

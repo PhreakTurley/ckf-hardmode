@@ -10,7 +10,6 @@
 //       difficulty.json   elapse.json    fatigue.json
 //       missions.json     rewardcurve.json  teampl.json
 //       powerlevel.json   modelrules.json   selfcheck.json
-//       implants-global.json
 //
 // Each file is { "_version": "<Defaults.DocVersion>", ...that slice's keys... }.
 // Each loader deserialises its own whole object; this class only supplies the
@@ -82,33 +81,11 @@ namespace CKFHardMode
         internal const string RewardCurve = "rewardcurve";
         internal const string Difficulty  = "difficulty";
 
-        /// <summary>The tenth settings file. Not a subsystem: it holds the
-        /// three blanket implant multipliers (costMultiply,
-        /// installTimeMultiply, implantStressMultiply), which
-        /// Implants.ExpandGlobal applies to every ImplantModel row. This file
-        /// is their only source. They are multiplies, and `multiply` is not
-        /// idempotent, so they must never also arrive as a rule from another
-        /// file.</summary>
-        internal const string ImplantsGlobal = "implants-global";
-
         // In the order Plugin.Load initialises the subsystems, so the summary
         // line reads in the same order as the log below it.
-        private static readonly string[] Sections =
+        private static readonly string[] Slots =
             { ModelRules, SelfCheck, PowerLevel, TeamPl, Fatigue,
               Elapse, Missions, RewardCurve, Difficulty };
-
-        // Every settings file this class owns: the nine, in that same order,
-        // plus implants-global. Derived from Sections rather than retyped, so
-        // the two cannot drift.
-        private static readonly string[] Slots = BuildSlots();
-
-        private static string[] BuildSlots()
-        {
-            var all = new string[Sections.Length + 1];
-            Array.Copy(Sections, all, Sections.Length);
-            all[Sections.Length] = ImplantsGlobal;
-            return all;
-        }
 
         // "_version" is the upgrade stamp; it belongs to no subsystem and is
         // never a stray.
@@ -119,9 +96,7 @@ namespace CKFHardMode
         // TRANSCRIBED, NOT DECLARED HERE. Each list is the `fields` array of the
         // matching schema/*.schema.json with `in` != "cfg", plus the retired
         // "enabled" gate Slices.ReportRetiredGate reports. Keep the two in step
-        // by hand, as with Slices.OverlayOwner. implants-global also accepts
-        // "_doc" and the retired "implantStressClampMin" (Implants.cs parses
-        // and ignores it).
+        // by hand, as with Slices.OverlayOwner.
         //
         // "difficulty" has no "enabled": it never carried one, so one appearing
         // there is a stray and is reported as one.
@@ -148,8 +123,6 @@ namespace CKFHardMode
             { Missions,    new[] { "enabled", "missions" } },
             { RewardCurve, new[] { "enabled", "logEffectiveCurve", "curve" } },
             { Difficulty,  new[] { "sliderRangeMultiplier" } },
-            { ImplantsGlobal, new[] { "_doc", "costMultiply", "installTimeMultiply",
-                                      "implantStressMultiply", "implantStressClampMin" } },
         };
 
         private enum State
@@ -197,7 +170,7 @@ namespace CKFHardMode
             return section + ".json";
         }
 
-        /// <summary>True when <paramref name="fileName"/> is one of the ten
+        /// <summary>True when <paramref name="fileName"/> is one of the nine
         /// settings files this class reads. Overlays asks before it opens a
         /// file in ckf.hardmode.d, because a settings file deserialised as a
         /// RuleFile yields zero rules and NO ERROR, a silent instrument
@@ -665,11 +638,6 @@ namespace CKFHardMode
 
             if (missing.Count > 0 || broken.Count > 0 || strays > 0) Plugin.Log.LogError(line);
             else Plugin.Log.LogInfo(line);
-
-            var ig = slots[ImplantsGlobal];
-            if (ig.State == State.Ok)
-                Plugin.Log.LogInfo("ConfigDoc: legacy implants-global.json is ignored; "
-                    + "cyberware tuning is owned by the player-balance Workshop package.");
         }
     }
 }

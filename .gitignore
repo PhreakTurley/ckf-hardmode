@@ -38,7 +38,8 @@
 !/scripts/gen_docs.py
 !/scripts/gen_teampl_labels.py
 !/scripts/make_release.py
-!/scripts/build_bundled_rebalances.py
+!/scripts/prepare_workshop.py
+!/scripts/legacy-maps/
 !/scripts/consumables.py
 !/scripts/cyberweapons.py
 !/scripts/overlay_values.py

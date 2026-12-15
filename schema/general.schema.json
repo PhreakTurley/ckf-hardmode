@@ -1,33 +1,28 @@
 {
+  "summary": "Pause Hard Mode without changing individual settings or Workshop mods.",
   "subsystem": "General",
   "title": "Master Switch",
-  "targets": { "cfg": "ckf.hardmode.cfg" },
-  "enable": { "cfg": "General.Enabled" },
-
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "General.Enabled"
+  },
   "doc": [
-    "CKF Hard Mode - master switch.",
-    "",
-    "One key. Off runs the game unmodified without removing the plugin; check",
-    "it first when the mod appears to do nothing.",
-    "",
-    "Plugin.Load binds every key (Slices.Init) and then returns on this",
-    "switch before any subsystem initialises, so off patches nothing while",
-    "the [Slices] lines are still written. A value that cannot be read is",
-    "not treated as off: the bind error is logged and the mod runs."
+    "Pause Hard Mode without changing individual settings or Workshop mods."
   ],
-
   "uiDoc": [
-    "The master switch for the whole mod.",
-    "",
-    "Off runs the game unmodified, with the plugin still installed. Nothing on any other page has any effect while this is off, whatever that page is set to."
+    "Pause Hard Mode without changing individual settings or Workshop mods."
   ],
-
   "fields": [
     {
-      "path": "General.Enabled", "in": "cfg", "type": "bool",
-      "default": true, "ui": "form",
-      "label": "Enable CKF Hard Mode",
-      "doc": "Turn off to run the game unmodified without removing the plugin."
+      "path": "General.Enabled",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Hard Mode",
+      "doc": "Pause Hard Mode without changing individual settings or Workshop mods."
     }
   ]
 }

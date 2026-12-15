@@ -1,20 +1,29 @@
 {
+  "retiredGate": true,
   "subsystem": "HireEveryone",
-  "title": "Bundled Hire Everyone",
-  "targets": {"cfg": "ckf.hardmode.cfg"},
-  "enable": {"cfg": "Slices.HireEveryone"},
-  "doc": ["Supplies the verified Hire Everyone SQL and locale payload to the native mod loader. Independent of ModelRules. Disable the separate Hire Everyone Workshop item before using this slice."],
-  "uiDoc": ["Enables the bundled starting roster and Underworld Hub recruits. Start a new campaign to use the starting roster."],
+  "title": "Former Hire Everyone",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.HireEveryone"
+  },
+  "doc": [
+    "Compatibility key for older installations. Manage this mod in the game’s Mods menu."
+  ],
   "fields": [
     {
       "path": "Slices.HireEveryone",
       "in": "cfg",
+      "optional": true,
       "type": "bool",
-      "default": true,
+      "default": false,
       "ui": "form",
       "label": "Enable Bundled Hire Everyone",
-      "doc": "BundledRebalances.Init verifies the installed payload and AfterList supplies it to the native mod list.",
-      "uiDoc": "Disable the separate Hire Everyone Workshop mod before enabling this switch."
+      "doc": "Compatibility key for older installations. Manage this mod in the game’s Mods menu."
     }
+  ],
+  "uiDoc": [
+    "Compatibility key for older installations. Manage this mod in the game’s Mods menu."
   ]
 }

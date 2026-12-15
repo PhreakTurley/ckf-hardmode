@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "TalentsSawbones",
   "title":     "Scourge Talent Balance",
   "targets":   {
@@ -45,7 +46,7 @@
 
   "fields": [
     {
-      "path": "Slices.TalentsSawbones", "in": "cfg", "type": "bool",
+      "path": "Slices.TalentsSawbones", "in": "cfg", "optional": true, "type": "bool",
       "default": false, "ui": "form",
       "label": "Enable Scourge Talent Balance",
       "doc": "On applies this slice's files; off skips them before they are opened. Default false.",

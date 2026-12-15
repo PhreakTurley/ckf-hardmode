@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "ConsumablesChems",
   "title": "Chem Consumables",
   "targets": {
@@ -49,7 +50,7 @@
   "fields": [
     {
       "path": "Slices.ConsumablesChems",
-      "in": "cfg",
+      "in": "cfg", "optional": true,
       "type": "bool",
       "default": false,
       "ui": "form",

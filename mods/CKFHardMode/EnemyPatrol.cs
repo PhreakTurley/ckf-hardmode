@@ -103,7 +103,7 @@ namespace CKFHardMode
                 harmony.Patch(next, prefix: new HarmonyMethod(choose));
                 harmony.Patch(plot, prefix: Hook(nameof(BeforePath)));
                 enabled = true;
-                Plugin.Log.LogInfo("EnemyAI: patrol movement speed and path prediction hooks installed.");
+                Plugin.Log.LogInfo("EnemyPatrol: patrol movement speed and path prediction hooks installed.");
             }
             catch (Exception e) { Disable(e); }
         }
@@ -272,7 +272,7 @@ namespace CKFHardMode
         private static void Disable(Exception exception)
         {
             enabled = false;
-            Plugin.Log.LogError("EnemyAI: patrol movement hooks disabled after an error. " + exception);
+            Plugin.Log.LogError("EnemyPatrol: patrol movement hooks disabled after an error. " + exception);
         }
     }
 }

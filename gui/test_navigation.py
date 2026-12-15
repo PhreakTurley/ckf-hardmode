@@ -1,6 +1,8 @@
 """Mod ownership, retained headings, and shared-weapon navigation policy."""
 from collections import Counter
 import copy
+from pathlib import Path
+import tempfile
 import sys
 import unittest
 
@@ -19,14 +21,55 @@ class NavigationTests(unittest.TestCase):
         cls.original = player_balance.catalog(serve.config_dir_for(cls.settings), cls.settings.get('officialDataPath'))
 
     def test_section_owners_follow_the_implementation_that_uses_them(self):
-        expected = {'EnemyArmor': 'enemy-balance', 'SpawnWeights': 'hard-mode',
-                    'LegacyEnemyData': 'hard-mode', 'PlayerRebalance': 'hard-mode',
-                    'EnemyRebalance': 'hard-mode', 'General': 'hard-mode'}
+        expected = {'EnemyArmor': 'enemy-balance', 'General': 'hard-mode'}
+        retired = {s['subsystem'] for s in serve.load_schemas() if s.get('retiredGate')}
+        for schema in self.model['schemas']:
+            if schema['subsystem'] in retired:
+                self.assertTrue(schema['subsystem'].startswith('Talents'))
+                self.assertNotIn('enable', schema)
+                self.assertFalse(any(f['in']=='cfg' for f in schema['fields']))
         for section in self.model['sections']:
             for subsystem in section['subsystems']:
                 self.assertEqual(section['owner'], 'player-balance' if subsystem.startswith('Talents') else expected.get(subsystem, 'hard-mode'))
         with self.assertRaisesRegex(ValueError, 'Split the mixed-mod'):
             navigation.section_owner({'id':'mixed', 'subsystems':['EnemyArmor', 'Fatigue']})
+
+    def test_plugin_switches_ship_independently_of_workshop(self):
+        schemas = serve.load_schemas()
+        declared = {field['path']: field['default'] for schema in schemas
+                    if not schema.get('retiredGate') for field in schema['fields']
+                    if field['in'] == 'cfg'}
+        enabled = {'General.Enabled', 'Slices.Difficulty', 'Slices.EnemyAI',
+                   'Slices.EnemyPatrol', 'Slices.MatrixLockdown', 'Slices.PetRecovery',
+                   'Slices.TeamBonuses', 'Slices.WitnessReports'}
+        self.assertEqual({key for key, value in declared.items() if value}, enabled)
+        self.assertEqual({s['enable']['cfg'] for s in self.model['schemas'] if s.get('enable')},
+                         set(declared))
+        template = Path(__file__).resolve().parents[1] / 'release' / 'ckf.hardmode.cfg.in'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(serve._sandbox(serve.config_dir_for(self.settings), str(Path(temp) / 'config')))
+            cfg = root / 'ckf.hardmode.cfg'
+            cfg.write_bytes(template.read_bytes())
+            app = serve.App({'gameDir': '', 'configDirOverride': str(root),
+                             'officialDataPath': str(root / 'missing.db')}, 'test-token')
+            model = app.api_model(editor=True)
+            self.assertTrue(model['check']['ran'])
+            self.assertEqual(model['check']['problems'], [])
+            values = model['values']['cfg']
+            self.assertEqual({k: v['value'] for k, v in values.items() if v['present']}, declared)
+
+            def snapshot():
+                return {p: p.read_bytes() for p in root.rglob('*') if p.is_file()}
+
+            before = snapshot()
+            result = app.api_save({'cfg': {'Slices.TeamBonuses': {'value': False}}},
+                                  expect=model['fingerprints'])
+            self.assertTrue(result['ok'], result)
+            before[cfg] = before[cfg].replace(b'TeamBonuses = true', b'TeamBonuses = false')
+            self.assertEqual(snapshot(), before)
+            after = app.api_model(editor=True)['values']['cfg']
+            self.assertTrue(after['Slices.EnemyAI']['value'])
+            self.assertFalse(after['Slices.TeamBonuses']['value'])
 
     def test_partition_preserves_every_record_and_its_metadata(self):
         def records(pages):
@@ -86,8 +129,27 @@ setTimeout(function () {
     ck(page.title+' catalog is under '+page.owner, owner(page.owner).find(n=>n.attrs['data-player-page']===page.id).length===1);
   }
   ck('Player Balance retains Talent Balance', owner('player-balance').find(n=>n.attrs['data-native-group']==='talent-balance').length===1);
-  ck('Enemy Gear is preserved in both relevant mods', ['enemy-balance','hard-mode'].every(id=>owner(id).find(n=>n.attrs['data-native-group']==='enemy-gear').length===1));
-  ck('Hard Mode retains Bundled Rebalances and Systems', ['bundled-rebalances','systems'].every(g=>owner('hard-mode').find(n=>n.attrs['data-native-group']===g).length===1));
+  ck('Enemy Gear belongs only to Workshop', owner('enemy-balance').find(n=>n.attrs['data-native-group']==='enemy-gear').length===1
+    && !owner('hard-mode').find(n=>n.attrs['data-native-group']==='enemy-gear').length);
+  ck('BepInEx has its own groups and no bundled mods', ['combat','fixes','crew','missions','advanced'].every(g=>owner('hard-mode').find(n=>n.attrs['data-native-group']===g).length===1)
+    && !owner('hard-mode').find(n=>n.attrs['data-native-group']==='bundled-rebalances').length);
+  ck('platforms are named once', $('#index').find(n=>n.attrs['data-platform']).map(n=>n.textContent).join('|')==='BepInEx|Workshop');
+  ck('Workshop mods have no plugin toggles', owners.filter(o=>o!==owner('hard-mode')).every(o=>!o.find(n=>n.tagName==='INPUT').length));
+  ck('Workshop export tools stay off the plugin page',$('#modkit-export').hidden);
+  const features=()=>$('#panel').find(n=>!!n.attrs['data-feature']);
+  const feature=k=>features().find(n=>n.attrs['data-feature']===k).find(n=>n.tagName==='INPUT')[0];
+  ck('all individual features are on the master page',features().length===MODEL.schemas.filter(s=>s.enable && s.enable.cfg!==MODEL.masterKey && !s.subsystem.endsWith('Fixture')).length);
+  const before=feature('TeamBonuses').checked;
+  const ai=feature('EnemyAI').checked;
+  feature('TeamBonuses').checked=!before;feature('TeamBonuses').fire('change');
+  ck('team bonuses toggle independently of guard AI',feature('EnemyAI').checked===ai && feature('TeamBonuses').checked!==before
+     && dirtyPaths().join()==='Slices.TeamBonuses');
+  feature('TeamBonuses').checked=before;feature('TeamBonuses').fire('change');
+  const switchTo=name=>$('#index').find(n=>n.attrs['data-platform']===name)[0].fire('click');
+  switchTo('Workshop');
+  ck('Workshop shows only Workshop owners and the export tools',owner('hard-mode').hidden && !owner('player-balance').hidden && !$('#modkit-export').hidden);
+  switchTo('BepInEx');
+  ck('BepInEx returns to the feature list',!owner('hard-mode').hidden && owner('player-balance').hidden && features().length>0);
   ck('shared weapons have no enemy sidebar entries', !owner('enemy-balance').find(n=>String(n.attrs['data-player-page'] || '').startsWith('weapon-')).length);
   const page=MODEL.playerBalance.pages.find(p=>p.owner==='player-balance' && p.id.startsWith('weapon-'));
   const item=owner('player-balance').find(n=>n.attrs['data-player-page']===page.id)[0];
@@ -97,6 +159,7 @@ setTimeout(function () {
       && n.children[0].getAttribute('href') && !n.children[0].find(c=>c.tagName==='INPUT').length));
   ck('catalog page has a URL that can be opened directly', link.getAttribute('href')===selectionURL('pb:'+page.id));
   link.fire('click');
+  ck('Workshop pages expose export tools',!$('#modkit-export').hidden);
   ck('regrouped links still select their existing editing page', SEL==='pb:'+page.id && $('#panel').textContent.includes(page.title));
   owner('player-balance').open=false;owner('player-balance').fire('toggle');render();
   ck('mod folding survives a render', !owner('player-balance').open);

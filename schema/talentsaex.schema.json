@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "TalentsAEX",
   "title":     "Agent EX Talent Balance",
   "targets":   {
@@ -41,7 +42,7 @@
 
   "fields": [
     {
-      "path": "Slices.TalentsAEX", "in": "cfg", "type": "bool",
+      "path": "Slices.TalentsAEX", "in": "cfg", "optional": true, "type": "bool",
       "default": false, "ui": "form",
       "label": "Enable Agent EX Talent Balance",
       "doc": "On applies this slice's files; off skips them before they are opened. Default false.",

@@ -1,4 +1,5 @@
 {
+  "summary": "Widen the ranges of the in-game custom difficulty sliders.",
   "subsystem": "Difficulty",
   "title": "Custom Difficulty Slider Range",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/difficulty.json", "legacyJson": null },
@@ -21,10 +22,7 @@
     "properties the sliders write, so it picks up whatever was set in-game."
   ],
 
-  "uiDoc": [
-    "This does not set difficulty. It widens how far the game's own custom difficulty sliders can be pushed. You then set the difficulty itself in the game's own window.",
-	"A ceiling is multiplied outward. A floor above zero is pulled closer to zero. A floor already below zero is pushed further down. A limit of exactly zero is left where it is."
-  ],
+  "uiDoc": ["Choose the range here, then set the difficulty in the game’s custom difficulty menu."],
 
   "fields": [
     {

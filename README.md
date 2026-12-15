@@ -1,109 +1,29 @@
 # CKF Hard Mode
 
-CKF Hard Mode is a configurable BepInEx 6 IL2CPP plugin for *Cyber Knights: Flashpoint*. The download enables Player Rebalance, Enemy Difficulty, Hire Everyone, and Slider Widening. Other Hard Mode systems are available as opt-in features.
+Choose which difficulty changes and fixes to use in *Cyber Knights: Flashpoint*.
 
-The code and much of the prose were produced with language models. David made the design and tuning decisions.
+**Using [4.3.0](https://github.com/PhreakTurley/ckf-hardmode/releases/tag/v4.3.0)?** Disable the separate Player Balance, Enemy Variety and Hire Everyone mods to avoid duplicates. The setup below is for the next release.
 
-This project is not affiliated with Trese Brothers Games. Trese Brothers cannot support it.
+## Hard Mode for Windows
 
-## Install the mod
+**By default**, Hard Mode widens difficulty sliders, improves guard pursuit and patrols, and fixes team bonuses, Matrix Lockdown, witness reports and pet visibility.
 
-Download `CKF-Hard-Mode-4.3.0.zip`, extract it into the folder containing `CyberKnights.exe`, and launch the game. The ZIP includes BepInEx and all four enabled features. [Download from Releases](https://github.com/PhreakTurley/ckf-hardmode/releases/latest)
+[Optional features](docs/config-reference.md#subsystems-at-a-glance) include custom mission rewards, Power Level limits, team progression, limit break traits and a Stun Club bonus. Mission Fatigue and penalties for expired missions write to your save.
 
-If you already use the separate Player Rebalance, Enemy Difficulty, or Hire Everyone Workshop mods, disable those copies in the game's Mods menu and restart. Start a new campaign to use the Hire Everyone starting roster.
+1. Close the game. Back up `%USERPROFILE%\AppData\LocalLow\TreseBrothersGames\CyberKnights\` and any custom `BepInEx\config` settings.
+2. In Steam, choose **Manage → Browse local files**. Extract the Hard Mode ZIP beside `CyberKnights.exe`. Allow replacements. If upgrading from 1.0.0, remove `BepInEx\config\ckf.hardmode.json`.
+3. Open `CKF-Config-Editor.exe` → **BepInEx → Hard Mode**. Check the features you want. Select a name to adjust settings, then **Save** and launch the game. **Master Switch** pauses Hard Mode without affecting Workshop mods.
 
-The plugin identifies itself as version `4.3.0`. Version `1.0.0` was the first public release. References to versions `2.x` through `3.0.0` describe private development builds.
+## Steam Workshop
 
-## Back up your save
+Subscribe to any of these separately, enable them in **Mods** and restart the game. No BepInEx install or editor export is needed.
 
-Back up your saves before upgrading or trying optional systems such as Mission Fatigue or Elapse, which write to the active save. The save folder is below.
+- [Player Balance and Bugfixes](https://steamcommunity.com/sharedfiles/filedetails/?id=3814427009) adjusts talents, gear and consumables.
+- [Enemy Variety and Scaling](https://steamcommunity.com/sharedfiles/filedetails/?id=3829942905) changes enemy rosters and armor.
+- [Hire Everyone](https://steamcommunity.com/sharedfiles/filedetails/?id=3841540859) expands the starting roster for new campaigns.
+- [Increased Party Size](https://steamcommunity.com/sharedfiles/filedetails/?id=3835591922) lets you bring more mercs on missions.
+- [Faster Contact Limit Breaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3835598199) shortens the wait between limit breaks.
 
-```text
-%USERPROFILE%\AppData\LocalLow\TreseBrothersGames\CyberKnights\
-```
+The editor’s **Workshop** tab is for [creating local mod versions](gui/README.md#export-workshop-mods-to-modkit-uploader).
 
-The project does not inspect or decrypt the save databases.
-
-## Configure each feature
-
-The release installs two configuration surfaces:
-
-- `BepInEx\config\ckf.hardmode.cfg`: the master switch and slice switches
-- `BepInEx\config\ckf.hardmode.d\`: settings files, overlays, and lever sheets
-
-Use `CKF-Config-Editor.exe` to edit them, or edit the files while the game is closed. Relaunch the game after every configuration change.
-
-`[General] Enabled` stops the entire plugin. Each `[Slices]` key controls one subsystem or data slice. Turning a slice off preserves its file and values.
-
-Major slices include:
-
-| Area | Switches |
-|---|---|
-| Bundled content | `PlayerRebalance`, `EnemyRebalance` (Enemy Difficulty), `HireEveryone` |
-| Rule engine | `ModelRules`, `RuleModel`, `SelfCheck` |
-| Mission systems | `PowerLevel`, `Progression`, `MissionRewards`, `RewardCurve`, `Elapse` |
-| Character systems | `Fatigue`, `LimitBreakTraits`, eleven `Talents*` slices |
-| Equipment | Six `Consumables*` slices |
-| Legacy enemy data | `LegacyEnemyData`, `SpawnWeights` |
-| Game settings | `Difficulty` (Slider Widening) |
-
-`ModelRules` gates the legacy table overlays and lever sheets. `LimitBreakTraits` has a restricted path that applies only its effect overlay while `ModelRules` is off. The bundled native rebalances are independent of that engine.
-
-Five talent keys retain legacy names so upgrades do not orphan saved settings:
-
-| Config key | In-game class |
-|---|---|
-| `TalentsAEX` | Agent EX |
-| `TalentsCS` | Cybersword |
-| `TalentsSawbones` | Scourge |
-| `TalentsWarMachine` | Warmachine |
-| `TalentsWraith` | Wireghost |
-
-The generated [configuration reference](docs/config-reference.md) describes every switch and field.
-
-Cyberware authoring uses the [player-balance workflow](gui/README.md#workshop-player-catalogs); the combined download includes its prepared native payload.
-Its legacy Hard Mode switches are retained for compatibility and have no effect.
-
-## Upgrade from version 1.0.0
-
-1. Copy `BepInEx\config` if you want to preserve custom tuning
-2. Extract the new archive over the game directory and allow replacements
-3. Delete `BepInEx\config\ckf.hardmode.json`
-4. Relaunch the game
-
-The pre-4.0 merged document and the current slice layout cannot coexist. When both are present, Hard Mode refuses to patch the game and reports the conflict in `BepInEx\LogOutput.log`.
-
-## Build from source
-
-The public checkout can build the plugin and editor:
-
-```bat
-cd mods\CKFHardMode
-dotnet build -c Release
-```
-
-```bat
-python gui\serve.py
-pyinstaller gui\ckf-config-editor.spec
-```
-
-The plugin build needs a BepInEx 6 IL2CPP game installation that has completed its first launch. See the [Hard Mode developer guide](mods/CKFHardMode/README.md) and [config editor guide](gui/README.md).
-
-A full player release also needs maintainer-only inputs: the live tuning, the pinned unpacked BepInEx tree, and the built plugin. See the [project workflow](docs/workflow.md).
-
-## Navigate the repository
-
-| Path | Purpose |
-|---|---|
-| `mods/CKFHardMode/` | Shipped plugin source |
-| `schema/` | Configuration declarations and invariants |
-| `gui/` | Local config editor |
-| `release/` | Templates rendered into the player archive |
-| `scripts/` | Generators and release tooling needed by a public source build |
-| `docs/` | Architecture, workflow, references, and measured mechanic research |
-
-Start with the [documentation index](docs/README.md) and [architecture map](docs/architecture.md).
-
-## License status
-
-The project's own source has no license file, so all rights are reserved by default. The release redistributes an unmodified BepInEx build under LGPL-2.1; `release/LICENSE-BepInEx.txt.in` identifies the covered files and source build.
+Unofficial mod by David, made with AI assistance. Trese Brothers Games does not provide support. [BepInEx license](release/LICENSE-BepInEx.txt.in)

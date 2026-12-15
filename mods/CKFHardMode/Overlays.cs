@@ -58,11 +58,8 @@
 // Relative order survives a skip. Removing a file from the walk shifts the
 // absolute Rule.Index of everything after it and reorders nothing.
 //
-// A FILE NO SLICE CLAIMS IS STILL READ (the enemy-gear overlays ArmorModel.csv,
-// WeaponModel.csv, MonsterTypeModel.csv); skipping it would be a silent tuning
-// change. Such files are counted and named separately in the summary line, so
-// "nothing claims this file" is never mistaken for "a slice claims it and the
-// slice is on".
+// Older Workshop inputs are reserved and never applied by this plugin.
+// Other unclaimed files remain available for custom overlays.
 //
 // A SETTINGS FILE IS NOT A RULES FILE, AND THE PARSER CANNOT TELL. The ten
 // settings files (ConfigDoc) live in this directory and end in .json. RuleFile
@@ -142,30 +139,6 @@ namespace CKFHardMode
             SkippedFiles = new List<string>();
             FilesRead = 0;
 
-            // The cyberweapon expander's (model, id) registry is static, so a
-            // second Load in one process -- the test harness does this -- would
-            // otherwise inherit the first walk's claims and refuse every row of
-            // the second. Reset here rather than inside Expand, because the two
-            // sheets are separate files and must be able to see each other's
-            // claims WITHIN one walk: that is what stops both sheets naming one
-            // weapon.
-            Cyberweapons.Reset();
-
-            // The implant slot tables' registry is static for the same reason
-            // and has one more: the ELEVEN sheets must see each other's claims
-            // WITHIN one walk, because EffectModel 50126 is CombatLink 4's and
-            // M-Grade CombatLink's and a payload write to it must not land
-            // twice. Reset here, not inside Expand.
-            Implants.Reset();
-
-            // The consumable sheets' registry is static for the same reason and
-            // has the same second one: the SIX sheets must see each other's
-            // claims WITHIN one walk. Their keys are (table, id) because the
-            // same id appears under different models among the consumable
-            // pairs, and an id-alone key would send writes to the wrong table.
-            // Reset here, not inside Expand.
-            Consumables.Reset();
-
             if (!Directory.Exists(dir))
             {
                 Plugin.Log.LogInfo($"Overlays: no {Path.GetFileName(dir)} directory; "
@@ -190,23 +163,15 @@ namespace CKFHardMode
             var skipped = new List<string>();      // File and skip reason
             var unclaimed = new List<string>();    // no slice names this file
             var settings = new List<string>();     // ConfigDoc reads it, not this
-            var lever = new List<string>();        // a lever sheet, expanded not parsed
-
             foreach (var f in files)
             {
                 var name = Path.GetFileName(f);
 
-                if (string.Equals(name, "gear-classes.csv", StringComparison.OrdinalIgnoreCase))
+                // Applies even to an injected verdict (including the
+                // restricted Limit Break Traits reader).
+                if (Slices.Retired(name))
                 {
-                    skipped.Add(name + " [retired] player weapon classes");
-                    continue;
-                }
-
-                // Cyberware is owned by the player-balance Workshop package.
-                // Ignore legacy files even if an old slice switch is enabled.
-                if (Cyberweapons.Owns(name) || Implants.Owns(name))
-                {
-                    skipped.Add(name + " [Workshop] player balance");
+                    skipped.Add(name + " [retired or Workshop input]");
                     continue;
                 }
 
@@ -233,50 +198,7 @@ namespace CKFHardMode
                 read++;
                 try
                 {
-                    if (Cyberweapons.Owns(name))
-                    {
-                        // Lever sheets have their own target mapping and parser.
-                        lever.Add(name);
-                        lines += Cyberweapons.Expand(f, adopt);
-                    }
-                    else if (Implants.Owns(name))
-                    {
-                        // The implant sheet needs the same
-                        // guard for the same reason: TableOf takes the
-                        // filename up to the first dot, so
-                        // "implants-slot08.csv" would become a model called
-                        // "implants-slot08Model" and every row would build rules
-                        // against a table that does not exist. Like the
-                        // cyberweapon sheets it expands into TWO tables per row
-                        // -- ImplantModel keyed on ImplantTypeId and EffectModel
-                        // keyed on that row's ImplantEffectId -- which TableOf
-                        // could not express even if the name parsed. See
-                        // Implants.cs.
-                        lever.Add(name);
-                        lines += Implants.Expand(f, adopt);
-                    }
-                    else if (Consumables.Owns(name))
-                    {
-                        // The consumable sheet needs the same
-                        // guard for the same reason: TableOf takes the
-                        // filename up to the first dot and appends "Model"
-                        // because it does not already end in one, so
-                        // "consumables-medical.csv" would become a model called
-                        // "consumables-medicalModel". That is NON-NULL, so it
-                        // does not trip LoadTable's null guard, and every row
-                        // would build rules against a table that does not exist
-                        // -- surfacing only as an orphan warning long
-                        // afterwards. Unlike the other three this one expands
-                        // into up to FOUR tables per row -- ItemModel keyed on
-                        // ItemTypeId, TalentModel keyed on that row's TalentId,
-                        // and EffectModel and/or MatrixEffectModel keyed on that
-                        // row's EffectId and MatrixEffectId -- which TableOf
-                        // could not express even if the name parsed. See
-                        // Consumables.cs.
-                        lever.Add(name);
-                        lines += Consumables.Expand(f, adopt);
-                    }
-                    else if (f.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    if (f.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                         lines += LoadJson(f, adopt);
                     else
                         lines += LoadTable(f, adopt, ref clones, ref bad, ref untouched);
@@ -293,10 +215,7 @@ namespace CKFHardMode
             // skipped it; a rule count for those files is NOT reported, and
             // cannot be, because the file was never opened.
             foreach (var s in skipped)
-                Plugin.Log.LogInfo("Overlays: SKIPPED " + s + " — its slice is off in "
-                    + "ckf.hardmode.cfg, so the file was not opened and none of its rows "
-                    + "entered the rule plan. How many rows it holds is not known: nothing "
-                    + "read it.");
+                Plugin.Log.LogInfo("Overlays: SKIPPED " + s + " — file not opened.");
 
             if (settings.Count > 0)
                 Plugin.Log.LogInfo("Overlays: " + settings.Count + " file(s) here are SETTINGS "
@@ -310,9 +229,6 @@ namespace CKFHardMode
                     + "slice and were loaded unconditionally: " + string.Join(", ", unclaimed)
                     + ". They have no toggle in ckf.hardmode.cfg.");
 
-            // Global implant multipliers are exported as Workshop SQL.
-            // The legacy JSON is read only for compatibility, never applied.
-
             SkippedFiles = skipped;
             FilesRead = read;
 
@@ -324,8 +240,7 @@ namespace CKFHardMode
             // sentence.
             Plugin.Log.LogInfo($"Overlays: {files.Count} file(s) in the directory, "
                 + $"{settings.Count} of them settings files ConfigDoc reads, "
-                + $"{read} read here, {lever.Count} of them lever sheet(s) expanded "
-                + $"by their own expander, {skipped.Count} skipped by a disabled slice, Workshop ownership or retirement, "
+                + $"{read} read here, {skipped.Count} skipped by a disabled slice, Workshop ownership or retirement, "
                 + $"{unclaimed.Count} claimed by no slice; {lines} row(s) merged"
                 + (clones > 0 ? $", {clones} of them inserts" : "")
                 + $", {untouched} line(s) named a row and set nothing"

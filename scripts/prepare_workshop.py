@@ -1,9 +1,6 @@
-"""Prepare and independently verify native rebalance payloads for Hard Mode.
+"""Prepare Enemy Difficulty for Workshop or verify existing installations.
 
-Maintainer-only inputs are the live tuning, player/roster exporter checkouts,
-Official data.db, and the installed Mod Uploader parser. No save is opened.
-Generated packages live only in the game's BepInEx/config directory.
-Installed packages can also be verified and staged without regenerating them.
+No Workshop content is installed in the plugin's config directory.
 """
 import argparse
 from contextlib import closing
@@ -18,7 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'gui'), str(ROOT / 'scripts')]
-from export_enemy_difficulty import build as enemy_build, guarded_write, encode
+from export_enemy_difficulty import build as enemy_build, encode
 from verify_enemy_difficulty import verify as verify_enemy
 import player_balance
 import modkit as guarded_handoff
@@ -27,7 +24,7 @@ from static_data import quote
 
 
 def prepare_enemy(config, database, modkit, uploader):
-    """Prepare one verified enemy payload for both native distribution paths."""
+    """Prepare one verified enemy payload for the uploader and installed Workshop item."""
     config, database, modkit, uploader = map(Path, (config, database, modkit, uploader))
     if not (uploader.parent / (uploader.name + '.workshop.json')).is_file() or not (uploader / 'upload_content').is_dir():
         raise ValueError('Choose an initialized Enemy Difficulty Modkit folder.')
@@ -45,9 +42,7 @@ def prepare_enemy(config, database, modkit, uploader):
     paths = [project / name for name in artifact_names]
     paths += [project / 'parser_prepared/_data' / name for name in ('data.sql', 'en-US.json')]
     paths += [project / 'review/parser-verification.json']
-    bundled = config / 'ckf.hardmode.rebalances/enemy'
-    paths += [bundled / '_data' / name for name in ('data.sql', 'en-US.json')]
-    paths += [bundled / 'receipt.json', manifest, uploader / 'source_data/enemy-difficulty.json']
+    paths += [manifest, uploader / 'source_data/enemy-difficulty.json']
     paths += payloads
     expected = {p: guarded_handoff.state(p) for p in paths}
     before = fingerprints(config)
@@ -78,29 +73,29 @@ def prepare_enemy(config, database, modkit, uploader):
             raise ValueError('Enemy Data Parser refused preparation: ' + (run.stderr or run.stdout)[-4000:])
         report = verify_enemy(output / 'data.sql', database, config / 'ckf.hardmode.d')
         files = {name: (output / name).read_bytes() for name in ('data.sql', 'en-US.json')}
-    player_sql = config / 'ckf.hardmode.rebalances/player/_data/data.sql'
-    if not player_sql.is_file():
-        raise ValueError('Prepare the player bundle before checking combined package compatibility.')
+    # Check against the actual Workshop copy when installed. An enemy-only
+    # subscriber need not install Player Balance to prepare Enemy Difficulty.
+    player_sql = workshop.parent / dict(PACKS)['player'] / '_data/data.sql'
     inputs[player_sql] = guarded_handoff.state(player_sql)
-    check_combination(database, {'player': player_sql.read_bytes(), 'enemy': files['data.sql']})
-    receipt = {'format': 1, 'package': 'enemy', 'verification': report,
-               'files': {name: digest(data) for name, data in files.items()}}
+    if inputs[player_sql] is not None:
+        check_combination(database, {'player': player_sql.read_bytes(), 'enemy': files['data.sql']})
+        compatibility = 'Player Balance compatibility checked.'
+    else:
+        compatibility = 'NOT RUN: Player Balance compatibility (Workshop item absent).'
     outputs = {project / rel: data for rel, data in artifacts.items()}
     outputs[project / 'review/parser-verification.json'] = encode(report)
     for name, data in files.items():
         outputs[project / 'parser_prepared/_data' / name] = data
-        outputs[bundled / '_data' / name] = data
         outputs[uploader / 'upload_content/_data' / name] = data
         outputs[workshop / '_data' / name] = data
-    outputs[bundled / 'receipt.json'] = encode(receipt)
     outputs[manifest] = artifacts['source_content/stories.manifest']
     outputs[uploader / 'source_data/enemy-difficulty.json'] = artifacts['source_content/enemy-difficulty.json']
     if fingerprints(config) != before:
         raise ValueError('Live tuning changed during preparation; nothing committed.')
     written = guarded_handoff.commit_files(outputs, expected, inputs)
-    return {'ok': True, 'written': written, 'files': receipt['files'],
+    return {'ok': True, 'written': written, 'files': {name: digest(data) for name, data in files.items()},
             'uploadDir': str(uploader / 'upload_content'), 'installedDir': str(workshop),
-            'message': 'Prepared and locally installed Enemy Difficulty. Start or restart Cyber Knights to test; the Modkit payload is ready for Workshop submission.'}
+            'message': 'Prepared and locally installed Enemy Difficulty. Restart the game to test. ' + compatibility}
 
 
 def module(name, path):
@@ -145,11 +140,11 @@ def check_combination(database, sql_by_pack):
         source.close()
 
 
-def build(config, database, player_project, modkit, check=False):
+def check_legacy(config, database, player_project, modkit):
     before = fingerprints(config)
     talent = module('bundled_talent_export', player_project / 'scripts/export_talent_balance.py')
     verifier = module('bundled_player_verify', player_project / 'scripts/verify_player_balance.py')
-    parser_config = modkit / 'WorkshopContent/config.json'
+    parser_config = modkit / guarded_handoff.PARSER_SCHEMA
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     native, provenance, _ = talent.build_export(config / 'ckf.hardmode.d', commit, parser_config=parser_config)
     native, provenance, _ = player_balance.augment(native, provenance, config, database)
@@ -188,19 +183,10 @@ def build(config, database, player_project, modkit, check=False):
     if fingerprints(config) != before:
         raise ValueError('Live tuning changed during preparation; nothing committed.')
     destination = config / 'ckf.hardmode.rebalances'
-    # Capture every destination before the first replacement, not halfway through a batch.
-    expected = {rel: ((destination / rel).stat().st_mtime_ns, digest((destination / rel).read_bytes()))
-                if (destination / rel).exists() else None for rel in contents}
     for relative, data in contents.items():
         path = destination / relative
-        if check:
-            if not path.is_file() or path.read_bytes() != data:
-                raise ValueError('Stale bundled payload: ' + str(path))
-        else:
-            # guarded_write checks mtime and bytes, stages a unique neighbor and hashes readback.
-            if expected[relative] is None and path.exists():
-                raise ValueError('Concurrent package creation: ' + str(path))
-            guarded_write(path, data, expected[relative])
+        if not path.is_file() or path.read_bytes() != data:
+            raise ValueError('Stale bundled payload: ' + str(path))
     print(json.dumps({'status': 'PASS', 'packages': reports, 'application_order': 'PASS',
                       'files': {rel: digest(data) for rel, data in contents.items()}}, indent=2))
 
@@ -277,7 +263,7 @@ def stage_installed(config, workshop, output, database, player_project, modkit):
                     for pack, _item in PACKS}
         verify_player = module('installed_player_verify',
             player_project / 'scripts/verify_player_balance.py').verify
-        parser_config = modkit / 'WorkshopContent/config.json'
+        parser_config = modkit / guarded_handoff.PARSER_SCHEMA
         document = hire.load(config)
         source, expected, _summary = hire.build(database, document)
         reports = {
@@ -316,6 +302,8 @@ if __name__ == '__main__':
                     help='stage the exact installed Workshop payloads instead of rebuilding them')
     ap.add_argument('--out', type=Path, help='new config staging directory for --capture-installed')
     args = ap.parse_args()
+    if not args.check:
+        print('NOT RUN: legacy bundled payload comparison (--check)')
     if args.capture_installed is not None:
         if args.out is None or args.enemy_only or args.check or args.uploader_project is not None:
             ap.error('--capture-installed requires --out and cannot use --enemy-only, --check or --uploader-project')
@@ -329,4 +317,6 @@ if __name__ == '__main__':
         result = prepare_enemy(args.config, args.data, args.modkit, args.uploader_project)
         print('CKF_ENEMY_PREPARED ' + json.dumps(result))
     else:
-        build(args.config, args.data, args.player_project, args.modkit, args.check)
+        if not args.check:
+            ap.error('Specify --enemy-only, --capture-installed or --check (legacy verification only).')
+        check_legacy(args.config, args.data, args.player_project, args.modkit)

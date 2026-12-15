@@ -1,0 +1,28 @@
+{
+  "summary": "Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room.",
+  "subsystem": "MatrixLockdown",
+  "title": "Matrix Lockdown",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.MatrixLockdown"
+  },
+  "doc": [
+    "Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room."
+  ],
+  "uiDoc": [
+    "Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MatrixLockdown",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Matrix Lockdown",
+      "doc": "Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room."
+    }
+  ]
+}

@@ -199,6 +199,54 @@ class WorkshopExportTests(unittest.TestCase):
         self.assertTrue(all(not sender.called for sender in self.senders[1:]))
 
 
+class EnemyPreparationTests(unittest.TestCase):
+    def test_only_workshop_targets_receive_the_prepared_payload(self):
+        import prepare_workshop as prepare
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        config = root / 'config'
+        (config / 'ckf.hardmode.d').mkdir(parents=True)
+        for name in ('ckf.hardmode.cfg', 'ckf.enemy-difficulty.json', 'ckf.player-balance.json'):
+            (config / name).write_bytes(b'fixture')
+        uploader = root / 'project'
+        (uploader / 'upload_content').mkdir(parents=True)
+        (root / 'project.workshop.json').write_bytes(b'{}')
+        installed = root / 'workshop' / 'enemy'
+        installed.mkdir(parents=True)
+        sources = {'source_content/stories.manifest': b'enemy-difficulty.json',
+                   'source_content/enemy-difficulty.json': b'{}'}
+        files = {'data.sql': b'-- fixture', 'en-US.json': b'{}'}
+
+        def parser(command, **kwargs):
+            output = Path(command[command.index('-OutputDirectory') + 1])
+            output.mkdir()
+            for name, data in files.items():
+                (output / name).write_bytes(data)
+            return Mock(returncode=0)
+
+        self.enterContext(patch.object(prepare, 'ROOT', root))
+        self.enterContext(patch.object(prepare.guarded_handoff.steam_workshop, 'local_install_target',
+                                       return_value=(installed, {})))
+        self.enterContext(patch.object(prepare, 'enemy_build', return_value=(sources, {'source_inputs': {}})))
+        self.enterContext(patch.object(prepare.subprocess, 'run', side_effect=parser))
+        self.enterContext(patch.object(prepare, 'verify_enemy', return_value={'status': 'PASS'}))
+        check = self.enterContext(patch.object(prepare, 'check_combination'))
+        args = (config, root / 'data.db', root / 'modkit', uploader)
+        result = prepare.prepare_enemy(*args)
+        self.assertIn('NOT RUN', result['message'])
+        check.assert_not_called()
+        for target in (uploader / 'upload_content', installed):
+            for name, data in files.items():
+                self.assertEqual((target / '_data' / name).read_bytes(), data)
+        player = installed.parent / dict(prepare.PACKS)['player'] / '_data/data.sql'
+        player.parent.mkdir(parents=True)
+        player.write_bytes(b'-- player')
+        prepare.prepare_enemy(*args)
+        check.assert_called_once_with(args[1], {'player': b'-- player', 'enemy': files['data.sql']})
+        self.assertFalse((config / 'ckf.hardmode.rebalances').exists())
+
+
 class EnemyPointerContractTests(unittest.TestCase):
     def data_with_extra_column(self, table):
         import export_enemy_difficulty as enemy

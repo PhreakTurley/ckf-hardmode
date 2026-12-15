@@ -1,0 +1,28 @@
+{
+  "summary": "Let deployed pets recover from being spotted on later turns.",
+  "subsystem": "PetRecovery",
+  "title": "Pet Visibility",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.PetRecovery"
+  },
+  "doc": [
+    "Let deployed pets recover from being spotted on later turns."
+  ],
+  "uiDoc": [
+    "Let deployed pets recover from being spotted on later turns."
+  ],
+  "fields": [
+    {
+      "path": "Slices.PetRecovery",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Pet Visibility",
+      "doc": "Let deployed pets recover from being spotted on later turns."
+    }
+  ]
+}

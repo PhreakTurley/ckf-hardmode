@@ -1,4 +1,5 @@
 {
+  "summary": "Check selected values against your expectations and write a diagnostic report.",
   "subsystem": "SelfCheck",
   "title": "Regression Suite",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/selfcheck.json", "legacyJson": null },
@@ -25,15 +26,7 @@
     "that are only the file being out of date."
   ],
 
-  "uiDoc": [
-    "A startup check. It reads a list of rows by id and compares their columns against values written down in advance, reporting pass or fail for each one. It is how you confirm a retune landed without running a full data sweep.",
-    "",
-    "To use it, turn it on for one launch after a retune, read the block it prints, then turn it back off.",
-    "",
-    "The expectations are a plain table - table, id, column, expected value, note - one row per check, edited in a spreadsheet. Leave the expected value blank and it reports what it found without judging it, which is a quick way to read a column you are unsure about.",
-    "",
-    "It is only as good as the values you wrote down. An expectations file that has not been refreshed since your last retune reports failures that are only the file being out of date."
-  ],
+  "uiDoc": ["Enable for one launch to compare selected values with your expectations. Review the report, then turn it off."],
 
   "fields": [
     {

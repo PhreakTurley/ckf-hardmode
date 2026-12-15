@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "CyberweaponsLasers",
   "title": "Eye Laser Cyberweapons",
   "targets": {
@@ -23,7 +24,7 @@
   "fields": [
     {
       "path": "Slices.CyberweaponsLasers",
-      "in": "cfg",
+      "in": "cfg", "optional": true,
       "type": "bool",
       "default": false,
       "ui": "form",

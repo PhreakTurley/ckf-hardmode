@@ -1,0 +1,28 @@
+{
+  "summary": "Apply team-wide Legwork and Stress Resistance bonuses.",
+  "subsystem": "TeamBonuses",
+  "title": "Team Bonuses",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.TeamBonuses"
+  },
+  "doc": [
+    "Apply team-wide Legwork and Stress Resistance bonuses."
+  ],
+  "uiDoc": [
+    "Apply team-wide Legwork and Stress Resistance bonuses."
+  ],
+  "fields": [
+    {
+      "path": "Slices.TeamBonuses",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Team Bonuses",
+      "doc": "Apply team-wide Legwork and Stress Resistance bonuses."
+    }
+  ]
+}

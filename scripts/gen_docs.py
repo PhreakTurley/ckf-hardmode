@@ -7,16 +7,8 @@ Generate docs/config-reference.md from schema/*.schema.json.
 Defaults are relative to the repository root (the parent of this script's
 directory): --schema <root>/schema, --out <root>/docs/config-reference.md.
 
-ORDERING. Subsystems are emitted in ascending order of schema FILENAME:
-
-    difficulty, elapse, fatigue, general, missionrewards, modelrules,
-    powerlevel, rewardcurve, selfcheck, teampl
-
-which is the order schema/check_schema.py walks (`sorted(os.listdir(...))`),
-so the two tools always agree on which file they are talking about. Note that
-teampl.schema.json declares the subsystem `Progression`; the filename, not the
-subsystem name, decides position. Within a subsystem, fields are emitted in
-schema order, which is authored order and carries meaning.
+Active BepInEx features appear in schema filename order. Fields keep the
+order in their schema. The editor handles Workshop catalogs separately.
 
 DETERMINISM. The output contains no timestamp, no path from the running
 machine and no dictionary-iteration order: the same schema directory produces
@@ -39,7 +31,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # is surfaced in an "unrendered keys" line rather than silently dropped, so a
 # key added to the format cannot go missing from the document unnoticed.
 KNOWN_TOP = {
-    'subsystem', 'title', 'doc', 'uiDoc', 'targets', 'enable', 'fields',
+    'subsystem', 'title', 'doc', 'uiDoc', 'summary', 'targets', 'enable', 'fields',
     'invariants',
 }
 KNOWN_FIELD = {
@@ -246,104 +238,25 @@ def sidecar_unit(sch):
 
 
 def render_enable_chain(sch, out):
-    name = sch['subsystem']
-    tgt = sch.get('targets', {})
-    en = sch.get('enable', {})
-    fields = sch['fields']
-
+    # The active cfg key already heads each section. Show extra conditions only.
+    conditions = []
+    if sch['enable'].get('json'):
+        conditions.append('Enable `%s` in `%s`.' % (sch['enable']['json'], sidecar_unit(sch)))
     gates = {}
-    for f in fields:
-        g = f.get('enabledBy')
-        if g:
-            gates.setdefault(g, []).append(f['path'])
-
-    out.append('### Enable chain')
-    out.append('')
-    out.append('Every link is AND-ed with the ones before it. The first link '
-               'that reads false stops everything to its right, and nothing '
-               'further down the chain is consulted.')
-    out.append('')
-
-    links = []
-    if en.get('cfg'):
-        section, key = en['cfg'].split('.', 1)
-        links.append((
-            'cfg',
-            '[%s] %s = true' % (section, key),
-            '%s — a BepInEx bind, read before anything else on disk'
-            % tgt.get('cfg', 'ckf.hardmode.cfg'),
-        ))
-    if en.get('json'):
-        unit = sidecar_unit(sch) or tgt.get('json')
-        links.append((
-            'document',
-            '"%s": true' % en['json'],
-            '%s — checked after the document loads' % unit,
-        ))
-
-    out.append('```text')
-    if not links:
-        out.append('(no enable block declared in this schema)')
-    for i, (level, expr, where) in enumerate(links):
-        if i:
-            out.append('        AND')
-        out.append('  %-8s %-34s %s' % (level, expr, where))
-    if gates:
-        if links:
-            out.append('        AND  (per field, not per subsystem)')
-        for g in sorted(gates):
-            out.append('  %-8s %-34s gates %s'
-                       % ('field', '"%s": true' % g, ', '.join(sorted(gates[g]))))
-    out.append('```')
-    out.append('')
-
-    # The point of the chain, said in words.
-    if len(links) >= 2:
-        out.append('**Reading `%s = true` in `%s` is not enough.** '
-                   'A subsystem whose cfg key is on and whose `%s` is '
-                   'false loads its settings, installs nothing and writes '
-                   'nothing. The cfg key alone does not tell you whether %s is '
-                   'doing anything.'
-                   % (en['cfg'], tgt.get('cfg', 'ckf.hardmode.cfg'),
-                      en['json'], name))
-        out.append('')
-    elif en.get('json'):
-        out.append('**One gate.** `"%s"` in its own section is the whole '
-                   'chain. '
-                   'One consequence worth holding: a `%s` that cannot be read '
-                   'costs this subsystem its switch as well as its values, and '
-                   'the log says which of the two it is rather than implying '
-                   'someone set a toggle.'
-                   % (en['json'], tgt.get('json', 'ckf.hardmode.json')))
-        out.append('')
-    elif links:
-        out.append('**One gate only.** This subsystem reads nothing but the '
-                   'master switch, so there is no second gate.')
-        out.append('')
-    else:
-        out.append('**No gate of its own.** `%s` declares no `enable` block, '
-                   'so this document can cite no per-subsystem switch for it.'
-                   % sch['_filename'])
-        out.append('')
-
-    if name != 'General':
-        out.append('Outside every chain in this document sits `[General] '
-                   'Enabled`, the master switch in `ckf.hardmode.cfg`. Its '
-                   'bail-out in `Plugin.Load()` sits above every subsystem '
-                   'init, so `Enabled = false` stops every subsystem.')
+    for field in sch['fields']:
+        if field.get('enabledBy'):
+            gates.setdefault(field['enabledBy'], []).append(field['path'])
+    for gate, fields in sorted(gates.items()):
+        conditions.append('`%s` enables %s.' % (gate, ', '.join(code(path) for path in sorted(fields))))
+    if conditions:
+        out.extend(['### Additional requirements', ''])
+        out.extend('- ' + condition for condition in conditions)
         out.append('')
 
 
 def render_fields(sch, out):
     fields = sch['fields']
     out.append('### Fields')
-    out.append('')
-    out.append('%d field(s). `Absent` is deliberately a column of its own: it '
-               'says what an omitted value means when that differs from the '
-               'default, and the two are not interchangeable. The `optional` '
-               'flag is a third, separate thing again: it says the omission is '
-               'allowed at all. A field may carry both, either or neither.'
-               % len(fields))
     out.append('')
     out.append('| Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |')
     out.append('|---|---|---|---|---|---|---|---|---|---|---|')
@@ -396,10 +309,6 @@ def render_fields(sch, out):
         out.append('|---|---|')
         for f in ui_fields:
             out.append('| %s | %s |' % (code(f['path']), cell(f['uiDoc'])))
-        out.append('')
-        out.append('%d of %d fields carry a `uiDoc`; the rest show their `doc` '
-                   'with the citations and evidence tags stripped.'
-                   % (len(ui_fields), len(fields)))
         out.append('')
 
     # Types that carry semantics beyond their name, on a field or on a column.
@@ -521,10 +430,7 @@ def render_subsystem(fn, sch, out):
 
     out.append('## %s' % name)
     out.append('')
-    where = ('`.cfg` section `[%s]`' % name) if tgt.get('cfg') else \
-            ('`%s`' % sidecar_unit(sch) if sidecar_unit(sch) else 'no file of its own')
-    out.append('**%s** &nbsp;·&nbsp; %s &nbsp;·&nbsp; '
-               'declared in `schema/%s`' % (sch['title'], where, fn))
+    out.append('**%s** · `%s` · `schema/%s`' % (sch['title'], sch['enable']['cfg'], fn))
     out.append('')
 
     out.extend(unrendered(sch, KNOWN_TOP | {'_filename'}, 'top-level'))
@@ -547,21 +453,13 @@ def render_subsystem(fn, sch, out):
         out.extend(paragraphs(sch['doc']))
         out.append('')
 
-    if sch.get('uiDoc'):
-        out.append('### What the config GUI shows for this section')
-        out.append('')
-        out.append('The `uiDoc` array: the same subsystem written for someone '
-                   'playing the game rather than maintaining the mod. It '
-                   'carries no citations, run numbers or evidence tags by '
-                   'design — the prose above is the record, and this is the '
-                   'reader-facing summary of it. The GUI renders `uiDoc` where '
-                   'a subsystem has one and falls back to `doc` where it does '
-                   'not.')
+    if sch.get('uiDoc') and sch['uiDoc'] != sch.get('doc'):
+        out.append('### Editor help')
         out.append('')
         out.extend(paragraphs(sch['uiDoc']))
         out.append('')
 
-    out.append('### Files this subsystem writes')
+    out.append('### Configuration files')
     out.append('')
     out.append('| Role | File |')
     out.append('|---|---|')
@@ -589,18 +487,10 @@ def render(schemas):
     out = []
     out.append('# CKF Hard Mode — configuration reference')
     out.append('')
-    out.append('Generated by `scripts/gen_docs.py` from `schema/*.schema.json`. '
-               '**Do not edit this file.** Every sentence below is a `doc`, '
-               '`label`, `absent` or `reason` string from a schema file; to '
-               'change one, change the schema and regenerate.')
+    out.append('In **BepInEx → Hard Mode**, select a feature to edit it. Save and restart the game. '
+               'The master switch preserves your choices. Workshop mods run separately.')
     out.append('')
-    out.append('Subsystems appear in ascending order of schema filename — the '
-               'order `schema/check_schema.py` walks. `teampl.schema.json` '
-               'declares the subsystem `Progression`, so it sorts last under '
-               'its filename, not under its name.')
-    out.append('')
-    out.append('This document is the single destination for the settings '
-               'prose. A fact that is not here is not in the schema either.')
+    out.append('Generated by `scripts/gen_docs.py`. Edit `schema/*.schema.json` to change this reference.')
     out.append('')
 
     total_fields = sum(len(s['fields']) for _, s in schemas)
@@ -608,21 +498,13 @@ def render(schemas):
 
     out.append('## Subsystems at a glance')
     out.append('')
-    out.append('| Subsystem | Title | Sidecar | cfg keys | Fields | Enable chain depth |')
-    out.append('|---|---|---|---|---|---|')
-    for fn, s in schemas:
-        en = s.get('enable', {})
-        depth = (1 if en.get('cfg') else 0) + (1 if en.get('json') else 0)
-        gate_paths = sorted({f['enabledBy'] for f in s['fields'] if f.get('enabledBy')})
-        depth_txt = str(depth)
-        if gate_paths:
-            depth_txt += ' + %d per-field gate(s)' % len(gate_paths)
-        out.append('| [%s](%s) | %s | %s | %d | %d | %s |' % (
-            s['subsystem'], anchor(s['subsystem']), cell(s['title']),
-            '`%s`' % sidecar_unit(s) if sidecar_unit(s) else '—',
-            sum(1 for f in s['fields'] if f['in'] == 'cfg'),
-            len(s['fields']),
-            depth_txt))
+    out.append('| Feature | Default | Effect |')
+    out.append('|---|---|---|')
+    for _, sch in schemas:
+        gate = next(f for f in sch['fields'] if f['path'] == sch['enable']['cfg'])
+        out.append('| [%s](%s) | %s | %s |' % (
+            cell(sch['title']), anchor(sch['subsystem']),
+            'On' if gate['default'] else 'Off', cell(sch['summary'])))
     out.append('')
     out.append('%d subsystems, %d cfg keys, %d fields in total.'
                % (len(schemas), total_cfg, total_fields))
@@ -655,10 +537,7 @@ def render(schemas):
     # --- cfg key index
     out.append('## Every `.cfg` key')
     out.append('')
-    out.append('One row per `Section.Key` in `ckf.hardmode.cfg`. '
-               '`schema/check_schema.py` reports any key on disk that is not '
-               'in this list as STALE, and any key here that is not on disk as '
-               'MISSING.')
+    out.append('Active switches in `ckf.hardmode.cfg`. Old Workshop switches are ignored.')
     out.append('')
     out.append('| Key | Type | Default | Subsystem | Label |')
     out.append('|---|---|---|---|---|')
@@ -758,7 +637,8 @@ def main():
     ap.add_argument('--out', default=os.path.join(ROOT, 'docs', 'config-reference.md'))
     a = ap.parse_args()
 
-    schemas = load_all(a.schema)
+    schemas = [(fn, s) for fn, s in load_all(a.schema)
+               if not s.get('retiredGate') and s.get('enable')]
     text = render(schemas)
 
     outdir = os.path.dirname(os.path.abspath(a.out))

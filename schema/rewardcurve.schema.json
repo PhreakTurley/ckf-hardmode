@@ -1,4 +1,5 @@
 {
+  "summary": "Set base mission pay and XP by Power Level.",
   "subsystem": "RewardCurve",
   "title": "Baseline Reward Curve",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/rewardcurve.json", "legacyJson": "ckf.hardmode.rewardcurve.json" },
@@ -33,17 +34,7 @@
     "patch instead."
   ],
 
-  "uiDoc": [
-    "What a mission pays before anything else is applied. Every other reward multiplier in the game - the contact term, the per-objective percentages, the mission type bonuses - is worked out from these three numbers.",
-    "",
-    "Bonus is probably Hype Booster's bonus XP but I'm not certain. Feel free to mess around.",
-    "",
-    "The game's defaults climbs to power level 10 and then goes flat. Feel free to add additional scaling as you desire.",
-    "",
-    "Edit a cell to replace it. Set a cell to -1, or leave it empty, to keep the game's own number at that power level.",
-    "",
-    "To check it took, turn on the effective-curve log and read the plugin's log after a launch."
-  ],
+  "uiDoc": ["Enter a base reward for each Power Level. Leave a cell blank or enter -1 to keep the game’s value."],
 
   "fields": [
     {

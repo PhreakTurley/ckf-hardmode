@@ -1,4 +1,5 @@
 {
+  "summary": "Give mercs temporary traits after missions. Writes to your save.",
   "subsystem": "Fatigue",
   "title": "Mission Fatigue",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/fatigue.json", "legacyJson": "ckf.hardmode.fatigue.json" },
@@ -56,17 +57,7 @@
     "once-only warning says so."
   ],
 
-  "uiDoc": [
-    "Missions tire the crew. Every merc who finishes one rolls once, and a merc who fails moves up one step: first to the tier 1 trait, then tier 2, then tier 3. Moving up needs the same roll as the first grant, so nothing escalates on its own. A mission you lose costs nothing because this only fires on a win, and a merc who goes out alone is exempt.",
-    "",
-    "The steps stack rather than replace: a merc on tier 2 is still carrying tier 1, and both sets of penalties apply until each one runs out. The lower step always expires first.",
-    "",
-    "One odds and duration table covers all three steps, and the Cyber Knight can have his own. The floor and the ceiling count every grant a mission makes, at any step, so a floor can push someone up a step and a ceiling can spare them.",
-    "",
-    "Wound Resist is subtracted from a merc's chance, one point of resist per percentage point. Most cyberware carries negative Wound Resist, so a heavily chromed crew typically tires faster than a clean one. Built safehouse modules, Strength, traits, character effects, implants and armour all count towards resist.",
-    "",
-    "Leave the rolls deterministic unless you want fatigue to be rerollable: with it on, reloading the victory screen gives the same outcome every time."
-  ],
+  "uiDoc": ["A failed fatigue roll after a successful mission adds a temporary trait. Further failures can add two more tiers. Adjust the odds and duration by Power Level."],
 
   "fields": [
     {

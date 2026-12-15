@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "ImplantsSlot01",
   "title": "Implant Slot 01",
   "targets": {
@@ -23,7 +24,7 @@
   "fields": [
     {
       "path": "Slices.ImplantsSlot01",
-      "in": "cfg",
+      "in": "cfg", "optional": true,
       "type": "bool",
       "default": false,
       "ui": "form",

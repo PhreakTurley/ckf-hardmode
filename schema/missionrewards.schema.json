@@ -1,4 +1,5 @@
 {
+  "summary": "Adjust payment, XP, mission level and team progress by mission type.",
   "subsystem": "MissionRewards",
   "title": "Per-Mission-Type Reward Overrides",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/missions.json", "legacyJson": "ckf.hardmode.missions.json" },
@@ -67,17 +68,7 @@
     "for the game's values; read these annotations as notes."
   ],
 
-  "uiDoc": [
-    "Changes what one type of job pays. Each row is a single mission type, matched by name. There is no wildcard, so reaching a whole family means listing every type in it. A slot left empty keeps the game's default values.",
-    "",
-    "The game writes these numbers RELATIVE to 100% payment. =40 means 140% of the Baseline Reward Curve. +25 and -25 adds or removes 25% from the game's default for that mission, whatever it was. x1.5 multiplies the default data. Any other formatting is ignored and noted in the log.",
-    "",
-    "Power Level Bonus shifts the mission's level but I'm not certain what that does exactly. All three are applied while a mission is being built.",
-    "",
-    "Objective Payment applies to sub-primary objectives like Loot 3 Files or Kill 3 Captains. Secondary Payment scales fully-optional objectives like finishing inside a turn limit or keeping security level low.",
-    "",
-    "Non-cash rewards like blueprints, files, influence, and NBS cubes are unaffected."
-  ],
+  "uiDoc": ["Each row affects one mission type. Leave a field blank to keep its usual value. For payment and XP bonuses, =40 sets a 40% bonus, +25 adds 25 points, and x1.5 multiplies the bonus."],
 
   "fields": [
     {

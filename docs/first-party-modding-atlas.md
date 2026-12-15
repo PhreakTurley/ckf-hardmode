@@ -111,15 +111,15 @@ The table below identifies candidates to investigate. “Candidate” means the 
 
 | Current Hard Mode unit | Current implementation | First-party investigation |
 |---|---|---|
-| Direct talent balance | `EffectModel.<tag>.csv`, `JobNodeModel.<tag>.csv`, `TalentModel.<tag>.csv`, and Hacker `MatrixEffectModel.hkr.csv` through `Overlays.Load` | Candidate native updates to `Effect`, `JobNode`, `Talent`, `MatrixEffect`. Keep each class's cross-table edits together. |
-| Enemy gear and archetypes | `ArmorModel.csv`, `WeaponModel.csv`, `MonsterTypeModel.csv`; no independent slice gate | Candidate `Armor`, `Weapon`, `MonsterType` updates/inserts. Preserve row pointers, tier selection and localized names. |
-| Faction spawn pools | `MonsterGroupMemberModel.spawn-*.csv` through `RowClone` where `_clone` is used | Candidate `MonsterGroupMember` insert/update. SQL-side power-level filtering makes this a distinct behavior test; see [cloning rows](cloning-rows.md) and [gotchas](gotchas.md). |
-| Rule constants | `RuleModel.csv` | Candidate `Rule` updates; check the schema's `RuleId`/`GroupId`/`Name`/`Value` mapping. |
+| Direct talent balance | Player Balance talent sheets | Export class edits together through the [Workshop editor](../gui/README.md#export-workshop-mods-to-modkit-uploader). |
+| Enemy gear and archetypes | [Enemy Difficulty](enemy-difficulty-workshop.md) | Armor edits and assignments go through the enemy exporter. Player Balance owns shared weapons. |
+| Faction spawn pools | Enemy Difficulty roster policy | Prepare roster data with the enemy project. Old spawn sheets are ignored. |
+| Rule constants | Player Balance and Enemy Balance | The enemy editor owns Rule 82. The BepInEx mission ceiling is separate. |
 | Limit-break trait effects | `EffectModel.limitbreak.csv` under `LimitBreakTraits` | Candidate `Effect` updates. This is separate from Fatigue's runtime trait grants. |
 | Mission Power Level label | `MissionPowerLevelModel.generated.json` under `ModelRules` | Candidate `MissionPowerLevel` update for the label only. Keep it coupled to `Progression`'s award logic until both are verified together. |
 | Cyberweapon tuning | Workshop-owned `ckf.player-balance.json`; Hard Mode skips legacy sheets | Paired `Weapon` and `Talent` SQL updates through the [Workshop editor](../gui/README.md#workshop-player-catalogs). |
 | Implant global and slot tuning | Workshop-owned `ckf.player-balance.json`; no Hard Mode expansion | Related `Implant` and `Effect` updates followed by unscoped global multipliers; see the same editor reference. |
-| Consumable family levers | `Consumables.Expand` reads six family CSVs | Export related `Item`, `Talent`, `Effect`, `MatrixEffect` edits as each lever requires. |
+| Consumable family levers | Workshop Player Balance catalog | Export related `Item`, `Talent`, `Effect`, `MatrixEffect` edits as each lever requires. |
 | Row clones from any overlay/rule | `_clone`/`as` through `RowClone` | Test SQL inserts separately from updates. Parser defaults do not imply a clone of every source-column value. Check new ID ownership, references, reader behavior and localization. |
 | General table rules | `ModelRules` set/multiply/add/clamps/curves | Native sparse `UPDATE` directly represents supplied set values. Arithmetic, clamping and curves require an explicit translation strategy and parity check; do not silently evaluate them against an old dump. |
 

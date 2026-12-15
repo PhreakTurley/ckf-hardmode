@@ -1,4 +1,5 @@
 {
+  "summary": "Give the basic Stun Club kinetic-only base damage and 50% extra Pure Damage from kinetic damage.",
   "subsystem": "StunClub",
   "title": "Stun Club",
   "targets": {
@@ -15,10 +16,7 @@
     "StunClubPresentation.AfterRules appends a CommerceItemSpecialRule to a copy of GameWeaponModel.CommerceItemSpecialRules, preserving existing rules. Its title and description use namespaced locale keys, with English fallback templates embedded in the DLL. Existing translations are preserved. See docs/stunclub.md for measured attack coverage and the UI acceptance check.",
     "Off installs none of the damage or UI hooks. Relaunch and reload to discard the runtime edits. This subsystem does not write to the save and is independent of ModelRules."
   ],
-  "uiDoc": [
-    "Give the low-level Stun Club kinetic-only base damage and 50% Kinetic as Extra Pure Damage on its attacks. Display this innate bonus in the weapon special-rule UI.",
-    "Turn this off and relaunch to reverse both changes. It does not change the other stunclubs."
-  ],
+  "uiDoc": ["This only changes the basic Stun Club. Turn it off and restart to restore the original attack and description."],
   "fields": [
     {
       "path": "Slices.StunClub",

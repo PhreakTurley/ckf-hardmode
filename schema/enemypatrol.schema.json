@@ -1,0 +1,28 @@
+{
+  "summary": "Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint.",
+  "subsystem": "EnemyPatrol",
+  "title": "Patrol Movement",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.EnemyPatrol"
+  },
+  "doc": [
+    "Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint."
+  ],
+  "uiDoc": [
+    "Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint."
+  ],
+  "fields": [
+    {
+      "path": "Slices.EnemyPatrol",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Patrol Movement",
+      "doc": "Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint."
+    }
+  ]
+}

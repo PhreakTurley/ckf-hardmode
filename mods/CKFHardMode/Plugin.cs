@@ -3,9 +3,9 @@
 // SCOPE. This plugin changes how the game plays and does nothing else.
 // Settings subsystems, in the order Load() initialises them (that sequence is
 // the canonical list). JSON settings are read from each subsystem's
-// ckf.hardmode.d/<file>.json through ConfigDoc. StunClub and EnemyAI use cfg switches.
+// ckf.hardmode.d/<file>.json through ConfigDoc. Combat changes and bug fixes have independent cfg switches.
 //
-//   ModelRules    the rule engine: applies every overlay and lever sheet in
+//   ModelRules    the rule engine: applies custom overlays in
 //                 ckf.hardmode.d and inserts cloned rows (modelrules.json)
 //   SelfCheck     the regression suite (an opt-in diagnostic), initialised
 //                 beside ModelRules because it reads
@@ -29,9 +29,6 @@
 //                 bounds so values are set on the in-game sliders
 //                 (difficulty.json)
 //
-// The content slices (lever sheets and talent overlays) have no Init of their
-// own; Overlays.Load expands them while ModelRules loads.
-//
 // SWITCHES. ckf.hardmode.cfg holds [General] Enabled plus one [Slices] key per
 // slice. Slices.Init binds them all and is the only place a gate is read. A
 // gate lives in the .cfg rather than in the file it gates, so a syntax error
@@ -47,8 +44,7 @@
 // Everything else reads the game and adjusts what it reads. Fatigue inserts
 // and deletes GameCharacterTrait rows, which the game then expires by itself;
 // Elapse spends credits through the engine's own SpendCredits and updates a
-// merc's NegativeTraitValue. Their switches default to on, so an install
-// with default switches writes to the save from the first mission.
+// merc's NegativeTraitValue. Both features are opt-in.
 //
 // Everything that only READS the game (column dumps, row logs, table sweeps,
 // method traces, member lists) lives in CKF Data Dump, a separate assembly
@@ -124,6 +120,24 @@ namespace CKFHardMode
         internal const string DifficultyTypeName = "RPG.Database.Models.GameDifficultyModel";
         private static readonly string[] HookMethods = { "ReconfigureDifficulty", "ConfigureDefaults" };
 
+        // Each feature owns its patches, even when several patch the same method.
+        private static void InitFeature(string key, Action<Harmony> install)
+        {
+            if (!Slices.On(key))
+            {
+                Log.LogInfo(Slices.OffBecause(key, "no patches installed."));
+                return;
+            }
+            var harmony = new Harmony(PluginGuid + "." + key.ToLowerInvariant());
+            try { install(harmony); }
+            catch (Exception error)
+            {
+                Log.LogError($"{key} failed to initialise: {error}");
+                try { harmony.UnpatchSelf(); }
+                catch (Exception cleanup) { Log.LogError($"{key} rollback failed: {cleanup}"); }
+            }
+        }
+
         public override void Load()
         {
             Log = base.Log;
@@ -161,7 +175,7 @@ namespace CKFHardMode
             }
             else if (!Enabled.Value)
             {
-                Log.LogInfo("Disabled via config; nothing patched. The game runs unmodified.");
+                Log.LogInfo("Hard Mode is disabled. Workshop mods are unaffected.");
                 return;
             }
 
@@ -201,9 +215,6 @@ namespace CKFHardMode
                     + "file was written or renamed.");
                 return;
             }
-
-            try { BundledRebalances.Init(new Harmony(PluginGuid + ".rebalances")); }
-            catch (Exception e) { Log.LogError($"BundledRebalances failed to initialise: {e}"); }
 
             // Difficulty only. A null type must not `return` here: ModelRules
             // has no dependency on GameDifficultyModel, and returning would
@@ -251,7 +262,7 @@ namespace CKFHardMode
                     Log.LogError($"ModelRules: {rulesPath} IS ON DISK. The 4.0 layout does "
                         + "not have this file -- its rules live in " + ConfigDoc.DirName
                         + " now. It will be read "
-                        + "FIRST, before every overlay and every lever sheet, so anything in "
+                        + "FIRST, before every overlay, so anything in "
                         + "it that is not a plain `set` applies ON TOP of the sheet that "
                         + "replaced it. If you restored it deliberately, the rules it "
                         + "duplicates are live twice; if you did not, delete it. The rule "
@@ -370,8 +381,12 @@ namespace CKFHardMode
             }
             catch (Exception e) { Log.LogError($"StunClub failed to initialise: {e}"); }
 
-            try { EnemyAI.Init(new Harmony(PluginGuid + ".enemyai")); }
-            catch (Exception e) { Log.LogError($"EnemyAI failed to initialise: {e}"); }
+            InitFeature("EnemyAI", EnemyAI.Init);
+            InitFeature("EnemyPatrol", EnemyPatrol.Init);
+            InitFeature("TeamBonuses", TeamBonuses.Init);
+            InitFeature("MatrixLockdown", MatrixLockdown.Init);
+            InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
+            InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);
 
             // ---- "difficulty" ------------------------------------------------
             //

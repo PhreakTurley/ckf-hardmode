@@ -2143,7 +2143,7 @@ def check_eol(tree, out):
 # ---------------------------------------------------------------------------
 # P-MAP. THE PLUGIN'S COLUMN MAP AND THIS FILE'S ARE ONE TRANSCRIPTION.
 #
-# mods/CKFHardMode/Consumables.cs carries the same 154 (column, model, target)
+# scripts/legacy-maps/Consumables.cs carries the same 154 (column, model, target)
 # entries this file derives from the dump, in six arrays, one per sheet. They
 # are two transcriptions ON PURPOSE -- the thing that checks the writer must not
 # be the writer -- but two transcriptions with nothing between them drift, and
@@ -2195,7 +2195,7 @@ def check_eol(tree, out):
 # editor, a diff and a patch should not be spelled as one.
 # ---------------------------------------------------------------------------
 
-PLUGIN_SOURCE = os.path.join('mods', 'CKFHardMode', 'Consumables.cs')
+PLUGIN_SOURCE = os.path.join('scripts', 'legacy-maps', 'Consumables.cs')
 
 _MAP_BEGIN = 'BEGIN LEVER MAP'
 _MAP_END = 'END LEVER MAP'
@@ -2981,7 +2981,7 @@ def selftest(dump, live, tree, out):
     ck('G5 a duplicated END marker is REFUSED by name with both line numbers, '
        'not resolved to the first occurrence',
        any('EXACTLY ONE of each' in x for x in p), p[:2])
-    imp = os.path.join(root, 'mods', 'CKFHardMode', 'Implants.cs')
+    imp = os.path.join(root, 'scripts', 'legacy-maps', 'Implants.cs')
     if os.path.isfile(imp):
         itext = io.open(imp, 'r', encoding='utf-8').read()
         n_end = len([1 for l in itext.splitlines() if _MAP_END in l])
@@ -3071,7 +3071,7 @@ def selftest(dump, live, tree, out):
     # carries a literal 0x00 and a DIFFERENT map. The reader must
     # decode through the NUL and then REFUSE on the content -- not crash, and
     # not pass.
-    cw = os.path.join(root, 'mods', 'CKFHardMode', 'Cyberweapons.cs')
+    cw = os.path.join(root, 'scripts', 'legacy-maps', 'Cyberweapons.cs')
     if os.path.isfile(cw):
         raw = io.open(cw, 'rb').read()
         ck('G14 Cyberweapons.cs really carries exactly one literal NUL byte',

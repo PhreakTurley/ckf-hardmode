@@ -1,10 +1,7 @@
 # Overlays: the CSV rule dialect
 
-The per-table CSV format for stating specific rows' values, which is how every
-table edit in `ckf.hardmode.d/` is written. Rule semantics (operation order,
-clone serving) are in [`rule-engine.md`](rule-engine.md); lever sheets
-(`consumables-*.csv` and the like) have their own headers and are described by
-their schemas, not here.
+Custom CSV overlays require **BepInEx → Advanced → Declarative Row Edits**.
+See [rule semantics](rule-engine.md) for operation order and clone serving.
 
 Use an overlay when each row should receive an explicit value. Use JSON rules
 when the change is a curve or broad selector. Use
@@ -16,9 +13,8 @@ ArmorId, BallisticArmorDegraded, PhysicalArmorDegraded, MaxArmorPoints, _comment
 22011,   54,                     50,                    2,              Guard Std 12
 ```
 
-One line per row. The header row is column names exactly as in the dump's
-`<Table>.csv`, so a file can be edited in a spreadsheet or handed to an LLM
-together with the dump. An empty cell means "leave that column alone".
+Use one line per row and column names from the [official data](static-data.md).
+An empty cell leaves the column unchanged.
 
 Each edit line compiles to a rule selecting one exact id (`Overlays.BuildRule`),
 which is the shape the rule index buckets on
@@ -31,7 +27,7 @@ supplies one.
 Location: `BepInEx/config/ckf.hardmode.d/`. Subfolders are not read.
 
 - The table is the filename up to the first dot, with `Model` appended if
-  missing (`Overlays.TableOf`). `ArmorModel.csv` and
+  missing (`Overlays.TableOf`). `ArmorModel.custom.csv` and
   `ArmorModel.guard-standard.csv` both target `ArmorModel`, so a table can be
   split across files. A filename with nothing before the first dot is ignored
   with a warning.
@@ -41,10 +37,9 @@ Location: `BepInEx/config/ckf.hardmode.d/`. Subfolders are not read.
   later file's line applies last.
 - Encoding: UTF-8; a leading BOM is stripped. In PowerShell, `>` writes UTF-16,
   which the loader does not read; use `| Out-File -Encoding utf8 "<path>"`.
-- A file's `[Slices]` toggle, if a slice claims it, decides whether it is opened
-  at all (`Slices.OverlayOwner`). The shipped enemy-gear files `ArmorModel.csv`,
-  `WeaponModel.csv` and `MonsterTypeModel.csv` are claimed by no slice and always
-  load.
+- `Slices.RetiredOwner` reserves the original Workshop and legacy filenames,
+  including `ArmorModel.csv`, `WeaponModel.csv` and `MonsterTypeModel.csv`.
+  The plugin skips them before opening. `Slices.OverlayOwner` lists active gates.
 
 ## Choose an operation in the header
 
@@ -129,35 +124,34 @@ enemy gear is in
 Curves. `perLevelAbove`, `gapFrom`, `geometric`, `every` and `levelColumn` exist
 only in JSON rules. An overlay states values; a JSON rule states a shape.
 
-## Generate a file from the dump
+## Generate a file from the official database
 
-`scripts/make_overlay.py` writes an overlay pre-filled from the dump to stdout.
+`scripts/make_overlay.py` writes an overlay pre-filled from `Official/data.db` to stdout.
 
 | Mode | Writes |
 |---|---|
 | `edit <Table> --ids A-B` | one line per existing row, with its current values |
 | `ladder <Table> --from SRC --ids A-B` | one clone line per new id, pre-filled with the source row's values |
 
-Other flags: `--dump <dump dir>`, or `--game <install dir>`, which looks in
-`BepInEx/ckf-dump` (pass `--dump` when `[Dump] OutputDirectory` points elsewhere); `--columns a,b,c`
+Other flags include `--columns a,b,c`
 (default: the numeric columns that vary across the table); `--key` for a table
 the script's `KEYS` map does not know; `--comment`.
 
 ```
-python scripts\make_overlay.py edit ArmorModel --ids 22400-22409 --columns BallisticArmorDegraded,PhysicalArmorDegraded,MaxArmorPoints --dump "<dump dir>" > "<game dir>\BepInEx\config\ckf.hardmode.d\ArmorModel.guard-superheavy.csv"
+python scripts\make_overlay.py edit ArmorModel --ids 22400-22409 --columns BallisticArmorDegraded,PhysicalArmorDegraded,MaxArmorPoints --data "D:\ckf-data-modding\Official\data.db" > "<game dir>\BepInEx\config\ckf.hardmode.d\ArmorModel.guard-superheavy.csv"
 ```
 
-Table names are the dump's file names in full (`ArmorModel`, not `Armor`).
+Use full model names such as `ArmorModel`.
 
 ## Validate before launch
 
 Run from the repository root:
 
 ```text
-python scripts\validate_rules.py --game "<game root>" --dump "<dump dir>" --enabled-set
+python scripts\validate_rules.py --game "<game root>" --data "D:\ckf-data-modding\Official\data.db" --enabled-set
 ```
 
-The validator catches a pointer to an id that neither the dump nor a clone
+The validator catches a pointer to an id that neither the database nor a clone
 provides. Exit code is 1 if anything is at `ERROR`. The full gate sequence is in
 [`workflow.md`](workflow.md).
 

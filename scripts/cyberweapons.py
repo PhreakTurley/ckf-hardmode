@@ -18,7 +18,7 @@ concept. There are exactly 33 non-zero `Weapon` values in the whole 384-row
 per tier. [measured, sheets/raw/TalentModel.csv + WeaponModel.csv; design.md
 section 6] So ONE SHEET ROW BECOMES TWO RULES -- a `WeaponModel` rule and a
 `TalentModel` rule -- and the expansion happens in the plugin at load
-(`mods/CKFHardMode/Cyberweapons.cs`), never here and never in the GUI.
+(`scripts/legacy-maps/Cyberweapons.cs`), never here and never in the GUI.
 design.md section 1, "Why the mod expands, not the GUI", is settled: hand
 editing a sheet with the game and the editor closed has to work, so nothing on
 disk may be a compiled mirror of one.
@@ -358,7 +358,7 @@ SHARED_ROW_SPLIT_OPTIN = {}
 # colliding with the slot-8 implant table's EffectModel 80007 in Phase 7, and
 # would show one row's value on the other's edit in a GUI.
 #
-# Every key in this file, in mods/CKFHardMode/Cyberweapons.cs and in the
+# Every key in this file, in scripts/legacy-maps/Cyberweapons.cs and in the
 # validate_rules.py hook is a (model, id) tuple. --selftest has one case per
 # declared pair proving that an id-alone key collapses them and the (table, id)
 # key does not.
@@ -1180,7 +1180,7 @@ def check_collisions(weapons, talents, dump_dir, out=print):
     return problems
 
 
-PLUGIN_SOURCE = os.path.join('mods', 'CKFHardMode', 'Cyberweapons.cs')
+PLUGIN_SOURCE = os.path.join('scripts', 'legacy-maps', 'Cyberweapons.cs')
 _LEVER_RE = re.compile(
     r'new\s+Lever\(\s*"([^"]+)"\s*,\s*(\w+)\s*,\s*"([^"]+)"\s*\)')
 _MAP_BEGIN = 'BEGIN LEVER MAP'
@@ -1189,7 +1189,7 @@ _ARRAY_RE = re.compile(r'(\w+)Levers\s*=')
 
 
 def check_map_matches_plugin(src_root, out=print):
-    """P-MAP. The column map in mods/CKFHardMode/Cyberweapons.cs equals the one
+    """P-MAP. The column map in scripts/legacy-maps/Cyberweapons.cs equals the one
     in this file, entry for entry and in order.
 
     THE WHOLE PHASE RESTS ON THOSE TWO AGREEING. They are two transcriptions on
@@ -2044,16 +2044,17 @@ def selftest(state, overlay_dir, dump_dir, src_root, weapons, talents,
            'and nothing more', not check_declared_triples(rules, out=quiet),
            f'{check_declared_triples(rules, out=quiet)[:2]}')
     _decl = old_effect_declared()
-    _k_flat = next(k for k in sorted(_decl)
-                   if abs(_decl[k] - (_num((weapons if k[0] == WEAPON_MODEL
-                                            else talents)[k[1]].get(k[2])) or 0.0))
-                   < 1e-9)
-    dropped = [r for r in rules]
-    _hit = [r for r in dropped if (r.model, r.rid) == (_k_flat[0], _k_flat[1])]
-    _saved_ops = [(r, list(r.ops)) for r in _hit]
+    _saved_ops = []
     try:
         if not run_3x:
             raise _Skip3x
+        _k_flat = next(k for k in sorted(_decl)
+                       if abs(_decl[k] - (_num((weapons if k[0] == WEAPON_MODEL
+                                                else talents)[k[1]].get(k[2])) or 0.0))
+                       < 1e-9)
+        dropped = list(rules)
+        _hit = [r for r in dropped if (r.model, r.rid) == (_k_flat[0], _k_flat[1])]
+        _saved_ops = [(r, list(r.ops)) for r in _hit]
         for r in _hit:
             r.ops[:] = [o for o in r.ops if o[1] != _k_flat[2]]
         p17 = check_declared_triples(dropped, out=quiet)

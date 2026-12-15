@@ -1,4 +1,5 @@
 {
+  "summary": "Charge credits and add Stress when a mission expires. Writes to your save.",
   "subsystem": "Elapse",
   "title": "Mission Elapse Penalty",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/elapse.json", "legacyJson": "ckf.hardmode.elapse.json" },
@@ -38,14 +39,7 @@
     "standing instruction to test that way."
   ],
 
-  "uiDoc": [
-    "When a mission's window closes unplayed the crew is still paid and Stress is generated for mercs linked to that contact. A mission with no contact costs nothing.",
-    "",
-    "The credit charge is capped to your live balance, so a 400 fine against a balance of 300 takes 300 and the balance never goes below zero.",
-	"",
-	"By default, the credit charge scales with Power Level, roughly mirroring what your squad would be paid for the mission. The stress taken for a related merc also scales up, as stess becomes easier to deal with later on."
-	
-  ],
+  "uiDoc": ["An expired mission can cost credits and add Stress to mercs linked to its contact. Charges cannot exceed your balance. You can switch either penalty off."],
 
   "fields": [
     {

@@ -23,11 +23,10 @@ in the editor" and "what the zip ships" cannot name two different folders.
 --config overrides it. The repo holds no copy of the tuning: one source of
 truth, the live config (David's rule; he backs it up himself).
 
-The DLL embeds nothing. The files that MUST land under BepInEx\\config -- the
-master-switch cfg, the self-check input, the three enemy-gear overlays, the
-Team PL mirror and the settings slices of ckf.hardmode.d -- are copied into
-the zip, and extracting the zip is what puts them on disk. Defaults.cs checks
-they are there and reports what is not; it writes nothing.
+The release carries loose files for both the plugin and the Workshop editor.
+Defaults.Install checks the plugin inputs at startup. The release self-test
+also checks authoring paths against their editor declarations. Native
+Workshop packages are installed separately.
 
 All but one come out of the live directory by the names in CONFIG_FILES. The
 exception, ckf.hardmode.cfg, is rendered from release/ckf.hardmode.cfg.in
@@ -132,6 +131,7 @@ anything else outside --out and its own temporary directories.
 """
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -198,20 +198,8 @@ EDITOR_IN_ZIP = 'CKF-Config-Editor.exe'
 # ckf.hardmode.cfg is not here: it is rendered from a template and is in
 # TEMPLATES below.
 #
-# The other half of this table is `Expected` in mods/CKFHardMode/Defaults.cs,
-# which is what checks at runtime that they arrived. Nothing in the SHIPPING
-# path derives either list from the other, but the selftest does:
-# `cs_expected()` parses `Expected` out of the C# and section [2c] refuses
-# unless the two tables account for each other exactly.
-#
-# The settings slices are listed even though the directory sweep would ship
-# them anyway: the sweep is best-effort and silent, so a slice deleted from
-# the live config would simply be missing from the zip. Required here, they
-# refuse by name.
-#
-# The enemy-gear overlays are claimed by no schema, so check_schema does not
-# notice them missing (see the header, "A config file can be missing"), and
-# the Team PL mirror is generated rather than authored.
+# The release carries both the plugin and the editor. Section [2c] checks
+# these declarations against both consumers independently of the live files.
 CONFIG_FILES = (
     # the self-check input, at the top of BepInEx/config -- the sweep does not
     # reach outside ckf.hardmode.d, so this name is the only thing shipping it
@@ -220,23 +208,14 @@ CONFIG_FILES = (
     'ckf.enemy-difficulty.json',
     'ckf.party-size.json',
     'ckf.player-balance.json',
-    'ckf.hardmode.rebalances/player/_data/data.sql',
-    'ckf.hardmode.rebalances/player/_data/en-US.json',
-    'ckf.hardmode.rebalances/player/receipt.json',
-    'ckf.hardmode.rebalances/hire/_data/data.sql',
-    'ckf.hardmode.rebalances/hire/_data/en-US.json',
-    'ckf.hardmode.rebalances/hire/receipt.json',
-    'ckf.hardmode.rebalances/enemy/_data/data.sql',
-    'ckf.hardmode.rebalances/enemy/_data/en-US.json',
-    'ckf.hardmode.rebalances/enemy/receipt.json',
-    # the limit-break trait overlay, claimed by fatigue.schema.json
+    # the standalone limit-break trait overlay
     'ckf.hardmode.d/EffectModel.limitbreak.csv',
     # the three enemy-gear overlays no schema claims, plus the Team PL mirror
     'ckf.hardmode.d/ArmorModel.csv',
     'ckf.hardmode.d/WeaponModel.csv',
     'ckf.hardmode.d/MonsterTypeModel.csv',
     'ckf.hardmode.d/MissionPowerLevelModel.generated.json',
-    # the ten settings slices ConfigDoc owns
+    # settings files for the plugin and editor
     'ckf.hardmode.d/difficulty.json',
     'ckf.hardmode.d/elapse.json',
     'ckf.hardmode.d/fatigue.json',
@@ -678,10 +657,24 @@ def check_doc_version(config_dir, defaults_cs=DEFAULTS_CS):
 # ---------------------------------------------------------------------------
 # the OTHER half of CONFIG_FILES, read out of the C# rather than retyped
 #
-# `Expected` in mods/CKFHardMode/Defaults.cs is what checks at runtime that the
-# files arrived. It and CONFIG_FILES are the two halves of one table, and a
-# comment connecting them is not enough to keep them in step.
-#
+def editor_expected():
+    """Read authoring file names from the editor without running the editor."""
+    def constant(module, name):
+        path = os.path.join(REPO, 'gui', module + '.py')
+        for node in ast.parse(read_text(path)).body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and node.targets[0].id == name):
+                return ast.literal_eval(node.value)
+        raise Refused('Missing %s declaration in %s' % (name, path))
+
+    paths = [constant(module, 'FILE') for module in
+             ('contact_limit_breaks', 'enemy_rules', 'party_size', 'player_balance')]
+    paths.extend('ckf.hardmode.d/' + name for name in constant('serve', 'MIGRATION_CARRIED'))
+    schema = os.path.join(REPO, 'schema', 'implantsglobal.schema.json')
+    paths.append(json.loads(read_text(schema))['targets']['json'])
+    return tuple(paths)
+
+
 # This parses the C# array so the selftest can compare the two for real. It is
 # deliberately strict: an element shaped in a way this cannot read is a
 # refusal naming the element, never a short list. A parser that quietly skipped
@@ -1181,7 +1174,9 @@ def build(out_dir, vendor_dir, dll, config_dir, skip_exe=False, echo=True,
             config_dir)
         doc_version = check_doc_version(snap)
         check_json(snap)
-        check_bundled_payloads(snap)
+        # The distribution must never supply a second copy of a Workshop mod.
+        if os.path.exists(os.path.join(snap, 'ckf.hardmode.rebalances')):
+            raise Refused('Workshop payloads do not belong in the Hard Mode archive.')
         (check_fn or check_config)(snap)
         if echo:
             print('  version %s, in the csproj, Plugin.cs and the DLL' % version)
@@ -1192,7 +1187,7 @@ def build(out_dir, vendor_dir, dll, config_dir, skip_exe=False, echo=True,
                   'clean, Team PL mirror current'
                   % (len(sources) + 1, doc_version, len(DOC_STAMPED)))
             for _src, dest in sources[len(CONFIG_FILES):]:
-                print('    also shipping %s (the loader reads it)' % dest)
+                print('    also shipping %s' % dest)
             for rel in skipped:
                 print('    NOT shipping %s (the loader would not read it)' % rel)
             print('  BepInEx %s+%s' % (build_no, commit[:7]))
@@ -1364,11 +1359,6 @@ def _stub_config_bytes(rel, doc_version='3.0.0'):
     that stamped one file could not tell a check_doc_version that reads all ten
     from one that reads the first and stops.
     """
-    if rel.startswith('ckf.hardmode.rebalances/') and rel.endswith('/receipt.json'):
-        base = rel.rsplit('/', 1)[0] + '/_data/'
-        return json.dumps({'format': 1, 'verification': {'status': 'PASS'},
-            'files': {name: hashlib.sha256(_stub_config_bytes(base + name)).hexdigest()
-                      for name in ('data.sql', 'en-US.json')}}).encode()
     if rel in DOC_STAMPED:
         return ('{"_version": "%s", "from": "%s"}\n' % (doc_version, rel)).encode()
     if rel.endswith('.json'):
@@ -1753,16 +1743,19 @@ def selftest(config_dir=None):
     # else: `Expected` parsed out of the C# (cs_expected), or a real live
     # config directory listed on disk. Fixing the constant without adding
     # these would have rebuilt the same blind instrument with better values.
-    _expected = cs_expected()
+    runtime, authoring = cs_expected(), editor_expected()
+    t.check('Workshop authoring files are independent of plugin startup',
+            not set(runtime).intersection(authoring), sorted(set(runtime).intersection(authoring)))
+    _expected = runtime + authoring
     _accounted = set(CONFIG_FILES) | {CFG_NAME} | set(NOT_SHIPPED_BUT_EXPECTED)
     _only_cs = sorted(set(_expected) - _accounted)
     _only_py = sorted(_accounted - set(_expected))
-    t.check('every path Defaults.cs expects on disk is accounted for here, and '
-            'nothing here is unknown to it',
+    t.check('every plugin and editor input is accounted for here, and '
+            'nothing here is unknown to both',
             not _only_cs and not _only_py,
-            'in Defaults.Expected and in neither CONFIG_FILES, TEMPLATES nor '
+            'in runtime or editor declarations and in neither CONFIG_FILES, TEMPLATES nor '
             'NOT_SHIPPED_BUT_EXPECTED: %s\nin this file and not in '
-            'Defaults.Expected: %s' % (_only_cs or '-', _only_py or '-'))
+            'runtime or editor declarations: %s' % (_only_cs or '-', _only_py or '-'))
     t.check('and it read a real array, not an empty one',
             len(_expected) >= 15, _expected)
     # The pre-4.0 merged document must be in NEITHER table. Shipping it is not
@@ -2112,8 +2105,8 @@ def selftest(config_dir=None):
                   lambda: check_doc_version(cd, os.path.join(proj, 'Defaults.cs')),
                   'no DocVersion string')
 
-    t.check('cs_expected reads Defaults.Expected out of the repo\'s own C#',
-            len(cs_expected()) >= 15, cs_expected())
+    t.check('cs_expected reads the complete runtime file set from Defaults.Expected',
+            len(cs_expected()) == 13, cs_expected())
     with tempfile.TemporaryDirectory() as td:
         _fake_repo(td)
         proj = os.path.join(td, 'mods', 'CKFHardMode')
@@ -2524,7 +2517,13 @@ def main(argv=None):
                          'without it, gui/settings.json and a sibling game/ '
                          'tree are tried in that order and [2c] reports NOT '
                          'RUN by name if neither answers.')
+    ap.add_argument('--check-legacy-bundles', action='store_true',
+                    help='Verify old package receipts without building a release.')
     a = ap.parse_args(argv)
+    if a.check_legacy_bundles:
+        check_bundled_payloads(a.config or default_config_dir())
+        return 0
+    print('NOT RUN: legacy bundled receipt verification (--check-legacy-bundles)')
 
     if a.selftest:
         return selftest(a.config)

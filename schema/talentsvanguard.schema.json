@@ -1,4 +1,5 @@
 {
+  "retiredGate": true,
   "subsystem": "TalentsVanguard",
   "title":     "Vanguard Talent Balance",
   "targets":   {
@@ -37,7 +38,7 @@
 
   "fields": [
     {
-      "path": "Slices.TalentsVanguard", "in": "cfg", "type": "bool",
+      "path": "Slices.TalentsVanguard", "in": "cfg", "optional": true, "type": "bool",
       "default": false, "ui": "form",
       "label": "Enable Vanguard Talent Balance",
       "doc": "On applies this slice's files; off skips them before they are opened. Default false.",

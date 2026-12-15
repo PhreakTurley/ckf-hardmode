@@ -7,7 +7,7 @@
 //
 //       python3 scripts/gen_binds.py
 //
-//   One row per schema field with "in": "cfg" -- section, key, CLR type and
+//   One row per active schema field with "in": "cfg" -- section, key, CLR type and
 //   default. There is deliberately NO description argument. BepInEx writes a
 //   "## <description>" block into ckf.hardmode.cfg for every bound key, so
 //   binding without a description is what keeps the prose out of the file.
@@ -99,62 +99,28 @@ namespace CKFHardMode
             internal override Type ValueType { get { return typeof(T); } }
         }
 
-        /// <summary>Every key in ckf.hardmode.cfg, 52 of them.</summary>
+        /// <summary>Every key in ckf.hardmode.cfg, 18 of them.</summary>
         internal static readonly Def[] All =
         {
-            new Def<bool>("General", "Enabled",               true),
+            new Def<bool>("General", "Enabled",          true),
 
-            new Def<bool>("Slices",  "ConsumablesChems",      false),
-            new Def<bool>("Slices",  "ConsumablesDevices",    false),
-            new Def<bool>("Slices",  "ConsumablesGrenades",   false),
-            new Def<bool>("Slices",  "ConsumablesMatrix",     false),
-            new Def<bool>("Slices",  "ConsumablesMedical",    false),
-            new Def<bool>("Slices",  "ConsumablesSploitkits", false),
-            new Def<bool>("Slices",  "CyberweaponsClaws",     false),
-            new Def<bool>("Slices",  "CyberweaponsLasers",    false),
-            new Def<bool>("Slices",  "Difficulty",            true),
-            new Def<bool>("Slices",  "Elapse",                false),
-            new Def<bool>("Slices",  "EnemyAI",               true),
-            new Def<bool>("Slices",  "EnemyRebalance",        true),
-            new Def<bool>("Slices",  "Fatigue",               false),
-            new Def<bool>("Slices",  "HireEveryone",          true),
-            new Def<bool>("Slices",  "ImplantsGlobal",        false),
-            new Def<bool>("Slices",  "ImplantsSlot01",        false),
-            new Def<bool>("Slices",  "ImplantsSlot02",        false),
-            new Def<bool>("Slices",  "ImplantsSlot03",        false),
-            new Def<bool>("Slices",  "ImplantsSlot04",        false),
-            new Def<bool>("Slices",  "ImplantsSlot05",        false),
-            new Def<bool>("Slices",  "ImplantsSlot06",        false),
-            new Def<bool>("Slices",  "ImplantsSlot07",        false),
-            new Def<bool>("Slices",  "ImplantsSlot08",        false),
-            new Def<bool>("Slices",  "ImplantsSlot09",        false),
-            new Def<bool>("Slices",  "ImplantsSlot10",        false),
-            new Def<bool>("Slices",  "ImplantsSlot11",        false),
-            new Def<bool>("Slices",  "LegacyEnemyData",       false),
-            new Def<bool>("Slices",  "LimitBreakTraits",      false),
-            new Def<bool>("Slices",  "MissionRewards",        false),
-            new Def<bool>("Slices",  "ModelRules",            false),
-            new Def<bool>("Slices",  "PlayerRebalance",       true),
-            new Def<bool>("Slices",  "PowerLevel",            false),
-            new Def<bool>("Slices",  "Progression",           false),
-            new Def<bool>("Slices",  "RewardCurve",           false),
-            new Def<bool>("Slices",  "RuleModel",             false),
-            new Def<bool>("Slices",  "SelfCheck",             false),
-            new Def<bool>("Slices",  "SpawnWeights",          false),
-            new Def<bool>("Slices",  "StunClub",              false),
-            new Def<bool>("Slices",  "TalentsAEX",            false),
-            new Def<bool>("Slices",  "TalentsCS",             false),
-            new Def<bool>("Slices",  "TalentsCyberKnight",    false),
-            new Def<bool>("Slices",  "TalentsDronePilot",     false),
-            new Def<bool>("Slices",  "TalentsFace",           false),
-            new Def<bool>("Slices",  "TalentsGunslinger",     false),
-            new Def<bool>("Slices",  "TalentsHacker",         false),
-            new Def<bool>("Slices",  "TalentsSawbones",       false),
-            new Def<bool>("Slices",  "TalentsSniper",         false),
-            new Def<bool>("Slices",  "TalentsSoldier",        false),
-            new Def<bool>("Slices",  "TalentsVanguard",       false),
-            new Def<bool>("Slices",  "TalentsWarMachine",     false),
-            new Def<bool>("Slices",  "TalentsWraith",         false),
+            new Def<bool>("Slices",  "Difficulty",       true),
+            new Def<bool>("Slices",  "Elapse",           false),
+            new Def<bool>("Slices",  "EnemyAI",          true),
+            new Def<bool>("Slices",  "EnemyPatrol",      true),
+            new Def<bool>("Slices",  "Fatigue",          false),
+            new Def<bool>("Slices",  "LimitBreakTraits", false),
+            new Def<bool>("Slices",  "MatrixLockdown",   true),
+            new Def<bool>("Slices",  "MissionRewards",   false),
+            new Def<bool>("Slices",  "ModelRules",       false),
+            new Def<bool>("Slices",  "PetRecovery",      true),
+            new Def<bool>("Slices",  "PowerLevel",       false),
+            new Def<bool>("Slices",  "Progression",      false),
+            new Def<bool>("Slices",  "RewardCurve",      false),
+            new Def<bool>("Slices",  "SelfCheck",        false),
+            new Def<bool>("Slices",  "StunClub",         false),
+            new Def<bool>("Slices",  "TeamBonuses",      true),
+            new Def<bool>("Slices",  "WitnessReports",   true),
         };
 
         private static readonly Dictionary<string, Def> ById = BuildIndex();

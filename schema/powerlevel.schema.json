@@ -1,4 +1,5 @@
 {
+  "summary": "Set mission and Matrix Power Level limits separately from enemy spawn levels.",
   "subsystem": "PowerLevel",
   "title": "Mission Power Level Ceiling",
   "targets": { "cfg": "ckf.hardmode.cfg", "json": "ckf.hardmode.d/powerlevel.json", "legacyJson": null },
@@ -38,13 +39,7 @@
     "silently wrong one."
   ],
 
-  "uiDoc": [
-    "By default the game clamps mission to a PL of 10. Here, the upper clamp defaults to 20 as enemy archetypes exist up to PL 20. The lower clamp must stay at or below the upper one; set it higher and this refuses to run at all.",
-    "",
-    "Matrix calls have their own upper clamp, so hacking can have its own maximum difficultt. Set it to 0 to use the same clamp for both. Where the two differ, the lower one wins.",
-    "",
-    "The count of logged calculations is also the gate on the check that the mod's Team Power Level agrees with the game's own. Set it to 0 and you lose that check along with the logging."
-  ],
+  "uiDoc": ["Keep the minimum at or below the maximum. Set the Matrix limit to 0 to use the mission maximum."],
 
   "fields": [
     {

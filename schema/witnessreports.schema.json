@@ -1,0 +1,28 @@
+{
+  "summary": "Check who survived turn-end damage before guards report sightings.",
+  "subsystem": "WitnessReports",
+  "title": "Witness Reports",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.WitnessReports"
+  },
+  "doc": [
+    "Check who survived turn-end damage before guards report sightings."
+  ],
+  "uiDoc": [
+    "Check who survived turn-end damage before guards report sightings."
+  ],
+  "fields": [
+    {
+      "path": "Slices.WitnessReports",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Witness Reports",
+      "doc": "Check who survived turn-end damage before guards report sightings."
+    }
+  ]
+}

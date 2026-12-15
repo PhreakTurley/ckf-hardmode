@@ -45,13 +45,12 @@ The game installation contains the only tuning copy. The repository does not con
 3. `Defaults.Install` reports missing loose files without creating them
 4. `ConfigDoc.Init` reads the settings slices and reports layout problems
 5. A mixed pre-4.0 and current layout stops the entire plugin
-6. `BundledRebalances.Init` supplies enabled native rebalance packages to the game mod loader
-7. `ModelRules.Init` loads general overlays and clone rules, or only the standalone limit-break effect overlay
-8. Independent subsystems initialize behind their own switches
+6. `ModelRules.Init` loads general overlays and clone rules, or only the standalone limit-break effect overlay
+7. Independent subsystems initialize behind their own switches
 
 The plugin reads configuration once per process. Relaunch the game after any configuration edit. Rebuild only after a C# change.
 
-`ModelRules` is the parent gate for content slices. When it is off, only an enabled `LimitBreakTraits` overlay can run through the restricted path; general overlays, lever sheets, clone rules and the Team Power Level label stay off. Bundled native rebalances use a separate loader.
+`ModelRules` controls general overlays, clone rules and the Team Power Level label. `LimitBreakTraits` can run independently. `Slices.RetiredOwner` reserves former content filenames so custom overlays cannot reactivate them. Workshop items load separately.
 
 Read the [Hard Mode subsystem guide](../mods/CKFHardMode/README.md), [rule engine reference](rule-engine.md), and [overlay format](overlays.md) before changing this path.
 
@@ -108,7 +107,7 @@ Code comments and prose can become stale. Re-derive a count, version, or file se
 | Schema | Regenerate binds, cfg template, and config reference; run schema and editor checks |
 | Hard Mode C# | Build the plugin, run relevant offline gates, and provide the build command for the machine |
 | GUI Python or HTML | Run source self-tests, JavaScript self-tests, and frozen-executable tests for release work |
-| Table pointers or clones | Run `scripts/validate_rules.py` against a complete dump before launch |
+| Table pointers or clones | Run `scripts/validate_rules.py` against `Official/data.db` before launch |
 | Save-writing subsystem | Review the write path before running it, then test with the approved save procedure |
 | Release inputs | Run the release self-test and full release gate against a snapshot of the live config |
 

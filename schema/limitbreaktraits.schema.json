@@ -1,4 +1,5 @@
 {
+  "summary": "Change the effects of Checked Out and Running Empty, independent of Mission Fatigue.",
   "subsystem": "LimitBreakTraits",
   "title":     "Limit Break Traits",
   "targets":   {
@@ -41,11 +42,7 @@
     "the game table, and \"limitbreak\" is the pack's filename tag."
   ],
 
-  "uiDoc": [
-    "Turn this off and the mod skips this page's file, so nothing on this page is applied.",
-    "",
-    "This page changes what the limit-break traits DO to a merc who carries one. Which mercs get one, and when, is the Mission Fatigue page - the two are separate switches, because the game hands out these same traits through its own Stress Limit Break whether or not mission fatigue is running."
-  ],
+  "uiDoc": ["These effects also apply when Mission Fatigue is off."],
 
   "fields": [
     {

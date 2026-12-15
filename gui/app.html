@@ -263,7 +263,7 @@ nav .navgroup{font-size:12px;letter-spacing:0;text-transform:none;color:var(--di
 body.technical .field label.lab code{display:block}
 body:not(.technical) .field.gate .meta{display:none}
 body:not(.technical) table.grid .node-detail{display:none}
-body:not(.technical) table.grid .technical-key{display:none}
+body:not(.technical) .technical-key{display:none}
 .doc,.meta,.legend{max-width:78ch}
 .pb-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
 .pb-heading h2{font-size:23px;margin:0;font-weight:600}
@@ -320,11 +320,27 @@ body.technical .pb-grid .pb-name small{display:block}
 .pb-nav .navitem{padding-left:20px}
 .pb-nav-subgroup{padding:7px 12px 2px 20px;color:var(--dim);font-size:12px;font-weight:600}
 .pb-nav-subgroup + div .navitem{padding-left:28px}
+nav .platforms{display:flex;position:sticky;top:0;z-index:4;background:var(--bg);padding:0 8px 8px;gap:4px}
+nav .platforms button{flex:1;color:var(--dim);font-weight:600;padding:7px}
+nav .platforms button[aria-pressed="true"]{background:#294265;color:var(--ink);border-color:#7094bf}
+nav .nav-owner[hidden]{display:none}
+nav .nav-owner[data-mod-owner="hard-mode"]{--owner-color:#82d9bc}
+.platform-hint{margin:0 0 12px;color:var(--dim);font-size:13px}
+.platform-hint strong{color:var(--ink);margin-right:10px}
+.feature-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));
+  column-gap:34px;max-width:1140px;align-items:start}
+.feature-list h3{font-size:14px;color:var(--dim);margin:16px 0 4px}
+.feature-row{display:grid;align-items:start;grid-template-columns:auto minmax(0,1fr);
+  gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.feature-row input{margin:4px 0 0;accent-color:var(--accent)}
+.feature-row .nm{color:var(--accent);text-decoration:none}
+.feature-row .nm:hover{text-decoration:underline}
+.feature-row p{margin:2px 0 0;color:var(--dim);font-size:13.5px}
 nav .nav-owner{--owner-color:var(--dim);padding:0 0 8px}
 nav .nav-owner + .nav-owner{border-top:2px solid var(--line);margin-top:12px}
 nav .nav-owner[data-mod-owner="player-balance"]{--owner-color:var(--accent)}
 nav .nav-owner[data-mod-owner="enemy-balance"]{--owner-color:var(--unknown)}
-nav .nav-owner-heading{position:sticky;top:0;z-index:2;margin:0;padding:10px;
+nav .nav-owner-heading{position:sticky;top:42px;z-index:2;margin:0;padding:10px;
   border-left:3px solid var(--owner-color);background:var(--panel);color:var(--ink);
   font-size:14px;font-weight:700;line-height:1.35}
 nav .nav-owner-heading .navitem{padding:0;border:0;font-size:inherit}
@@ -947,6 +963,7 @@ const el = function (tag, attrs, kids) {
   const n = document.createElement(tag);
   for (const k in (attrs || {})) {
     if (k === 'class') n.className = attrs[k];
+    else if (k === 'hidden') n.hidden = !!attrs[k];
     else if (k === 'text') n.textContent = attrs[k];
     else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]);
     else if (['disabled','checked','open','required','selected','multiple','readonly'].indexOf(k) >= 0) {
@@ -1033,7 +1050,7 @@ function revealActiveLink() {
   const link=$('[aria-current="page"]',nav);
   if (!link || !nav.clientHeight) return;
   const row=link.getBoundingClientRect(), view=nav.getBoundingClientRect();
-  if (row.top<view.top+44) nav.scrollTop-=view.top+44-row.top;
+  if (row.top<view.top+86) nav.scrollTop-=view.top+86-row.top;
   else if (row.bottom>view.bottom) nav.scrollTop+=row.bottom-view.bottom+6;
 }
 
@@ -1118,7 +1135,17 @@ function schemasOf(sec) {
   return (sec ? sec.subsystems : []).map(schemaOf).filter(Boolean);
 }
 function entryOf(sub) {
-  return MODEL.enableIndex.find(function (e) { return e.subsystem === sub; });
+  const entry = MODEL.enableIndex.find(function (e) { return e.subsystem === sub; });
+  const key = (schemaOf(sub).enable || {}).cfg;
+  if (!entry || !key) return entry;
+  // Show pending edits in both the sidebar and the selected page.
+  const state = function (slot) {return slot && slot.present && !slot.error ? !!slot.value : null;};
+  const own = state(W.cfg[key]), master = state(W.cfg[MODEL.masterKey]);
+  return Object.assign({}, entry, {
+    gates:entry.gates.map(g=>g.name===key ? Object.assign({},g,{state:own}) : g),
+    gatedByMaster:key!==MODEL.masterKey && master===false,
+    effective:own===false ? 'off' : (own===null || master===null ? 'unknown' : 'on')
+  });
 }
 function docParas(sch) { return sch.docParagraphs || []; }
 
@@ -1624,9 +1651,9 @@ function banner(kind, title, lines) {
 function renderBanners() {
   const box = $('#banners');
   box.textContent = '';
-  if (MODEL.playerBalance && MODEL.playerBalance.error)
+  if (!isPluginPage() && MODEL.playerBalance && MODEL.playerBalance.error)
     box.appendChild(banner('warn', 'Official player catalog unavailable', [MODEL.playerBalance.error]));
-  if (MODEL.talentCatalogError)
+  if (!isPluginPage() && MODEL.talentCatalogError)
     box.appendChild(banner('warn', 'Talent catalog needs attention', [MODEL.talentCatalogError]));
 
   const p = MODEL.probe.config;
@@ -1913,6 +1940,10 @@ function gateFold(ents) {
 }
 
 function navItem(sec) {
+  if (sec.owner && sec.owner !== 'hard-mode') {
+    return el('div', {class:'navitem' + (SEL===sec.id ? ' sel' : ''),'data-section-id':sec.id},
+      [pageLink(sec.id,sec.title,SEL===sec.id)]);
+  }
   const ents = sec.subsystems.map(entryOf).filter(Boolean);
   const whys = [];
   for (const e of ents) {
@@ -2020,17 +2051,31 @@ function renderIndex() {
       }, [pageLink('pb:'+page.id,page.title,SEL==='pb:'+page.id)]));
     }
   }
+  const current=isPluginPage() ? 'BepInEx' : 'Workshop';
+  const platforms=el('div',{class:'platforms',role:'group','aria-label':'Tuning source'});
+  nav.appendChild(platforms);
+  for (const platform of new Set(MODEL.modOwners.map(o=>o.platform))) {
+    platforms.appendChild(el('button',{text:platform,'data-platform':platform,
+      'aria-pressed':String(current===platform), onclick:function() {
+        if (current===platform) return;
+        const first=pages.find(p=>p.owner==='player-balance');
+        const target=platform==='BepInEx' ? sections()[0].id :
+          first ? 'pb:'+first.id : sections().find(s=>s.owner==='player-balance').id;
+        nav.scrollTop=0;
+        selectPage(target,true);
+      }}));
+  }
   for (const owner of (MODEL.modOwners || [])) {
     if (owner.standalone) {
       const item=el('div', {class:'navitem' + (SEL===owner.selection ? ' sel' : ''),'data-rule-mod':owner.standalone},
         [pageLink(owner.selection,owner.title,SEL===owner.selection)]);
-      nav.appendChild(el('section', {class:'nav-owner','data-mod-owner':owner.id,'aria-label':owner.title},
+      nav.appendChild(el('section', {class:'nav-owner',hidden:owner.platform!==current,'data-mod-owner':owner.id,'aria-label':owner.title},
         [el('h2', {class:'nav-owner-heading'}, [item])]));
       continue;
     }
     const selected = (owner.id==='enemy-balance' && SEL==='enemy-rosters') || sections().some(function (s) {return s.id===SEL && sectionOwner(s)===owner.id;})
       || pages.some(function (p) {return 'pb:'+p.id===SEL && p.owner===owner.id;});
-    const container=el('details', {class:'nav-owner','data-mod-owner':owner.id,'aria-label':owner.title,
+    const container=el('details', {class:'nav-owner',hidden:owner.platform!==current,'data-mod-owner':owner.id,'aria-label':owner.title,
       open:MOD_NAV_OPEN[owner.id]===undefined ? selected : MOD_NAV_OPEN[owner.id]},
       [el('summary', {class:'nav-owner-heading',text:owner.title})]);
     container.addEventListener('toggle', function () {MOD_NAV_OPEN[owner.id]=container.open;});
@@ -2614,7 +2659,6 @@ function renderPlayer(panel, page) {
     el('span', {class:'small', text:page.ownerTitle || (page.enemyArmor ? 'Enemy balance' : page.talents ? 'Talent balance' : 'Workshop player balance')})]));
   if (page.enemyRules && (MODEL.enemyRules || {}).error)
     panel.appendChild(banner('err','Enemy rules unavailable',[MODEL.enemyRules.error]));
-  if (page.gateSchema) panel.appendChild(gateControl(page.gateSchema,entryOf(page.gateSchema.subsystem)));
   if (page.description) panel.appendChild(el('p', {class:'doc',text:page.description}));
   if (page.group==='Consumables') {
     panel.appendChild(el('p',{class:'doc',text:(page.id==='other-consumable-overrides' ? 'Tag changes keep unavailable items in this section. ' : 'Tag changes move items to their matching section. ')+'Edit the talent icon, item model and talent asset separately. Medical and drug visuals share a pool; grenades use their own. The first choice restores the official visual. Save, then send to Modkit.'}));
@@ -2638,7 +2682,7 @@ function renderPlayer(panel, page) {
     panel.appendChild(toolbar);
     panel.appendChild(cellKey());
     panel.appendChild(disclosure('How to edit',[
-      el('p',{class:'legend',text:page.enemyRules ? 'Enter a whole number. Clear the cell to use the shipped value. Save, then Prepare Hard Mode + Workshop under Enemy Armors to apply it.' : page.ownershipReference ? 'These entries are managed by '+page.ownerTitle+'. Their read-only fields are retained here for reference.' : page.enemyArmor ? 'Enter whole numbers. Clear a cell to restore its baseline. Save, then Prepare Hard Mode + Workshop to apply changes.' : page.talents ? 'Numbers set values. Clear a cell to restore its baseline. Choose an icon or effect from the field’s suggestions. Save, then send to Modkit.' : 'A number sets the value, including negatives. +10 adds 10 and x1.5 multiplies by 1.5. Clear a cell to restore its baseline.'}),
+      el('p',{class:'legend',text:page.enemyRules ? 'Enter a whole number. Clear the cell to use the shipped value. Save, then Prepare Enemy Difficulty under Enemy Armors to apply it.' : page.ownershipReference ? 'These entries are managed by '+page.ownerTitle+'. Their read-only fields are retained here for reference.' : page.enemyArmor ? 'Enter whole numbers. Clear a cell to restore its baseline. Save, then Prepare Enemy Difficulty to apply changes.' : page.talents ? 'Numbers set values. Clear a cell to restore its baseline. Choose an icon or effect from the field’s suggestions. Save, then send to Modkit.' : 'A number sets the value, including negatives. +10 adds 10 and x1.5 multiplies by 1.5. Clear a cell to restore its baseline.'}),
     ],false));
   }
   if (page.grids.some(function(g) {return g.iconEditor;}))
@@ -4349,6 +4393,8 @@ function gateControl(sch, ent) {
   if (g) {
     g.cb.addEventListener('change', function () { setBool(sch, g.f, g.cb.checked); });
     lab.appendChild(g.cb);
+    if ((sch.enable || {}).cfg === MODEL.masterKey)
+      lab.appendChild(document.createTextNode(' Enable Hard Mode '));
     lab.appendChild(document.createTextNode(' '));
     lab.appendChild(el('span', {
       class: 'pill ' + (g.unreadable ? 'unknown' : (g.cb.checked ? 'on' : 'off')),
@@ -4391,7 +4437,7 @@ function gateControl(sch, ent) {
     // which is the same complaint one level down. The paragraph already
     // printed above wins; anything the field says beyond it still prints.
     const said = docParas(sch);
-    if (g.f.docText && said.indexOf(g.f.docText) < 0)
+    if (!sch.summary && g.f.docText && said.indexOf(g.f.docText) < 0)
       right.appendChild(el('div', { class: 'doc', text: g.f.docText }));
     for (const m of docBitNodes(g.f)) right.appendChild(m);
     // Said here and nowhere else now. The key not being in the file is exactly
@@ -4409,16 +4455,18 @@ function gateControl(sch, ent) {
 // One subsystem's header and controls. A section holds one of these, or two.
 function renderSubsystem(p, sch, fields) {
   const ent = entryOf(sch.subsystem);
-  const head = el('div', { class: 'card' }, [
+  const head = el('div', { class: 'card', 'data-subsystem': sch.subsystem }, [
     el('h3', { text: sch.title || sch.subsystem }),
   ]);
   const prose = docParas(sch);
-  if (prose.length) head.appendChild(el('details', {class:'disc page-help'}, [
+  if (sch.summary) head.appendChild(el('p',{text:sch.summary}));
+  if (prose.length && prose.join(' ') !== sch.summary) head.appendChild(el('details', {class:'disc page-help'}, [
     el('summary', {text:'Details'}), el('div', {class:'discbody'}, prose.map(function (para) {
       return el('p', {class:'doc',text:para});
     }))]));
-  head.appendChild(gateControl(sch, ent));
+  if (sch.enable) head.appendChild(gateControl(sch, ent));
   p.appendChild(head);
+  if ((sch.enable || {}).cfg === MODEL.masterKey) p.appendChild(featureList());
 
   const gateField = gateFieldOf(sch);
   const body = el('div', { class: 'card' });
@@ -4494,13 +4542,13 @@ function renderParty(panel) {
   panel.appendChild(card);
   if (model.error) card.appendChild(banner('err', 'Party Size Mod unavailable', [model.error]));
   if (model.rule) {
-    card.appendChild(el('p', {class:'doc', text:model.rule.name + ' — ' + model.rule.description}));
-    card.appendChild(el('p', {class:'meta', text:'Rule ' + model.rule.id + ' · Official value: ' + model.rule.baseline}));
+    card.appendChild(el('p', {class:'doc', text:model.rule.description}));
+    card.appendChild(el('p', {class:'meta technical-key', text:model.rule.name + ' · Rule ' + model.rule.id + ' · Official value: ' + model.rule.baseline}));
   }
   const maximum = el('input', {id:'party-maximum', type:'number', min:'1', max:'2147483647', step:'1', value:W.partyMaximum,
     disabled:!!model.error, oninput:function () {W.partyMaximum=maximum.value;updateDirty();}});
-  card.appendChild(el('div', {class:'field'}, [el('label', {class:'lab', for:'party-maximum', text:'Maximum mercenaries'}), maximum]));
-  card.appendChild(el('p', {class:'doc', text:'Save, then send to prepare the Workshop upload and install Rule 83 locally. Start or restart Cyber Knights to test.'}));
+  card.appendChild(el('div', {class:'field'}, [el('label', {class:'lab', for:'party-maximum', text:'Maximum mercenaries per mission'}), maximum]));
+  card.appendChild(el('p', {class:'doc', text:'Send to Modkit installs your changes locally. Restart the game to test.'}));
   const folder = el('input', {id:'party-project', type:'text', value:model.projectDir || '', spellcheck:'false'});
   card.appendChild(el('div', {class:'field'}, [el('label', {class:'lab', for:'party-project', text:'Modkit mod folder'}), folder]));
   const status = el('p', {class:'small', role:'status', 'aria-live':'polite'});
@@ -4536,10 +4584,10 @@ function renderContact(panel) {
       disabled:!!model.error, oninput:function () {W.contactTurns[rule.field]=input.value;updateDirty();}});
     card.appendChild(el('div', {class:'field'}, [el('label', {class:'lab', for:id,
       text:({'minimum':'Minimum turns', 'maximum':'Maximum turns', 'readyThreshold':'Contact ready threshold'})[rule.field]}), input]));
-    card.appendChild(el('p', {class:'meta', text:'Rule ' + rule.id + ' · ' + rule.name + ' · Official value: ' + rule.baseline}));
+    card.appendChild(el('p', {class:'meta technical-key', text:'Rule ' + rule.id + ' · ' + rule.name + ' · Official value: ' + rule.baseline}));
     card.appendChild(el('p', {class:'doc', text:rule.description}));
   }
-  card.appendChild(el('p', {class:'doc', text:'Save, then send to prepare the Workshop upload and install Rules 84, 85 and 86 locally. Start or restart Cyber Knights to test.'}));
+  card.appendChild(el('p', {class:'doc', text:'Send to Modkit installs your changes locally. Restart the game to test.'}));
   const folder=el('input', {id:'contact-project', type:'text', value:model.projectDir || '', spellcheck:'false'});
   card.appendChild(el('div', {class:'field'}, [el('label', {class:'lab', for:'contact-project', text:'Modkit mod folder'}), folder]));
   const status=el('p', {class:'small', role:'status', 'aria-live':'polite'});
@@ -4651,7 +4699,7 @@ function renderEnemyArmor(panel) {
   panel.appendChild(el('div',{class:'field'},[el('label',{class:'lab',text:'Source checkout'}),source]));
   panel.appendChild(el('div',{class:'field'},[el('label',{class:'lab',text:'Enemy Difficulty Modkit folder'}),folder]));
   const status=el('p',{class:'small',role:'status','aria-live':'polite'});
-  const prepare=el('button',{id:'prepare-enemy',text:'Prepare Hard Mode + Workshop',disabled:!!dirtyPaths().length,
+  const prepare=el('button',{id:'prepare-enemy',text:'Prepare Enemy Difficulty',disabled:!!dirtyPaths().length,
     onclick:async function() {
       prepare.disabled=true;status.textContent='Preparing and locally installing enemy balance…';
       try {
@@ -4726,6 +4774,29 @@ function deferredCatalog(panel, kind, key, title) {
   return null;
 }
 
+function isPluginPage() {
+  const section = sectionOf(SEL);
+  if (section) return section.owner === 'hard-mode' || !section.owner;
+  return !!SEL && SEL.startsWith('pb:hard-mode-');
+}
+
+function featureList() {
+  const list=el('section',{class:'feature-list','aria-label':'BepInEx features'});
+  for (const group of MODEL.navGroups.groups) {
+    const pages=group.sections.map(sectionOf).filter(sec=>sec && sec.owner==='hard-mode');
+    if (!pages.length) continue;
+    const section=el('section',{},[el('h3',{text:group.title})]);
+    list.appendChild(section);
+    for (const sec of pages) for (const sch of schemasOf(sec)) {
+      const toggle=gateToggle(entryOf(sch.subsystem));
+      section.appendChild(el('div',{class:'feature-row','data-feature':sch.subsystem},[
+        toggle,el('div',{},[pageLink(sec.id,sch.title,false),el('p',{text:sch.summary})])
+      ]));
+    }
+  }
+  return list;
+}
+
 function renderPanelContents() {
   const p = $('#panel');
   const frame = $('#roster-frame');
@@ -4737,6 +4808,12 @@ function renderPanelContents() {
     if (!frame.getAttribute('src')) frame.src='/enemy-rosters';
     return;
   }
+  const plugin=isPluginPage();
+  p.appendChild(el('div',{class:'platform-hint'},[
+    el('strong',{text:plugin ? 'BepInEx' : 'Workshop'}),
+    document.createTextNode(plugin ? 'Save and restart the game to apply changes.'
+      : 'Save edits here, then export to Modkit. Enable mods in the game’s Mods menu.')
+  ]));
   if (SEL === (MODEL.enemyArmor || {}).sectionId) {
     if (!MODEL.deferredCatalogs || MODEL.enemyArmor.page || deferredCatalog(p,'enemy-armor','','Enemy Armors'))
       renderEnemyArmor(p);
@@ -4761,7 +4838,7 @@ function renderPanelContents() {
     const key=rel.split('.').slice(-2)[0];
     const page=MODEL.deferredCatalogs ? deferredCatalog(p,'talent',key,sec.title)
       : MODEL.talentBalance.pages[key];
-    if (page) {renderPlayer(p,Object.assign({},page,{title:sec.title,gateSchema:talentSchema}));return;}
+    if (page) {renderPlayer(p,Object.assign({},page,{title:sec.title,ownerTitle:'Player Balance'}));return;}
     if (MODEL.deferredCatalogs) return;
     if (MODEL.talentBalance.error) p.appendChild(banner('err','Talent editor unavailable',[MODEL.talentBalance.error]));
   }
@@ -4846,6 +4923,7 @@ function updateDirty() {
 }
 
 function render() {
+  $('#modkit-export').hidden=isPluginPage();
   renderBanners();
   renderIndex();
   renderPanel();
@@ -5048,8 +5126,12 @@ async function saveDraft() {
     // fingerprints prove the save is written against the bytes this page was
     // shown. Row identity is positional; a file edited on disk underneath us
     // would otherwise reattach preserved keys to the wrong row.
-    LAST_SAVE = await api('/api/save',
-      { edits: buildEdits(), fingerprints: MODEL.fingerprints });
+    const edits = buildEdits(), paths = dirtyPaths();
+    const switchesOnly = paths.length && paths.every(path=>Object.hasOwn(edits.cfg,path));
+    LAST_SAVE = await api('/api/save', {
+      edits:switchesOnly ? {cfg:Object.fromEntries(paths.map(path=>[path,edits.cfg[path]]))} : edits,
+      fingerprints:MODEL.fingerprints
+    });
   } catch (e) {
     LAST_SAVE = { ok: false, refused: { summary: 'the request failed', detail: String(e) } };
   }

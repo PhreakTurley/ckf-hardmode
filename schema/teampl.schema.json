@@ -1,4 +1,5 @@
 {
+  "summary": "Change Team Power Level gains, including past missions. Also enables Declarative Row Edits.",
   "subsystem": "Progression",
   "title": "Team Power Level Award",
   "targets": {
@@ -48,17 +49,7 @@
     "that make it agree are generated into ckf.hardmode.d/ from 'override' - see the",
     "mirror invariant. Do not hand-write MissionPowerLevelModel rules in any overlay."
   ],
-  "uiDoc": [
-    "Your Team Power Level is a running total over every mission the crew has finished. Each completed mission is worth a fraction, looked up by what class of mission it was and what level it was at, and the total is the sum of all of them. This page replaces that table.",
-    "",
-    "The new PL gains apply to missions you have already finished, which means you may see your PL spike up or down when you first load in.",
-    "",
-    "The reference table is a copy of the game's own values, for comparison.",
-    "",
-    "The four mission classes are 0 for legwork, which grants nothing; 1 for story and Power Play missions; 2 for typical proc-gen missions; and 3 for solo hacks.",
-    "",
-    "To tell it is working, look for the reconcile line in the log: before substituting anything the mod adds up the game's own values over the same missions and checks that its total matches. If that line is not there, it could not reproduce the game's total and has deliberately left your Team Power Level exactly as the game computed it."
-  ],
+  "uiDoc": ["Changing these awards also affects completed missions. Your Team Power Level may change when you load a campaign."],
   "fields": [
     {
       "path": "Slices.Progression", "in": "cfg", "type": "bool",

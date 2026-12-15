@@ -88,10 +88,10 @@ Run both validators from the repository root:
 
 ```bat
 python schema\check_schema.py --game "C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Flashpoint"
-python scripts\validate_rules.py --game "C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Flashpoint" --dump "D:\ckf-data-modding\sheets\raw"
+python scripts\validate_rules.py --game "C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Flashpoint" --data "D:\ckf-data-modding\Official\data.db"
 ```
 
-`check_schema.py` checks declared files, values, ranges, and cross-file invariants. `validate_rules.py` needs a non-empty dump and checks table names, columns, clone sources, ID collisions, and pointers.
+`check_schema.py` checks declared files, values, ranges, and cross-file invariants. `validate_rules.py` reads `Official/data.db` and checks table names, columns, clone sources, ID collisions, and pointers.
 
 Use `--enabled-set` on `validate_rules.py` to resolve pointers against only the slices currently enabled in `ckf.hardmode.cfg`.
 
@@ -130,7 +130,7 @@ Use the checks that cover the changed surface:
 | Generated files | `python scripts\gen_binds.py --check`, `python scripts\gen_cfg_template.py --check`, `python scripts\gen_teampl_labels.py --check --config config_dir` |
 | Editor | `python gui\serve.py --selftest --config config_dir`, `python gui\serve.py --selftest-js` |
 | Release builder | `python scripts\make_release.py --selftest` |
-| Rules and pointers | `python scripts\validate_rules.py --game game_root --dump dump_dir` |
+| Rules and pointers | `python scripts\validate_rules.py --game game_root --data Official/data.db` |
 | Lever converters | Each expander's `--check` and `--selftest` modes |
 | C# | `dotnet build -c Release project.csproj` |
 
@@ -190,7 +190,6 @@ python scripts\make_release.py
 The full build requires:
 
 - A current `CKFHardMode.dll`
-- Verified native payloads prepared using [bundled mods](bundled-rebalances.md)
 - The pinned private BepInEx vendor tree
 - The live configuration or an explicit `--config` directory
 - All templates under `release/`
@@ -198,7 +197,7 @@ The full build requires:
 
 `make_release.py` snapshots the configuration before validation. It refuses an editor save journal, any schema problem, a stale Team Power Level mirror, mismatched layout stamps, a version mismatch, an invalid vendor tree, or a failed editor gate.
 
-The release collects the explicitly required tuning and native package files plus the rendered `ckf.hardmode.cfg`. It also packages every additional `.csv`, `.tsv`, or `.json` in `ckf.hardmode.d`, because the plugin reads those extensions.
+The release collects the required tuning files plus the rendered `ckf.hardmode.cfg`. It also packages every additional `.csv`, `.tsv`, or `.json` in `ckf.hardmode.d`, including Workshop authoring inputs. Workshop packages are distributed separately.
 
 The builder writes:
 
@@ -218,6 +217,7 @@ Useful flags:
 | `--out output_dir` | Change the output directory |
 | `--dll plugin_path` | Use an explicit plugin DLL |
 | `--vendor vendor_dir` | Use an explicit vendor tree |
+| `--check-legacy-bundles` | Verify an older installation’s bundle receipts only |
 | `--selftest` | Exercise release-builder refusal paths without building a release |
 
 ## Maintain the two versions
