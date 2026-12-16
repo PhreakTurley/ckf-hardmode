@@ -97,6 +97,47 @@ class FieldTests(unittest.TestCase):
                               for row in grid['rows'] if 'treeLocation' in row}
                     self.assertEqual(actual, notes)
 
+    def test_breacher_uses_the_player_document_without_a_talent_sheet(self):
+        pb = serve.player_balance
+        with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
+            app = serve.App({'gameDir': '', 'configDirOverride': folder,
+                             'officialDataPath': str(source.path)}, 'test')
+            model = app.api_model(editor=True)
+            section = next((s for s in model['sections'] if s.get('talentTag') == 'br'), None)
+            job = next((r for r in source.read('JobModel')[1] if r['JobId'] == '20'), None)
+            result = app.api_catalog('talent', 'br', model['fingerprints'])
+            if not job or job['Enabled'] != '1':
+                self.assertIsNone(section)
+                self.assertNotIn('page', result)
+                return
+            self.assertEqual((section['owner'], section['title']), ('player-balance', job['JobName']))
+            self.assertIn(section['id'], next(group['sections'] for group in model['navGroups']['groups']
+                                              if group['id'] == 'talent-balance'))
+            page = result['page']
+            nodes = {r['JobNodeId'] for r in source.read('JobNodeModel')[1] if r['JobId'] == '20'}
+            shown = {row['id'] for g in page['grids'] for row in g['rows']
+                     if 'JobNode.BuyCost' in row['targets']}
+            self.assertEqual(shown | {r['id'] for r in page['unconnectedNodes']},
+                             nodes - {job['DefaultNode1']})
+            row = next(r for r in page['grids'][0]['rows'] if r['id'] == '20044')
+            target = row['targets']['JobNode.BuyCost']
+            self.assertNotIn('overlay', target)
+            self.assertEqual((target['table'], target['id'], target['column']), ('JobNode', '20044', 'BuyCost'))
+            pending = {}
+            app.player_edits(folder, {'playerBalance': {
+                'databaseSha': pb.identity(source)['sha256'], 'cells': [dict(target, value='3')]}}, pending)
+            self.assertEqual(set(pending), {pb.FILE})
+            (Path(folder) / pb.FILE).write_bytes(pending[pb.FILE])
+            self.assertEqual(pb.load(folder)['tables'], {'JobNode': {'20044': {'BuyCost': '3'}}})
+            data, _, _ = pb.augment(b'{}', b'{"parser_source": {}}', folder, source.path)
+            conn = sqlite3.connect(':memory:')
+            self.addCleanup(conn.close)
+            source.connection.backup(conn)
+            query = 'SELECT JobNodeId, BuyCost FROM JobNode ORDER BY JobNodeId'
+            expected = [(rid, 3 if rid == 20044 else value) for rid, value in conn.execute(query)]
+            conn.executescript('\n'.join(json.loads(data)['RawSQL']))
+            self.assertEqual(conn.execute(query).fetchall(), expected)
+
     def test_talent_action_exports_to_the_linked_talent(self):
         pb = serve.player_balance
         with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
@@ -236,7 +277,11 @@ class FieldTests(unittest.TestCase):
                                 for sql in json.loads(data)['RawSQL']))
             self.assertEqual(result['manual_attribute_icon_nodes'], ['7400'])
             self.assertEqual(result['omitted_native_icon_updates'], [7400])
-            self.assertEqual(result['parser_source']['records'], 0)
+            # Only the independent drone tooltip bindings remain.
+            bindings = pb.talent_tooltips.DRONE_TOOLTIPS
+            self.assertEqual({str(r['TalentId']): r['TalentStringKey'] for r in json.loads(data)['Talent']},
+                             {tid: keys[1] for tid, keys in bindings.items()})
+            self.assertEqual(result['parser_source']['records'], len(bindings))
             with_cost = {'JobNode': [dict(payload['JobNode'][0], Cost=2)]}
             cost_data, _, _ = pb.augment(pb.encode(with_cost), pb.encode(receipt), folder, serve.static_data.DEFAULT_DB)
             self.assertEqual(json.loads(cost_data)['JobNode'][0]['Cost'], 2)

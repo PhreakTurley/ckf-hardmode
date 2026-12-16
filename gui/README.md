@@ -204,6 +204,10 @@ action, distinct destinations, stale inputs and per-mod results.
 
 ### Workshop player catalogs
 
+**Player Balance → Talent Balance → Breacher** appears when the selected
+official database enables the class. Its edits use the Player Balance document
+directly. No additional talent sheets or BepInEx switches are needed.
+
 `BepInEx/config/ckf.player-balance.json` is the only authoring source for the
 Workshop-owned cyberware, weapon, weapon-mod, consumable, leverage, trait and rule adjustments. It is
 outside Hard Mode's overlay directory. Records are sparse adjustments keyed by

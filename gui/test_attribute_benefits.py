@@ -102,7 +102,7 @@ class AttributeBenefitsTests(unittest.TestCase):
             provenance = {'parser_source': {}}
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
             exported = json.loads(data)
-            talent_text = pb.coordination_descriptions()
+            talent_text = pb.coordination_descriptions() | pb.talent_tooltips.DRONE_DESCRIPTIONS
             self.assertEqual(exported['RawText']['Generic'], {'unrelated': 'keep', **text, **talent_text})
             self.assertEqual(exported['RawText']['Other'], {'x': 'keep'})
             self.assertEqual(path.read_bytes(), pb.encode(doc))

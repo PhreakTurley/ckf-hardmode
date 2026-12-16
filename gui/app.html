@@ -4834,9 +4834,9 @@ function renderPanelContents() {
   const sec = sectionOf(SEL);
   if (!sec) return;
   const talentSchema=schemasOf(sec).find(function(s) {return s.subsystem.startsWith('Talents');});
-  if (talentSchema && (MODEL.talentBalance || MODEL.deferredCatalogs)) {
-    const rel=overlaysOf(talentSchema).find(function(r) {return r.startsWith('ckf.hardmode.d/JobNodeModel.');});
-    const key=rel.split('.').slice(-2)[0];
+  if ((sec.talentTag || talentSchema) && (MODEL.talentBalance || MODEL.deferredCatalogs)) {
+    const rel=talentSchema && overlaysOf(talentSchema).find(r=>r.startsWith('ckf.hardmode.d/JobNodeModel.'));
+    const key=sec.talentTag || rel.split('.').slice(-2)[0];
     const page=MODEL.deferredCatalogs ? deferredCatalog(p,'talent',key,sec.title)
       : MODEL.talentBalance.pages[key];
     if (page) {renderPlayer(p,Object.assign({},page,{title:sec.title,ownerTitle:'Player Balance'}));return;}

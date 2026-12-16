@@ -172,7 +172,9 @@ class ImplantCatalogTests(unittest.TestCase):
         self.assertEqual(modules['implant-108']['navSubgroup'], 'Heavy & Bipedal chassis')
         self.assertEqual(modules['implant-110']['description'], 'Slot 110 appears on Light Chassis PL5, Light Chassis PL8.')
 
-        cases = [(100, '10000', 'Talent target effect.Evasion', 'Effect', '59400', '-15'),
+        evasion = next(r['Evasion'] for r in static_data.read_rows(None, 'EffectModel')
+                       if r['EffectId'] == '59400')
+        cases = [(100, '10000', 'Talent target effect.Evasion', 'Effect', '59400', evasion),
                  (2, '504', 'Talent self effect.ActionPoints', 'Effect', '50095', '10'),
                  (4, '1905', 'Talent matrix effect.DeckShield', 'MatrixEffect', '70020', '30'),
                  (3, '1100', 'Talent 2 target effect.ActionPoints', 'Effect', '8300', '20'),

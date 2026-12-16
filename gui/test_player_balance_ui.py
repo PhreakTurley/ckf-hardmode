@@ -16,6 +16,9 @@ model['playerBalance']['document']['tables'].setdefault('Item', {}).setdefault('
 
 # Read-only view fixtures let the Node DOM test exercise asynchronous tag moves.
 with serve.static_data.StaticData() as preview_source:
+    effects = {r['EffectId']: r for r in preview_source.read('EffectModel')[1]}
+    model['_dazzle'] = {k: effects['59400'][k] for k in ('CritVulnerable', 'Evasion')}
+    model['_repair'] = effects['59418']['Heals']
     preview_doc = serve.player_balance.apply_edits(model['playerBalance']['document'], {'cells': [
         {'table': 'Item', 'id': '9', 'column': 'ItemClass', 'value': '1'}]}, preview_source, config)
 preview_catalog = serve.player_balance.catalog(config, serve.static_data.DEFAULT_DB, document=preview_doc)
@@ -53,7 +56,7 @@ setTimeout(async function () {
   const dazzleEffect=dazzle.find(n=>n.getAttribute('data-player-target')==='Effect 59400.Evasion')[0];
   ck('drone module tooltip fills the shipped sentence with localized effect text',
     effectSummary.getAttribute('title')===
-    'Debuff an enemy within 25m with -15% Evasion until end of next Turn. Cancels enemy Overwatch.');
+    'Debuff an enemy within 25m with +'+MODEL._dazzle.CritVulnerable+'% Crit Vulnerability, '+MODEL._dazzle.Evasion+'% Evasion until end of next Turn. Cancels enemy Overwatch.');
   const originalEvasion=dazzleEffect.value;
   dazzleEffect.value='=-27';dazzleEffect.fire('input');effectSummary.fire('mouseenter');
   ck('effect tooltip follows a draft edit using the native table identity',
@@ -78,11 +81,17 @@ setTimeout(async function () {
     ['+25 Matrix AP','frees 75% of Cyberdeck IO max','+30 Deck Shield'].every(s=>implantTip(4,1905).includes(s)));
   ck('multiple granted talents get their own descriptions',
     ['Deploy Drone','Full-Pilot','Reclaim Drone'].every(s=>implantTip(3,1100).includes(s)));
+  const modules=MODEL.playerBalance.pages.find(p=>p.id==='implant-107').grids[0];
+  const aegis=modules.rows.find(r=>r.id==='10144');
+  ck('the official Drone Aegis template displays the hit limit',
+    implantTip(107,10144).includes('Invulnerability to ALL Damage (up to 2 hits)'));
+  const missing=Object.assign({},aegis,{talentTooltips:aegis.talentTooltips.map(t=>
+    Object.assign({},t,{text:null,fallback:t.text}))});
   ck('a missing game template gives an explicitly labelled effect preview',
-    implantTip(107,10144).includes('Shipped effect preview'));
+    playerEffectDetails(modules,missing).includes('Shipped effect preview'));
   ck('tooltips omit optional clauses whose effects are absent',
     !implantTip(101,10015).includes('Immediately  on use') &&
-    implantTip(107,10141)==='Immediately Heal 75 HP to one of your drones within 3m.');
+    implantTip(107,10141)==='Immediately Heal '+MODEL._repair+' HP to one of your drones within 3m.');
   const beforeBlueprintView = JSON.stringify(playerChanges());
   SEL='pb:weapon-3';render();
   function blueprintCell(table, id) {

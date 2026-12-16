@@ -5381,7 +5381,7 @@ class App:
                     catalogs[kind] = enemy_armor.model(cd, source, {})
                 result = dict(catalogs[kind], sourceDir=self.settings.get('enemySourceDir', ''),
                               modkitDir=self.settings.get('enemyModkitProjectDir', ''))
-            elif kind == 'talent' and isinstance(key, str) and key in talent_editor.tc.JOBS:
+            elif kind == 'talent' and isinstance(key, str) and key in talent_editor.tc.EDITOR_JOBS:
                 cache_key = (kind, key)
                 if cache_key not in catalogs:
                     player = self.editor_player_document(cd, current)
@@ -5434,6 +5434,26 @@ class App:
                 sch['fields'] = [f for f in sch['fields'] if f['in'] != 'cfg']
                 sch['docParagraphs'] = ['Save these edits and export Player Balance to apply them in Workshop.']
         nav_groups = nav_groups_for(self.schemas, secs)
+        # Document-only classes have no plugin schema or CSV switch.
+        talent_group = next((g for g in nav_groups['groups'] if g['id'] == 'talent-balance'), None)
+        catalog_error = self.catalog_error
+        if talent_group and talent_group['sections'] and digests.get('@official-data.db'):
+            try:
+                jobs = {r['JobId']: r for r in static_data.read_rows(source, 'JobModel')}
+                for tag, job in talent_editor.tc.DOCUMENT_JOBS.items():
+                    row = jobs.get(str(job))
+                    if not row or row.get('Enabled') != '1':
+                        continue
+                    sid = 'talents-' + tag
+                    last = max(i for i, sec in enumerate(visible_sections)
+                               if sec['group'] == talent_group['id'])
+                    visible_sections.insert(last + 1, {
+                        'id': sid, 'title': row['JobName'], 'group': talent_group['id'],
+                        'groupTitle': talent_group['title'], 'owner': 'player-balance',
+                        'subsystems': [], 'talentTag': tag})
+                    talent_group['sections'].append(sid)
+            except (OSError, static_data.DataError) as exc:
+                catalog_error = catalog_error or str(exc)
         visible_ids = {s['id'] for s in visible_sections}
         for group in nav_groups['groups']:
             group['sections'] = [sid for sid in group['sections'] if sid in visible_ids]
@@ -5469,7 +5489,7 @@ class App:
             'hireEveryone': None if self.player else build_hire_everyone.model(cd, source, self.settings.get('hireEveryoneProjectDir', '')),
             'enemyArmor': dict(armor,
                 sectionId=next((s['id'] for s in visible_sections if 'EnemyArmor' in s['subsystems']), None)),
-            'talentCatalogError': self.catalog_error,
+            'talentCatalogError': catalog_error,
             'talentBalance': talent,
             'navGroups': nav_groups,
             'modOwners': [o for o in navigation.MOD_OWNERS

@@ -94,8 +94,10 @@ class ArmorTests(unittest.TestCase):
         self.path.write_bytes(b'ArmorId,_clone,PowerLevel\n990001,135,9\n990002,135,10\n22104,,5\n')
         view = armor.validate(self.config, serve.static_data.DEFAULT_DB)
         rows = {r['id']:r for r in view['page']['grids'][0]['rows']}
-        self.assertEqual(rows['990001']['name'], 'Drone Infantry (PL 9)')
-        self.assertEqual(rows['990002']['name'], 'Drone Infantry (PL 10)')
+        with serve.static_data.StaticData() as source:
+            donor = source.locale['ArmorName.135']
+        self.assertEqual(rows['990001']['name'], donor + ' (PL 9)')
+        self.assertEqual(rows['990002']['name'], donor + ' (PL 10)')
         self.assertEqual(rows['22104']['name'], 'Sniper Guard (PL 5)')
         order = [r['id'] for r in view['page']['grids'][0]['rows']]
         self.assertLess(order.index('990001'), order.index('990002'))

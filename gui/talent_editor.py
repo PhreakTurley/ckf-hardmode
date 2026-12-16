@@ -102,11 +102,11 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                                    if rid not in unconnected}
             by_sheet = {(ov['table'].removesuffix('Model'), rel.split('.')[-2]): (rel, ov)
                         for rel, ov in overlays.items() if ov.get('catalogOrder', 100) < 100}
-            jobs = tc.JOBS.items() if tag is None else ((tag, tc.JOBS[tag]),)
+            jobs = tc.EDITOR_JOBS.items() if tag is None else ((tag, tc.EDITOR_JOBS[tag]),)
             saved_tables = (document or {}).get('tables', {})
             for tag, job in jobs:
                 job_row = tables['Job'].get(str(job))
-                if not job_row:
+                if not job_row or (tag in tc.DOCUMENT_JOBS and job_row.get('Enabled') != '1'):
                     continue
                 nodes, parents, owners = tc.catalog({t + 'Model': r for t, r in topology.items()}, job)
                 carry = {rid for rid, r in nodes.items() if int(r['CarryItemClass']) > 0}

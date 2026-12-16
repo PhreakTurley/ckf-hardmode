@@ -19,6 +19,10 @@ import modkit
 
 JOBS = {'ck': 1, 'wm': 2, 'cs': 3, 'aex': 5, 'sol': 7, 'dp': 8, 'sn': 11,
         'vg': 12, 'hkr': 13, 'gs': 14, 'sc': 15, 'face': 17, 'wg': 19}
+# New Workshop classes write to the Player Balance document directly.
+# JOBS remains the manifest of classes backed by legacy CSV packs.
+DOCUMENT_JOBS = {'br': 20}
+EDITOR_JOBS = JOBS | DOCUMENT_JOBS
 NEW_PACKS = {'dp', 'face'}
 KEYS = {'JobModel': 'JobId', 'JobNodeModel': 'JobNodeId', 'TalentModel': 'TalentId',
         'EffectModel': 'EffectId', 'MatrixEffectModel': 'MatrixEffectId'}
