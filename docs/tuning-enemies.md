@@ -25,7 +25,7 @@ for the distinction between armor tiers and enemy PL. The private indexes under
 | Enemy stats: HP, crit, AP, talents | `MonsterTypeModel.csv`, one line per archetype row |
 | What a gear tier is worth | `ArmorModel.csv`, `WeaponModel.csv` |
 | Which tier an enemy carries | the `WeaponTypeId` / `ArmorTypeId` cells in `MonsterTypeModel.csv` |
-| Stats no archetype column holds: damage %, armour, evasion | `EffectModel` rows, via a new overlay or JSON rules file in `ckf.hardmode.d/` |
+| Innate stat effects: damage %, armour, evasion | `EffectModel` rows, via a new overlay or JSON rules file in `ckf.hardmode.d/` |
 | Who fills a roster slot, and how often | `MonsterGroupMemberModel`, likewise |
 
 Column names come from the current dump's `<Table>.csv`. `Aug21Sheets/` is stale.
@@ -38,8 +38,14 @@ here needs a clone.
 
 Columns that mislead:
 
-- **`Evasion` is dead** on this table: 0 on 2,424 of 2,427 rows [measured].
-  Enemy evasion comes from the `EffectId` stat block.
+- **Enemy evasion in the hit calculation** comes from the active effect.
+  `MonsterType.Evasion` exists in the shipped table. On the inspected native
+  build, `AIController.PopulateModels` seeds the active effect from
+  `MonsterType.CritRate` and merges the effect linked by `MonsterType.EffectId`.
+  `RulesUtil.CalculateAttackChance` subtracts the defender's active
+  `EffectModel.Evasion`. [measured, installed `GameAssembly.dll` SHA-256 prefix
+  `4ba2e5cc`, native bodies of the two members above and
+  `EffectModel.op_Addition`]
 - **`ShotLimit` is gated by `ActionPoints`.** A shot costs AP, so `ShotLimit`
   above what the AP pays for buys nothing: 817 archetypes carry `ShotLimit` 3 at
   `ActionPoints` 40 against a weapon costing 20 [measured]. Move the two
