@@ -5,6 +5,7 @@ import re
 
 SPLATT_PATT = '712'
 SPLATT_PATT_KEY = 'Job.Talents.Active.AttackFullAutoArc'
+LIGHTFOOT_KEY = 'Job.Talents.Active.SilentMove'
 PLAYER_POWER_STORY_KEY = 'PlayerPower'
 PLAYER_POWER_START_ID = 559000
 WORKSHOP_PREFIX = f'Job.Talents.Active.{PLAYER_POWER_STORY_KEY}.'
@@ -52,6 +53,10 @@ def apply_workshop_descriptions(payload, source, splatt_attack):
         splatt_attack = splatt.get('ActionId')
     if splatt_attack in (5, '5', 'AttackPreBuff') and splatt.get('TalentStringKey') == SPLATT_PATT_KEY:
         texts[SPLATT_PATT_KEY] = 'Make a Full Auto attack with {1}.'
+    lightfoot = source.locale.get(LIGHTFOOT_KEY)
+    if (talents.get('3002', {}).get('TalentStringKey') == LIGHTFOOT_KEY
+            and isinstance(lightfoot, str) and '{1}' not in lightfoot):
+        texts[LIGHTFOOT_KEY] = lightfoot + '\n{1}'
     for talent, (stock_key, new_key) in DRONE_TOOLTIPS.items():
         if talent not in obtainable_talents or talents.get(talent, {}).get('TalentStringKey') != stock_key:
             continue

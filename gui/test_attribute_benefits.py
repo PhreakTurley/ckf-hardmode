@@ -103,6 +103,10 @@ class AttributeBenefitsTests(unittest.TestCase):
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
             exported = json.loads(data)
             talent_text = pb.coordination_descriptions() | pb.talent_tooltips.DRONE_DESCRIPTIONS
+            lightfoot_key = 'Job.Talents.Active.SilentMove'
+            lightfoot = source.locale[lightfoot_key]
+            if '{1}' not in lightfoot:
+                talent_text[lightfoot_key] = lightfoot + '\n{1}'
             self.assertEqual(exported['RawText']['Generic'], {'unrelated': 'keep', **text, **talent_text})
             self.assertEqual(exported['RawText']['Other'], {'x': 'keep'})
             self.assertEqual(path.read_bytes(), pb.encode(doc))
