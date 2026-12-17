@@ -124,6 +124,11 @@ EDITS = {
     'Dialog.D_Recruit_DronePilot_Racer_Tag3.1': (("that's paints", 'that paints'),),
     'Dialog.D_Recruit_DronePilot_Racer_Tag3.2': (
         ('Bring me onto the squad, and give me some time to trust you,', 'Give me some time to trust you,'),),
+    'Dialog.D_Recruit_Breacher_BlackOps_Tag1.1': (
+        ('So if we take you on, we know {1} is in the crosshairs too.', 'Then {1} is in the crosshairs too.'),),
+    'Dialog.D_Recruit_Breacher_BlackOps_Tag1.4': (
+        ('the informant who introduced this recruit', 'the Breacher’s former informant'),),
+    'Dialog.D_Recruit_Breacher_BlackOps_Tag2.5': (('your new recruit', 'your Breacher'),),
 }
 
 

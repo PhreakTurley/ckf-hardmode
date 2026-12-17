@@ -4,7 +4,7 @@ import re
 
 import hire_backstory_copy
 
-RACER, DESERTER = 305800, 305900
+RACER, DESERTER, BLACK_OPS = 305800, 305900, 306200
 # BackstoryId -> (trait prompt, follow-up prompt). These anchors are reviewed
 # individually. A different conversation needs review before it can ship.
 CONVERSATIONS = {
@@ -14,6 +14,7 @@ CONVERSATIONS = {
     4013: (91270, 91275), 4014: (91290, 91295), 4015: (91313, 91318),
     4016: (91335, 91340), 305000: (305006, 305011), 305100: (305106, 305111),
     RACER: (305806, 305811), DESERTER: (305906, 305911),
+    BLACK_OPS: (306206, 306211),
 }
 STORY_TABLES = ('Block', 'BlockCondition', 'Dialog', 'StoryMatch', 'ContactBackstory', 'Tag')
 OPERATIONS = {'AddCharacter', 'StoryMatch', 'Tag', 'Trait', 'Obligation', 'Item', 'CharacterStatus', 'PayRate'}
@@ -33,7 +34,7 @@ RACER_FABBER_CONTACT_META = {
     'ActorId2': '', 'ConditionValue': 0, 'ConditionValue2': 0, 'ConditionValue3': 0,
     'ConditionCount': 0, 'OptionId': 2, 'ConditionKey': '', 'ConditionKey2': '',
 }
-CONTACT_FALLBACKS = {4004: 8, 4005: 8, 4006: 9, 4008: 9, 4009: 8, 4012: 9, 305100: 9}
+CONTACT_FALLBACKS = {4004: 8, 4005: 8, 4006: 9, 4008: 9, 4009: 8, 4012: 9, 305100: 9, BLACK_OPS: 8}
 # These backstories reference undefined identity tags. Their permanent actor
 # IDs and these authored tags also resolve contacts from earlier exports.
 CONTACT_PRESENCE_TAGS = {2009: 'Tag_Gambler', 2022: 'Tag_StreetDocScammer'}
@@ -42,7 +43,7 @@ NAMED_SURVIVORS = {91276: 'NCP_Recruit_Sniper_BestShot_Raven',
                    91277: 'NCP_Recruit_Sniper_BestShot_Kelsen',
                    91278: 'NCP_Recruit_Sniper_BestShot_Ryka'}
 BLOCKS_PER_BACKSTORY = 48
-FIRST_ID, LAST_ID = 567000, 567999
+FIRST_ID, LAST_ID = 567000, 568063
 # Keep the existing Racer dialogue IDs when the shipped debt contact is present.
 RACER_DEBT_SETUP = range(FIRST_ID + 248, FIRST_ID + 251)
 RACER_DEBT_RESTORE, RACER_DEBT_PROMPT = FIRST_ID + 251, FIRST_ID + 252

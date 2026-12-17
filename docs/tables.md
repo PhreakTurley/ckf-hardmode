@@ -186,9 +186,12 @@ Read-only: `Id`, all `*Name` columns, `IsHeavyWeapon`, `AmmoReady`,
 Key: `ArmorId`, which matches the locale directly (`ArmorId` 5 = `ArmorName.5`).
 
 Writable: `BallisticArmor`, `PhysicalArmor`, `BallisticArmorDegraded`,
-`PhysicalArmorDegraded`, `MaxArmorPoints`, `ArmorPoints`, `CarryCapacity`,
-`MovementRate`, `InitPenalty`, `Cost`, `PowerLevel`, `ArmorClass`, `Rarity`,
-`ArmorEffectId`, `FactionId`, `ServiceOptionId`.
+`PhysicalArmorDegraded`, `MaxArmorPoints`, `ArmorPoints`, `MovementRate`,
+`InitPenalty`, `Cost`, `PowerLevel`, `ArmorClass`, `Rarity`, `ArmorEffectId`,
+`FactionId`, `ServiceOptionId`.
+
+The official 3.1.7 `Armor` table drops `CarryCapacity` from the 3.0.27
+declaration. [measured] [Official static data](static-data.md)
 
 ### `ImplantModel`
 

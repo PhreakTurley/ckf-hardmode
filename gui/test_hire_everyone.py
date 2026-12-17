@@ -76,10 +76,10 @@ class HireEveryoneTests(unittest.TestCase):
             _, _, report = hire.build(database, result['document'])
             self.assertEqual(report['outsideStartingScope'], sorted(outside_scope))
 
-    def test_saved_choices_load_with_new_drone_pilots_in_slot_three(self):
+    def test_saved_choices_get_defaults_for_characters_in_selected_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            original = {'format': 1, 'starters': {str(bid): False for bid in hire.STARTERS},
+            original = {'format': 1, 'starters': {str(bid): False for bid in hire.ORIGINAL_STARTERS},
                         'hub': {str(bid): {'include': False, 'slot': 4} for bid in hire.ORIGINAL_HUB}}
             path = root / hire.FILE
             path.write_bytes(hire.encode(original))
@@ -87,6 +87,8 @@ class HireEveryoneTests(unittest.TestCase):
             self.assertIsNone(result['error'], result)
             self.assertEqual(result['document']['hub'].pop('305800'), {'include': True, 'slot': 3})
             self.assertEqual(result['document']['hub'].pop('305900'), {'include': True, 'slot': 3})
+            self.assertEqual(result['document']['hub'].pop('306200'), {'include': True, 'slot': 5})
+            self.assertTrue(result['document']['starters'].pop('509000'))
             self.assertEqual(result['document'], original)
             self.assertEqual(json.loads(path.read_bytes()), original)
             original['hub']['305800'] = {'include': False, 'slot': 5}
@@ -95,6 +97,35 @@ class HireEveryoneTests(unittest.TestCase):
             self.assertEqual(result['hub'].pop('305900'), {'include': True, 'slot': 3})
             self.assertEqual(result, original)
             self.assertEqual(json.loads(path.read_bytes()), original)
+
+    def test_editing_old_snapshot_preserves_saved_breachers(self):
+        older = hire.DEFAULT_DB.parent / '3.0.27/data.db'
+        if not older.is_file():
+            self.skipTest('3.0.27 official snapshot is unavailable')
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            model = hire.model(config, older, '')
+            self.assertIsNone(model['error'], model)
+            self.assertNotIn('509000', model['document']['starters'])
+            self.assertNotIn('306200', model['document']['hub'])
+
+            saved = hire.model(config, hire.DEFAULT_DB, '')['document']
+            saved['starters']['509000'] = False
+            saved['hub']['306200'] = {'include': True, 'slot': 4}
+            (config / 'ckf.hardmode.cfg').write_text('[General]\nEnabled = false\n', encoding='utf-8')
+            (config / hire.FILE).write_bytes(hire.encode(saved))
+            app = serve.App({'configDirOverride': str(config)}, 'test', static_source=older)
+            loaded = app.api_model(editor=True)
+            roster = loaded['hireEveryone']
+            self.assertIsNone(roster['error'], roster)
+            self.assertNotIn(509000, {row['id'] for row in roster['starters']})
+            self.assertNotIn(306200, {row['id'] for row in roster['hub']})
+            self.assertEqual(roster['document'], saved)
+            roster['document']['starters']['14'] = False
+            receipt = app.api_save({'hireEveryone': roster['document']}, expect=loaded['fingerprints'])
+            self.assertTrue(receipt['ok'], receipt)
+            saved['starters']['14'] = False
+            self.assertEqual(hire.model(config, hire.DEFAULT_DB, '')['document'], saved)
 
     def test_save_and_export_selected_groups(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -112,6 +143,8 @@ class HireEveryoneTests(unittest.TestCase):
             self.assertEqual(document['hub']['4000'], {'include': True, 'slot': 4})
             self.assertEqual(document['hub']['305800'], {'include': True, 'slot': 3})
             self.assertEqual(document['hub']['305900'], {'include': True, 'slot': 3})
+            self.assertEqual(document['hub']['306200'], {'include': True, 'slot': 5})
+            self.assertTrue(document['starters']['509000'])
             document['starters']['14'] = False
             document['hub']['4000']['slot'] = 5
             document['hub']['4003']['slot'] = 4
@@ -143,9 +176,15 @@ class HireEveryoneTests(unittest.TestCase):
                 self.assertEqual(selected.execute("""SELECT Status, ActorId, TagReq1 FROM StoryMatch
                     WHERE GroupId='Match_ForwardOpStart'""").fetchall(),
                     [(1, 'PCT_SynDebts_StarterRaid', 'JobMem_Stealth')])
-                deployed = selected.execute("""SELECT GroupId, ConditionValue FROM BlockCondition
-                    WHERE ActorId = 'PCP_UHUB_Hacker' AND ConditionType = 'CharAltStart' ORDER BY GroupId""").fetchall()
-                self.assertEqual(deployed, [('Post_Amnesia_TutorialSkipOrEnd', 99), ('Post_SynDebts_TutorialSkipOrEnd', 2)])
+                deployed = selected.execute("""SELECT GroupId, ActorId, ConditionValue FROM BlockCondition
+                    WHERE GroupId IN ('Post_Amnesia_TutorialSkipOrEnd', 'Post_SynDebts_TutorialSkipOrEnd')
+                    AND ConditionType = 'CharAltStart' AND ActorId != 'PCT_PGen_EscortVIP'
+                    ORDER BY GroupId, ActorId""").fetchall()
+                self.assertEqual(deployed,
+                    [('Post_Amnesia_TutorialSkipOrEnd', 'PTA_PersonID_StartingGroup_3', 98),
+                     ('Post_Amnesia_TutorialSkipOrEnd', 'PTA_PersonID_StartingGroup_5', 99),
+                     ('Post_SynDebts_TutorialSkipOrEnd', 'PTA_PersonID_StartingGroup_3', 3),
+                     ('Post_SynDebts_TutorialSkipOrEnd', 'PTA_PersonID_StartingGroup_5', 2)])
                 pools = selected.execute('SELECT BackstoryId, NewGame FROM Backstory WHERE BackstoryId IN (?,?,?) ORDER BY BackstoryId',
                                          (hire.BASE, hire.BASE + 1, hire.BASE + 2)).fetchall()
                 self.assertEqual(pools, [(hire.BASE, 5), (hire.BASE + 1, 4)])
@@ -153,10 +192,6 @@ class HireEveryoneTests(unittest.TestCase):
                     WHERE StoryNodeId LIKE 'SN_Finish_%_HireEveryone' AND StoryNodeType='Root'""").fetchall()
                 self.assertEqual({row[0] for row in nodes}, {hire.hire_backstories.node_id(bid)
                                  for bid in hire.HUB if bid != 4004})
-                self.assertEqual(selected.execute("""SELECT GroupId, ConditionValue FROM BlockCondition
-                    WHERE ActorId='PCP_DronePilot_Racer' AND ConditionType='CharAltStart'
-                    ORDER BY GroupId""").fetchall(),
-                    [('Post_Amnesia_TutorialSkipOrEnd', 98), ('Post_SynDebts_TutorialSkipOrEnd', 3)])
                 self.assertEqual(selected.execute("""SELECT c.ActorId, c.ConditionKey
                     FROM Backstory s JOIN Block b ON b.GroupId=s.BlockGroup
                     JOIN BlockCondition c ON c.GroupId=b.PostConditionGroup
@@ -177,16 +212,26 @@ class HireEveryoneTests(unittest.TestCase):
                 self.assertEqual(selected.execute("""SELECT BackstoryId, NewGame, PetPrebuiltId1, BlockGroup
                     FROM Backstory WHERE CharStoryId=? ORDER BY BackstoryId""", (actor,)).fetchall(),
                     [(305900, 0, 2, ''), (567016, 3, 2, 'B_Start_305900_HireEveryone')])
-                self.assertEqual(selected.execute("""SELECT GroupId, ConditionType, ConditionValue, ConditionValue2
-                    FROM BlockCondition WHERE ActorId=? AND GroupId LIKE 'Post_%_TutorialSkipOrEnd'
-                    ORDER BY GroupId, JsonId""", (actor,)).fetchall(),
-                    [('Post_Amnesia_TutorialSkipOrEnd', 'CharAltStart', 98, 0),
-                     ('Post_Amnesia_TutorialSkipOrEnd', 'CharacterStatus', 1, 1),
-                     ('Post_SynDebts_TutorialSkipOrEnd', 'CharAltStart', 3, 0),
-                     ('Post_SynDebts_TutorialSkipOrEnd', 'CharacterStatus', 1, 1)])
                 self.assertEqual(selected.execute("""SELECT ActorId, ConditionKey FROM BlockCondition
                     WHERE GroupId='Post_Start_305900_HireEveryone' AND ConditionType='Tag'""").fetchall(),
                     [(actor, 'ADD_JobMem_Stealth')])
+                self.assertEqual(selected.execute("""SELECT BackstoryId, NewGame, BlockGroup FROM Backstory
+                    WHERE CharStoryId='PCP_Breacher_BlackOps' ORDER BY BackstoryId""").fetchall(),
+                    [(306200, 0, ''), (567017, 5, 'B_Start_306200_HireEveryone')])
+                self.assertEqual(selected.execute("""SELECT PostState3 FROM Block
+                    WHERE GroupId='B_Finish_306200_Traits_HireEveryone' ORDER BY BlockId""").fetchall(),
+                    [('TRT_Trait_RoomClearer',), ('TRT_Trait_Interrogator',), ('TRT_Trait_Secretive',)])
+                self.assertEqual(selected.execute("""SELECT DISTINCT ConditionValue FROM BlockCondition
+                    WHERE GroupId LIKE 'Post_Finish_306200_%_HireEveryone' AND ConditionType='AddCharacter'
+                    ORDER BY ConditionValue""").fetchall(), [(306201,), (306203,), (306204,), (306205,)])
+                self.assertEqual(selected.execute("""SELECT b.GroupId, c.ActorId, c.ConditionType, c.OptionId
+                    FROM Block b JOIN BlockCondition c ON c.GroupId=b.PreConditionGroup
+                    WHERE b.StoryNode1='ADD_SN_Hub_509000_HireEveryone'""").fetchall(),
+                    [('B_UHUB_Recruit_Breachers', 'PTG_PersonID_PC_NG_Nicholas', 'HasCharacter', -1)])
+                self.assertEqual(selected.execute("""SELECT c.ConditionValue FROM Block b
+                    JOIN BlockCondition c ON c.GroupId=b.PostConditionGroup
+                    WHERE b.GroupId='B_Hub_509000_Setup_HireEveryone' AND c.ConditionType='AddCharacter'
+                    ORDER BY c.ConditionValue""").fetchall(), [(509001,), (509002,)])
                 self.assertCountEqual(selected.execute("""SELECT c.ConditionKey, p.ConditionType, p.ConditionKey,
                     p.ConditionValue, p.ConditionCount, p.OptionId
                     FROM Block b JOIN BlockCondition c ON c.GroupId=b.PreDialogPostCondition

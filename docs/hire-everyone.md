@@ -15,7 +15,7 @@ appear as **Outside mod scope** and can stay outside the starting roster.
 Content and localization come from the official database and locale through
 the [static reader](static-data.md).
 
-The export reserves numeric content IDs `567000–567999` and appends
+The export reserves numeric content IDs `567000–568063` and appends
 `_HireEveryone` to new string IDs. It keeps shipped references, including the
 shared Hub and Origin group names. SQLite assigns its internal row IDs.
 Start a new campaign for this namespace. Earlier test campaigns stored the
@@ -31,12 +31,16 @@ group. The Editor can assign any of the three groups to an included Hub recruit.
 | Hacker / Wireghost | 4 | Uses `PersonID_StartingHacker` for story casting |
 | Other combat classes | 5 | Uses the shipped combat group's deployment rows |
 
-The official origin groups `Post_Amnesia_TutorialSkipOrEnd` and
-`Post_SynDebts_TutorialSkipOrEnd` give shipped slot 3 and 5 actors a
-`CharAltStart` and a `CharacterStatus` row. The exporter adds the matching
-pair for each included Hub recruit, using the chosen group in both origins.
-The shipped slot 4 actors have no deployment pair. [measured]
-`Official/data.db`, `BlockCondition` 717–734 and 849–866.
+In 3.1.7, New Game assigns the selected merc a
+`PersonID_StartingGroup_<slot>` tag. Both origins deploy slots 3 and 5
+through shared `CharAltStart` and `CharacterStatus` conditions that target
+those tags. Slot 4 has no pair. [measured] `Official/data.db`,
+`BlockCondition` 717–720 and 835–838, `Tag` 509101–509103, and the shipped
+`GameAssembly.dll`, `NewGameDataManager.CreateMercFromBackstory` at RVA
+`0xBC8EC0` and `AddStartingGroupTag` at RVA `0xBC42E5`–`0xBC4418`.
+The exporter uses the selected slot with the native deployment rows.
+For older snapshots with actor-specific origin rows, it adds the matching
+deployment pair for each included Hub recruit.
 
 The Vanguard and Agent EX opening tips in both origins check for a character
 with the relevant class tag. In the first Null Deal safehouse conversation,
@@ -91,6 +95,14 @@ handle later recruitment. Menu descriptions use the native backstory text when
 available, otherwise the associated trait text.
 
 Finish Backstory uses the shipped Hub sponsor requirements and trait choices.
+
+The 3.1.7 **Snatch Team** Breacher defaults to starting slot 5. Finish
+Backstory retains the shipped Room Clearer, Interrogator, and Secretive trait
+choices, the Warner-Braun liaison, and the choice of three enemy contacts.
+The shipped informant casting rules run first, with Origami available as
+the guaranteed fallback. [measured] `Official/data.db`, `Backstory` 306200,
+`Block` 306200–306218, `ContactBackstory` 306201 and 306203–306205,
+and `StoryMatch` 544–545.
 
 The minimum active contact pool is Origami and Dr. Ashe. [measured] The shipped
 `NewGameDataManager.CreateContacts` passes 1 to
@@ -147,6 +159,16 @@ linked contacts only when their identity is absent, then invokes the original
 backstory block group. Hiring uses the native Recruit/TempStoryId cleanup shape;
 declining uses Purge and the cooldown node.
 
+**Nicholas** joins the Breachers category with his shipped Hostile Takeover
+backstory and the linked contacts Renata Voss and Lucan Pryce. His offer
+calls the original relationship setup. [measured] `Official/data.db`,
+`Backstory` and `Block` 509000 and `ContactBackstory` 509001–509002,
+and `Official/en-US.json`, `ContactBackstory.GivenName` and `Surname`
+for 509001–509002.
+The two Breacher controls appear when their templates exist in the selected
+snapshot. Opening or editing an older snapshot preserves choices already saved
+for them.
+
 Faces and the player's Cyber Knight are outside the authored recruitment scope.
 The four unfinished native Hub entries gated by `Pre_AlwaysFail` are outside the
 available roster and are not enabled by this mod.
@@ -183,11 +205,11 @@ Preparation creates local generated artifacts under `ckf-hire-everyone/`:
 `prepared/_data/data.sql`, `prepared/_data/en-US.json`, and `review.json`.
 The maintained authoring source is the builder, not these generated files.
 
-`--install` also writes those parser sources into the existing Modkit project,
-and the verified SQL/locale into its `upload_content/_data` and the specified
-Workshop item's `_data`. It does not register a manually created directory with
-Steam, alter Workshop metadata, or edit mod activation settings. Destination
-mtime/hash guards and readback verification use `gui/modkit.py:commit_files`.
+`--install` checks that the existing HireEveryone Modkit project is
+registered to Workshop item `3841540859` before writing its parser sources,
+its `upload_content/_data`, and the specified Workshop item's `_data`.
+Destination mtime/hash guards and readback verification use
+`gui/modkit.py:commit_files`.
 
 ## Validation and first game test
 

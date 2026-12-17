@@ -792,10 +792,8 @@ def item_drop_references(source, blueprint_refs=None):
         if row['LootTypeId'] == '2':
             refs.setdefault(row['LootKey'], []).append('MissionLoot ' + row['MissionLootId'])
     kinds = {}
-    # Explicit story grant: official BlockCondition 875 names Item 1100;
-    # Dialog.D_PGen_Amnesia_M1_Intro.10 describes the carried EPI-X injectors.
-    # BlockCondition 596 grants three Item 1000 with OptionId=7;
-    # Dialog.D_Carnivore_SploitWin.3 names the three Sigma 6 Sploitkits.
+    # Post_Amnesia_M1_Pre grants the EPI-X injector through AddItem.
+    # The Sigma 6 Sploitkit grant uses Item with OptionId=7 and a positive count.
     for row in source.read('BlockConditionModel', ('BlockConditionId', 'ConditionType', 'ConditionValue',
                                                   'OptionId', 'ConditionCount'))[1]:
         if row['ConditionType'] == 'AddItem' or (row['ConditionType'] == 'Item' and

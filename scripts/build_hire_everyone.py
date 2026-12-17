@@ -18,13 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT / 'gui'))
 from static_data import StaticData, DEFAULT_DB, database_path, quote
-from modkit import commit_files, parser_contract, payload_paths, state, prepare_parser, steam_workshop
+from modkit import commit_files, parser_contract, payload_paths, state, prepare_parser, steam_workshop, workshop_content_dir
 import hire_backstories
 import hire_backstory_copy
 from hire_backstories import FIRST_ID as BASE, LAST_ID, mod_id
 
 MODKIT = Path(r'C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Mod Uploader')
-UPLOADER = MODKIT / 'WorkshopContent/HireEveryone'
+UPLOADER = workshop_content_dir(MODKIT) / 'HireEveryone'
 WORKSHOP = MODKIT.parents[1] / 'workshop/content/1021210/3841540859'
 CONFIG = MODKIT.parent / 'Cyber Knights Flashpoint/BepInEx/config'
 PROJECT = ROOT / 'ckf-hire-everyone'
@@ -32,24 +32,29 @@ FILE = 'ckf.hire-everyone.json'
 SOURCE = 'hire-everyone.json'
 LINKED_SETUP_OFFSET = 192
 BACKSTORY_BLOCK_OFFSET = 256
-# The original roster's order controls its published IDs. Further starters
-# have explicit setup block IDs so existing starter-to-Hub blocks keep theirs.
+# The original roster's order controls its published IDs. Added Hub starters
+# have separate setup block IDs so existing starter-to-Hub blocks keep theirs.
 ORIGINAL_HUB = (4000, 4003, 4004, 4005, 4006, 4008, 4009, 4011, 4012,
                 4013, 4014, 4015, 4016, 305000, 305100)
-RACER, DESERTER = hire_backstories.RACER, hire_backstories.DESERTER
-HUB = (*ORIGINAL_HUB, RACER, DESERTER)
-DRONE_PILOT_SETUP_BLOCKS = {RACER: BASE + LINKED_SETUP_OFFSET - 1, DESERTER: BASE + 254}
+RACER, DESERTER, BLACK_OPS = hire_backstories.RACER, hire_backstories.DESERTER, hire_backstories.BLACK_OPS
+PILOT_HUB = (*ORIGINAL_HUB, RACER, DESERTER)
+HUB = (*PILOT_HUB, BLACK_OPS)
+DRONE_PILOTS = (RACER, DESERTER)
+HUB_SETUP_BLOCKS = {RACER: BASE + LINKED_SETUP_OFFSET - 1, DESERTER: BASE + 254,
+                    BLACK_OPS: 568049}
 # The Deserter uses 567200–567247. The regular per-character windows reach
 # the top of the claim with Racer, and linked setup occupies 567192–567199.
-DESERTER_BACKSTORY_BASE = BASE + 199
+BACKSTORY_BASES = {DESERTER: BASE + 199, BLACK_OPS: 568000}
 RACER_STEALTH_RELOAD_BLOCK = BASE + 253
 STEALTH_CONTACT_RELOAD_BLOCK = BASE + 132
 STEALTH_CONTACTS = ((14, 5002), (33, 5014))
-STARTERS = (14, 18, 19, 20, 22, 23, 24, 25, 28, 33, 35, 38)
-SLOTS = {13: 4, 19: 4, 12: 3, 5: 3, 8: 3, 2: 5, 3: 5, 7: 5, 11: 5, 14: 5, 15: 5}
+ORIGINAL_STARTERS = (14, 18, 19, 20, 22, 23, 24, 25, 28, 33, 35, 38)
+NICHOLAS, NICHOLAS_HUB_BLOCK_START = 509000, 568050
+STARTERS = (*ORIGINAL_STARTERS, NICHOLAS)
+SLOTS = {13: 4, 19: 4, 12: 3, 5: 3, 8: 3, 2: 5, 3: 5, 7: 5, 11: 5, 14: 5, 15: 5, 20: 5}
 GROUPS = {13: 'Hackers', 19: 'Wireghosts', 12: 'Vanguards', 5: 'AgentEXs',
           2: 'Warmachines', 3: 'Cyberswords', 7: 'Soldiers', 11: 'Snipers',
-          14: 'Gunslingers', 15: 'Scourges'}
+          14: 'Gunslingers', 15: 'Scourges', 20: 'Breachers'}
 KEYS = {'Backstory': 'BackstoryId', 'Block': 'Id',
         'BlockCondition': 'BlockConditionId', 'StoryNode': 'NodeId',
         'Dialog': 'DialogId', 'StoryMatch': 'StoryMatchId', 'Tag': 'JsonId'}
@@ -62,6 +67,7 @@ ORIGINS = {
     'Post_Amnesia_TutorialSkipOrEnd': {3: 98, 5: 99},
     'Post_SynDebts_TutorialSkipOrEnd': {3: 3, 5: 2},
 }
+STARTING_TAGS = {slot: f'PersonID_StartingGroup_{slot}' for slot in (3, 4, 5)}
 ORIGIN_CASTING = (
     ('BlockCondition', 'Pre_HasVanguard', 1, 'PCP_Emille', 'PTG_JobMem_Vanguard'),
     ('BlockCondition', 'Pre_HasAgentEX', 1, 'PCP_Soren', 'PTG_JobMem_AgentEX'),
@@ -85,10 +91,12 @@ def validate(document):
             or type(document['format']) is not int or document['format'] != 1):
         raise ValueError('Hire Everyone needs a format 1 roster.')
     starters, hub = document['starters'], document['hub']
-    if (not isinstance(starters, dict) or set(starters) != {str(i) for i in STARTERS}
+    if (not isinstance(starters, dict)
+            or not {str(i) for i in ORIGINAL_STARTERS} <= starters.keys() <= {str(i) for i in STARTERS}
             or any(type(value) is not bool for value in starters.values())):
         raise ValueError('Hire Everyone needs one checkbox for each shipped combat starter.')
-    if (not isinstance(hub, dict) or set(hub) != {str(i) for i in HUB}
+    if (not isinstance(hub, dict)
+            or not {str(i) for i in PILOT_HUB} <= hub.keys() <= {str(i) for i in HUB}
             or any(not isinstance(row, dict) or set(row) != {'include', 'slot'}
                    or type(row['include']) is not bool or type(row['slot']) is not int
                    or row['slot'] not in (3, 4, 5) for row in hub.values())):
@@ -96,23 +104,40 @@ def validate(document):
     return document
 
 
-def load(config_dir):
+def load(config_dir, backstories=None):
     path = Path(config_dir) / FILE
     if path.is_file():
         document = json.loads(path.read_text(encoding='utf-8-sig'))
         hub = document.get('hub') if isinstance(document, dict) else None
         if isinstance(hub, dict) and set(hub) == {str(bid) for bid in ORIGINAL_HUB}:
             hub[str(RACER)] = {'include': True, 'slot': SLOTS[8]}
-        if isinstance(hub, dict) and set(hub) == {str(bid) for bid in HUB[:-1]}:
+        if isinstance(hub, dict) and set(hub) == {str(bid) for bid in PILOT_HUB[:-1]}:
             hub[str(DESERTER)] = {'include': True, 'slot': SLOTS[8]}
-        return validate(document)
-    return None
+        document = validate(document)
+    else:
+        document = None
+    return configured_roster(backstories, document) if backstories is not None else document
+
+
+def active_roster(backstories):
+    starters = STARTERS if NICHOLAS in backstories else ORIGINAL_STARTERS
+    hub = HUB if BLACK_OPS in backstories else PILOT_HUB
+    return starters, hub
 
 
 def defaults(backstories):
-    return {'format': 1, 'starters': {str(bid): True for bid in STARTERS},
+    starters, hub = active_roster(backstories)
+    return {'format': 1, 'starters': {str(bid): True for bid in starters},
             'hub': {str(bid): {'include': True, 'slot': SLOTS[backstories[bid]['JobTypeId']]}
-                    for bid in HUB}}
+                    for bid in hub}}
+
+
+def configured_roster(backstories, document):
+    selected = defaults(backstories)
+    if document is not None:
+        for field in ('starters', 'hub'):
+            selected[field].update(document[field])
+    return selected
 
 
 def official_rows(data, tables):
@@ -121,11 +146,17 @@ def official_rows(data, tables):
             for table in tables}
 
 
+def uses_starting_group_tags(tags, conditions):
+    starting_tags = set(STARTING_TAGS.values())
+    actors = {'PTA_' + tag for tag in starting_tags}
+    return (any(row['TagId'] in starting_tags for row in tags)
+            or any(row['GroupId'] in ORIGINS and row['ActorId'] in actors for row in conditions))
+
+
 def model(config_dir, database, project):
     result = {'document': None, 'groups': STARTING_GROUPS, 'projectDir': project, 'error': None,
               'titles': {'starters': 'Shipped Starters', 'hub': 'Shipped Underworld Hub'}}
     try:
-        result['document'] = load(config_dir)
         if database is False:
             raise ValueError('Select Official data.db under Workshop export to load the shipped rosters.')
         with StaticData(database) as data:
@@ -134,10 +165,11 @@ def model(config_dir, database, project):
             content = official_rows(data, ('Backstory', 'Trait', *hire_backstories.STORY_TABLES))
             rows = {r['BackstoryId']: r for r in content['Backstory']}
             traits = {r['TagMatch']: r['TraitId'] for r in content['Trait']}
-            baseline = defaults(rows)
+            result['document'] = load(config_dir, rows)
+            starters, hub = active_roster(rows)
             entries, _unfinished = hire_backstories.hub_entries(content)
             stories = hire_backstories.Stories(content, data.locale)
-            for key, ids in (('starters', STARTERS), ('hub', (*HUB, *sorted(set(entries) - set(HUB))))):
+            for key, ids in (('starters', starters), ('hub', (*hub, *sorted(set(entries) - set(hub))))):
                 result[key] = []
                 for bid in ids:
                     row = rows[bid]
@@ -148,14 +180,13 @@ def model(config_dir, database, project):
                         'backstory': title, 'job': data.locale.get(f'Job.Name.{row["JobTypeId"]}.Male', f'Class {row["JobTypeId"]}'),
                         'defaultSlot': SLOTS.get(row['JobTypeId'])}
                     if key == 'hub':
-                        item['editable'] = bid in HUB
+                        item['editable'] = bid in hub
                         try:
                             hire_backstories.check_coverage(stories, row, entries[bid],
                                                             BASE + BACKSTORY_BLOCK_OFFSET, hire_backstories.deadline(0))
                         except (KeyError, ValueError) as exc:
                             item['backstoryIssue'] = str(exc)
                     result[key].append(item)
-            result['document'] = result['document'] or baseline
     except (KeyError, OSError, ValueError, sqlite3.Error) as exc:
         result['error'] = str(exc)
     return result
@@ -217,9 +248,10 @@ def emit_stealth_contact_repair(stories, backstories, document, add, condition):
     # A stock merc recruited later has a Hub hired flag. An alternate starter
     # has the initialization flag from its New Game template.
     stock = [(bid, 'NOT_' + mod_id(f'Hub_{bid}_Hired')) for bid, _ in STEALTH_CONTACTS]
-    alternates = [(bid, 'HAS_' + mod_id(f'Finish_{bid}_Queued')) for bid in HUB]
+    hub = active_roster(backstories)[1]
+    alternates = [(bid, 'HAS_' + mod_id(f'Finish_{bid}_Queued')) for bid in hub]
     for index, (bid, state) in enumerate(stock + alternates):
-        if bid in HUB and document['hub'][str(bid)] != {'include': True, 'slot': 3}:
+        if bid in hub and document['hub'][str(bid)] != {'include': True, 'slot': 3}:
             continue
         block_id = STEALTH_CONTACT_RELOAD_BLOCK + 2 + 3 * index
         actor = backstories[bid]['CharStoryId']
@@ -249,18 +281,20 @@ def build(database, document=None):
         rows = official_rows(data, (*KEYS, 'Trait', 'ContactBackstory'))
         backstories = {r['BackstoryId']: r for r in rows['Backstory']}
         contacts = {r['ContactBackstoryId']: r for r in rows['ContactBackstory']}
+        starters, hub = active_roster(backstories)
+        group_deployment = uses_starting_group_tags(rows['Tag'], rows['BlockCondition'])
         locale = data.locale
         if not locale:
             raise ValueError('Official/en-US.json is required for character descriptions.')
         entries, disabled = hire_backstories.hub_entries(rows)
-        missing = set(HUB) - entries.keys()
+        missing = set(hub) - entries.keys()
         if missing:
             raise ValueError('Authored Hub recruits missing from the shipped roster: ' + str(sorted(missing)))
         stories = hire_backstories.Stories(rows, locale)
         current_starters = {r['BackstoryId'] for r in rows['Backstory'] if r['NewGame'] in (3, 4, 5)}
-        if current_starters != set(STARTERS):
+        if current_starters != set(starters):
             raise ValueError('Combat starter roster changed: ' + str(sorted(current_starters)))
-        document = defaults(backstories) if document is None else validate(document)
+        document = configured_roster(backstories, validate(document) if document is not None else None)
 
         authored, texts, added, roster = [], {}, {t: [] for t in KEYS}, []
         reserved = {table: {tuple(row[k] for k in fields) for row in rows[table]}
@@ -268,12 +302,13 @@ def build(database, document=None):
         condition_counts = Counter()
         finish_events = []
         next_block = BASE
+        next_block_limit = STEALTH_CONTACT_RELOAD_BLOCK
         next_linked_setup_block = BASE + LINKED_SETUP_OFFSET
 
         def add(table, **values):
             nonlocal next_block
             if table == 'Block' and 'BlockId' not in values:
-                if next_block >= STEALTH_CONTACT_RELOAD_BLOCK:
+                if next_block >= next_block_limit:
                     raise ValueError('Starter and Hub blocks exceed their reserved portion of the ID range.')
                 values['BlockId'] = next_block
                 next_block += 1
@@ -307,13 +342,13 @@ def build(database, document=None):
 
         def linked_setup_block(group, **fields):
             nonlocal next_linked_setup_block
-            if next_linked_setup_block > DESERTER_BACKSTORY_BASE:
+            if next_linked_setup_block > BACKSTORY_BASES[DESERTER]:
                 raise ValueError('Linked contact setup exceeds its reserved IDs.')
             row = add('Block', GroupId=group, BlockId=next_linked_setup_block, **fields)
             next_linked_setup_block += 1
             return row
 
-        for index, bid in enumerate(HUB):
+        for index, bid in enumerate(hub):
             source = backstories[bid]
             selection = document['hub'][str(bid)]
             if not selection['include']:
@@ -333,13 +368,13 @@ def build(database, document=None):
             add('Backstory', **clone)
             # The starter clone alone runs setup; the original Hub template and
             # its recruitment conversation retain their native records.
-            base = (DESERTER_BACKSTORY_BASE if bid == DESERTER else
-                    BASE + BACKSTORY_BLOCK_OFFSET + hire_backstories.BLOCKS_PER_BACKSTORY * index)
+            base = BACKSTORY_BASES.get(bid, BASE + BACKSTORY_BLOCK_OFFSET
+                                       + hire_backstories.BLOCKS_PER_BACKSTORY * index)
             finish_events.append((bid, source, block, main['ActorId'], setup, base, hire_backstories.deadline(index)))
             casting_tag = ''
             if slot == 4:
                 casting_tag = 'PersonID_StartingHacker'
-            elif slot == 3 and bid in DRONE_PILOT_SETUP_BLOCKS:
+            elif slot == 3 and bid in DRONE_PILOTS:
                 casting_tag = 'JobMem_Stealth'
             if casting_tag:
                 condition(post, 'Tag', ActorId=source['CharStoryId'], ConditionKey='ADD_' + casting_tag)
@@ -354,7 +389,7 @@ def build(database, document=None):
                 add('Block', BlockId=RACER_STEALTH_RELOAD_BLOCK, GroupId=mod_id('B_Reload_RacerStealth'),
                     EventType='ReloadGroup', PreState1='HAS_' + queued,
                     PreConditionGroup=repair, PostConditionGroup=post)
-            start_id = {'BlockId': DRONE_PILOT_SETUP_BLOCKS[bid]} if bid in DRONE_PILOT_SETUP_BLOCKS else {}
+            start_id = {'BlockId': HUB_SETUP_BLOCKS[bid]} if bid in HUB_SETUP_BLOCKS else {}
             add('Block', GroupId=init_group, PostConditionGroup=post if casting_tag else '',
                 EventType='Group', EventId=hire_backstories.setup_id(bid),
                 StoryNode1='ADD_' + hire_backstories.node_id(bid),
@@ -379,8 +414,10 @@ def build(database, document=None):
                            'deadlineTurns': hire_backstories.deadline(index),
                            'openingDeployment': {group: starts[slot] for group, starts in ORIGINS.items() if slot in starts}})
 
-        for bid in STARTERS:
+        for bid in starters:
             source = backstories[bid]
+            if bid == NICHOLAS:
+                next_block, next_block_limit = NICHOLAS_HUB_BLOCK_START, LAST_ID + 1
             if not document['starters'][str(bid)]:
                 next_block += 7 + bool(source['BlockGroup']) + sum(bool(source[key]) for key in ('ContactLink1', 'ContactLink2'))
                 continue
@@ -483,17 +520,20 @@ def build(database, document=None):
             roster.append({'direction': 'Starter to Hub', 'source': bid,
                            'group': GROUPS[source['JobTypeId']], 'name': name})
 
-        for index, bid in enumerate(HUB):
-            selection = document['hub'][str(bid)]
-            if not selection['include']:
-                continue
-            slot = selection['slot']
-            actor = backstories[bid]['CharStoryId']
-            for group, starts in ORIGINS.items():
-                if slot in starts:
-                    seq = BASE + 2 * index
-                    condition(group, 'CharAltStart', seq, ActorId=actor, ConditionValue=starts[slot])
-                    condition(group, 'CharacterStatus', seq + 1, ActorId=actor, ConditionValue=1, ConditionValue2=1)
+        # New Game assigns the shipped starting-group tags to every starting
+        # character. Earlier sources deploy each actor by its permanent ID.
+        if not group_deployment:
+            for index, bid in enumerate(hub):
+                selection = document['hub'][str(bid)]
+                if not selection['include']:
+                    continue
+                slot = selection['slot']
+                actor = backstories[bid]['CharStoryId']
+                for group, starts in ORIGINS.items():
+                    if slot in starts:
+                        seq = BASE + 2 * index
+                        condition(group, 'CharAltStart', seq, ActorId=actor, ConditionValue=starts[slot])
+                        condition(group, 'CharacterStatus', seq + 1, ActorId=actor, ConditionValue=1, ConditionValue2=1)
 
         for bid, source, offer, temporary, setup, base, turns in finish_events:
             hire_backstories.emit(stories, bid, source, offer, temporary, setup,
@@ -508,7 +548,7 @@ def build(database, document=None):
         source = {'Metadata': {'Name': 'Hire Everyone', 'StartingId': BASE},
                   'RawSQL': sql, 'RawText': {'Generic': texts}}
         return source, added, {'roster': roster, 'excludedUnfinished': sorted(disabled),
-                               'outsideStartingScope': sorted(entries.keys() - set(HUB)),
+                               'outsideStartingScope': sorted(entries.keys() - set(hub)),
                                'startingSlots': dict(Counter(r['slot'] for r in roster if 'slot' in r))}
 
 
@@ -628,27 +668,36 @@ def verify_policy(connection, document=None, locale=None):
     backstories = {r['BackstoryId']: dict(r) for r in connection.execute('SELECT * FROM Backstory')}
     blocks = [dict(r) for r in connection.execute('SELECT * FROM Block')]
     conditions = [dict(r) for r in connection.execute('SELECT * FROM BlockCondition')]
+    tags = [dict(r) for r in connection.execute('SELECT * FROM Tag')]
+    starters, hub = active_roster(backstories)
+    document = configured_roster(backstories, validate(document) if document is not None else None)
     verify_contact_guards(connection, blocks, conditions)
-    hire_backstories.verify_events(connection, HUB, document or defaults(backstories), locale)
-    document = defaults(backstories) if document is None else validate(document)
-    roster_actors = {backstories[bid]['CharStoryId'] for bid in HUB + STARTERS}
+    hire_backstories.verify_events(connection, hub, document, locale)
+    roster_actors = {backstories[bid]['CharStoryId'] for bid in (*hub, *starters)}
+    deployment_actors = roster_actors | {'PTA_' + tag for tag in STARTING_TAGS.values()}
+    group_deployment = uses_starting_group_tags(tags, conditions)
+    if group_deployment and not set(STARTING_TAGS.values()) <= {r['TagId'] for r in tags if r['TagClass'] == 23}:
+        raise ValueError('Origin deployment is missing a shipped starting-group identity tag.')
     for group, starts in ORIGINS.items():
         origin = 'OriginStory_' + group.split('_')[1]
         if not any(b['GroupId'] == origin and b['PostConditionGroup'] == group for b in blocks):
             raise ValueError('Shipped origin no longer calls its deployment group: ' + origin)
-        actors = {backstories[bid]['CharStoryId']: starts[backstories[bid]['NewGame']]
-                  for bid in STARTERS if backstories[bid]['NewGame'] in starts}
-        for bid in HUB:
-            entry = document['hub'][str(bid)]
-            if entry['include'] and entry['slot'] in starts:
-                actors[backstories[bid]['CharStoryId']] = starts[entry['slot']]
+        if group_deployment:
+            actors = {'PTA_' + STARTING_TAGS[slot]: start for slot, start in starts.items()}
+        else:
+            actors = {backstories[bid]['CharStoryId']: starts[backstories[bid]['NewGame']]
+                      for bid in starters if backstories[bid]['NewGame'] in starts}
+            for bid in hub:
+                entry = document['hub'][str(bid)]
+                if entry['include'] and entry['slot'] in starts:
+                    actors[backstories[bid]['CharStoryId']] = starts[entry['slot']]
         actual = Counter((r['ActorId'], r['ConditionType'], r['ConditionValue'], r['ConditionValue2'])
-                         for r in conditions if r['GroupId'] == group and r['ActorId'] in roster_actors)
+                         for r in conditions if r['GroupId'] == group and r['ActorId'] in deployment_actors)
         wanted = Counter(row for actor, start in actors.items()
                          for row in ((actor, 'CharAltStart', start, 0), (actor, 'CharacterStatus', 1, 1)))
         if actual != wanted:
             raise ValueError('Origin deployment does not match the shipped and selected groups: ' + group)
-    for index, source_id in enumerate(HUB):
+    for index, source_id in enumerate(hub):
         native = backstories[source_id]
         clone = backstories.get(BASE + index)
         selection = document['hub'][str(source_id)]
@@ -675,7 +724,7 @@ def verify_policy(connection, document=None, locale=None):
         wanted_tags = []
         if wanted_slot == 4:
             wanted_tags.append((native['CharStoryId'], 'ADD_PersonID_StartingHacker'))
-        if wanted_slot == 3 and source_id in DRONE_PILOT_SETUP_BLOCKS:
+        if wanted_slot == 3 and source_id in DRONE_PILOTS:
             wanted_tags.append((native['CharStoryId'], 'ADD_JobMem_Stealth'))
         actual_tags = [(r['ActorId'], r['ConditionKey']) for r in conditions
                        if r['GroupId'] == init[0]['PostConditionGroup'] and r['ConditionType'] == 'Tag']
@@ -710,7 +759,7 @@ def verify_policy(connection, document=None, locale=None):
             raise ValueError('Recruit entry lacks exactly one player character')
         bid = creation[0]['ConditionValue']
         actual.append(bid)
-        if bid not in STARTERS:
+        if bid not in starters:
             raise ValueError('Unexpected Hub starter, Face or Knight: ' + str(bid))
         native = backstories[bid]
         if b['GroupId'] != 'B_UHUB_Recruit_' + GROUPS[native['JobTypeId']]:
@@ -718,7 +767,7 @@ def verify_policy(connection, document=None, locale=None):
         guards = [c for c in conditions if c['GroupId'] == b['PreConditionGroup']]
         if len(guards) != 1 or guards[0]['ConditionType'] != 'HasCharacter' or guards[0]['OptionId'] != -1 or guards[0]['ActorId'] != 'PTG_' + native['TagID']:
             raise ValueError('Starter lacks the existing-character guard: ' + str(bid))
-    if sorted(actual) != sorted(bid for bid in STARTERS if document['starters'][str(bid)]):
+    if sorted(actual) != sorted(bid for bid in starters if document['starters'][str(bid)]):
         raise ValueError('Starter Hub coverage is incomplete or duplicated')
 
 
@@ -905,8 +954,12 @@ def selftest(database):
         with sqlite3.connect(':memory:') as memory:
             original.connection.backup(memory)
             memory.executescript('\n'.join(alternate['RawSQL']))
-            memory.execute("DELETE FROM BlockCondition WHERE GroupId='Post_Amnesia_TutorialSkipOrEnd' "
-                           "AND ActorId='PCP_UHUB_Hacker' AND ConditionType='CharAltStart'")
+            group = 'Post_Amnesia_TutorialSkipOrEnd'
+            actor = memory.execute("SELECT ActorId FROM BlockCondition WHERE GroupId=? "
+                                   "AND ActorId IN ('PTA_PersonID_StartingGroup_3','PCP_UHUB_Hacker') "
+                                   "AND ConditionType='CharAltStart'", (group,)).fetchone()[0]
+            memory.execute("DELETE FROM BlockCondition WHERE GroupId=? "
+                           "AND ActorId=? AND ConditionType='CharAltStart'", (group, actor))
             memory.row_factory = sqlite3.Row
             try:
                 verify_policy(memory, selection)
@@ -937,15 +990,14 @@ def main():
     destinations = [args.out / 'source_data/stories.manifest', args.out / 'source_data/hire-everyone.json',
                     args.out / 'prepared/_data/data.sql', args.out / 'prepared/_data/en-US.json',
                     args.out / 'review.json']
-    if args.install:
-        manifest = UPLOADER / 'source_data/stories.manifest'
-        inputs[manifest] = state(manifest)
-        if manifest.exists() and manifest.read_text(encoding='utf-8-sig').strip() != 'hire-everyone.json':
-            raise ValueError('HireEveryone manifest belongs to another source; nothing written.')
-        destinations += [UPLOADER / 'source_data/stories.manifest', UPLOADER / 'source_data/hire-everyone.json']
-        destinations += [folder / name for folder in (UPLOADER / 'upload_content/_data', WORKSHOP / '_data')
-                         for name in ('data.sql', 'en-US.json')]
     expected_states = {p: state(p) for p in destinations}
+    if args.install:
+        workshop, registration = steam_workshop.local_install_target(UPLOADER, state)
+        if workshop != WORKSHOP.resolve():
+            raise ValueError('HireEveryone must be registered to Workshop item ' + WORKSHOP.name)
+        inputs.update(registration)
+        manifest, source, payloads, install_states = project_outputs(UPLOADER, workshop)
+        expected_states.update(install_states)
     source_bytes, files, report = prepare(args.data, load(args.config), UPLOADER, schema, inputs)
     report['inputs'] = {str(p): s[2] if s is not None else None for p, s in inputs.items()}
     outputs = {args.out / 'source_data/stories.manifest': b'hire-everyone.json\n',
@@ -953,12 +1005,8 @@ def main():
                args.out / 'review.json': encode(report)}
     outputs.update({args.out / 'prepared/_data' / n: b for n, b in files.items()})
     if args.install:
-        if not UPLOADER.is_dir() or not WORKSHOP.is_dir():
-            raise ValueError('The user-created HireEveryone project and Workshop folder must exist.')
-        outputs.update({UPLOADER / 'source_data/stories.manifest': b'hire-everyone.json\n',
-                        UPLOADER / 'source_data/hire-everyone.json': source_bytes})
-        outputs.update({folder / name: content for folder in (UPLOADER / 'upload_content/_data', WORKSHOP / '_data')
-                        for name, content in files.items()})
+        outputs.update({manifest: (SOURCE + '\n').encode(), source: source_bytes})
+        outputs.update({p: files[p.name] for p in payloads})
     written = commit_files(outputs, expected_states, inputs)
     print(json.dumps({'status': 'PASS', 'written': written, 'report': report}, indent=2, ensure_ascii=True))
 

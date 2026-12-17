@@ -49,6 +49,10 @@ class ConsumableEditorTests(unittest.TestCase):
                 SELECT DISTINCT OutputId FROM Blueprint b WHERE BlueprintClassId=3
                 AND (Lootable=1 OR EXISTS (SELECT 1 FROM MissionLoot l
                      WHERE l.LootTypeId=1 AND l.LootKey=b.BlueprintId))""")}
+            grants = source.connection.execute("""
+                SELECT BlockConditionId FROM BlockCondition
+                WHERE GroupId='Post_Amnesia_M1_Pre'
+                AND ConditionType='AddItem' AND ConditionValue=1100""").fetchall()
         rows = item_rows(self.model)
         self.assertEqual({rid for rid, (_, _, r) in rows.items() if r['blueprintDrops']}, expected)
         for _, grid, _ in rows.values():
@@ -56,7 +60,8 @@ class ConsumableEditorTests(unittest.TestCase):
             self.assertTrue(grid['serviceColumn']['fallbackNonpositive'])
             self.assertTrue(grid['serviceColumn']['fallbackUnavailable'])
         self.assertEqual(rows['1100'][2]['serviceFallback']['label'], 'Mission')
-        self.assertIn('BlockCondition 875 AddItem', rows['1100'][2]['serviceFallback']['detail'])
+        self.assertEqual(len(grants), 1)
+        self.assertIn(f'BlockCondition {grants[0][0]} AddItem', rows['1100'][2]['serviceFallback']['detail'])
 
     def test_item_sources_follow_the_weapon_mission_only_policy(self):
         class Source:
