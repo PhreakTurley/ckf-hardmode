@@ -5,15 +5,14 @@ use the editor's [Enemy Armors page](../gui/README.md#enemy-armors).
 
 Enemy Difficulty applies authored enemy armor and armor assignments, reads
 `Rule82.Value` from the editor's **Enemy Balance → Rules** field, applies reviewed
-surgical native corrections from a separate Workshop authoring document, and includes the reviewed PL1–20 Patrol,
-reinforcement and VIP roster progression. Other native weapon, talent, effect
-and stat scaling remains unchanged.
+surgical native corrections from a separate Workshop authoring document, and
+includes the reviewed PL1–20 Patrol, reinforcement and VIP progression and
+PL11–20 combat scaling.
 
-Roster authoring has one maintained source in the maintainer's
-`ckf-enemy-scaling/` directory. Enemy Difficulty incorporates its prepared roster
-SQL; it is not a second Workshop item. The exporter refuses stale roster output
-and does not alter the policy. The legacy Hard Mode spawn sheets are not read
-or combined with it.
+The maintainer's `ckf-enemy-scaling/` directory owns roster and high-PL combat
+policy. Enemy Difficulty incorporates both in the same Workshop item. The
+exporter checks the prepared scaling input against the current policy and
+build sources.
 Hard Mode's deprecated enemy-scaling ownership is documented in
 [Tuning enemies](tuning-enemies.md).
 
@@ -26,15 +25,21 @@ the installed Data Parser declaration, and live armor inputs under
 - all authored fields in `ArmorModel.csv`;
 - only `ArmorTypeId` from `MonsterTypeModel.csv`.
 
-Build the roster input with `ckf-enemy-scaling/scripts/build_overlays.py` before
+Build the scaling input with `ckf-enemy-scaling/scripts/build_overlays.py` before
 exporting. Its policy, builder, planner, prepared SQL/locale and receipt hashes
-are included in Enemy Difficulty's provenance. The roster input owns only
-`MonsterGroupMember`; the enemy ceiling is emitted once by Enemy Difficulty.
+are included in Enemy Difficulty's provenance. The roster pass owns
+`MonsterGroupMember`. Enemy Difficulty emits the enemy ceiling once.
 Patrol uses the reviewed inclusions and small-integer weight progression.
 VIP and Armored VIP remove Basic at PL15–20; reinforcements remove Basic at
 PL20, with a fallback per slot/security band when no alternative is eligible.
 Other pools retain shipped effective behavior. The roster policy uses matching
 PL numbers, preserves non-Patrol PL1 and restores native behavior above PL20.
+
+The combat pass applies the Enemy Scaling rate floors to PL11–20 initiative,
+crit rate and innate evasion. It follows the surgical assignments so an
+explicitly corrected effect can supply the evasion snapshot's other fields.
+Shipped effect rows stay shared and intact. This pass uses the shipped HP and
+the existing authored armor assignments.
 
 The additional surgical source is `BepInEx/config/ckf.enemy-difficulty.json`.
 It is the single live authoring document for sparse native corrections and enemy
@@ -61,11 +66,10 @@ one active file or parked `.disabled` file must exist. Both copies or a missing
 input refuse the export. The receipt records input paths and hashes; it is not
 a backup of live configuration.
 
-The `EnemyVariety` story key reserves `560000–594999`. This exporter uses
-`560000–560999` for new Armor rows and
-`561000–564999` for new MonsterGroupMember rows. The export maps the reviewed
-roster's generated identities into that range and retains its native member
-identities. Reserved IDs occupied in Official data refuse preparation.
+The `EnemyVariety` story key reserves `560000–594999`. Armor uses
+`560000–560999`, roster members use `561000–564999`, and enemy evasion effects
+use `565000–566999`. The exporter maps generated roster members into the roster
+range and retains native member identities. Reserved IDs occupied in Official data refuse preparation.
 Identical insertions can be replayed, and a different row occupying the same
 authored ID causes a SQL collision.
 
@@ -80,9 +84,8 @@ is checked. The BepInEx `_serveOn` control has no SQL equivalent.
 For newly shipped complete PL1–20 ladders absent from the authoring sheet, the
 exporter extends only armor pointers. Their native PL1–10 armor signature must
 match authored donors, and every donor must agree on the full PL1–20 assignment.
-Missing or ambiguous matches refuse preparation. No broad stat floors, weapon
-extensions or talent upgrades are generated. Non-armor corrections and any
-native-pointer replacements must be explicitly declared in the surgical document.
+Missing or ambiguous matches refuse preparation. Weapon extensions, talent changes
+and other surgical corrections require explicit entries in the surgical document.
 
 Generated files under local `ckf-enemy-difficulty/` are:
 

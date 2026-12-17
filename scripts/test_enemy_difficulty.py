@@ -56,7 +56,11 @@ class EnemyDifficultyChecks(unittest.TestCase):
             payload = json.loads(artifacts['source_content/enemy-difficulty.json'])
             self.assertEqual(payload['Metadata'], {'Name':'EnemyVariety', 'StoryKey':'EnemyVariety', 'StartingId':560000})
             self.assertEqual([statement for statement in payload['RawSQL']
-                              if 'MonsterGroupMember' not in statement], [
+                              if 'MonsterGroupMember' not in statement
+                              and not statement.startswith('INSERT INTO "Effect" ')
+                              and not (statement.startswith('UPDATE "MonsterType" ')
+                                       and any(f'"{field}"=' in statement for field in
+                                               ("InitBonus", "CritRate", "EffectId")))], [
                 'UPDATE "Rule" SET "Value"=19 WHERE "RuleId"=82;',
                 'UPDATE "MonsterType" SET "ArmorTypeId"=22511 WHERE "MonsterTypeId"=1100;',
                 'UPDATE "MonsterType" SET "ArmorTypeId"=22511 WHERE "MonsterTypeId"=1160;',
@@ -75,9 +79,33 @@ class EnemyDifficultyChecks(unittest.TestCase):
             self.assertFalse(any('WHERE "RuleId"=82' in s for s in stock_payload['RawSQL']))
             sql.write_bytes(stock_artifacts['prepared/_data/data.sql'])
             self.assertEqual(verify(sql, config_dir=directory)['status'], 'PASS')
+
+            # A surgical innate-effect correction remains the donor for evasion.
+            corrected_effect = {"format": 1, "updates": [
+                {"table": "MonsterType", "id": 1150, "expect": {"EffectId": 64175},
+                 "set": {"EffectId": 64177}, "reason": "test donor override"}
+            ]}
+            guarded_write(directory.parent / FIXES_FILE, json.dumps(corrected_effect).encode())
+            scaled, _ = build(config_dir=directory)
+            sql.write_bytes(scaled['prepared/_data/data.sql'])
+            sql.with_name('en-US.json').write_bytes(scaled['prepared/_data/en-US.json'])
+            self.assertEqual(verify(sql, config_dir=directory)['status'], 'PASS')
+            with StaticData() as db, closing(sqlite3.connect(":memory:")) as connection:
+                db.connection.backup(connection)
+                connection.executescript(sql.read_text(encoding="utf-8"))
+                effect = connection.execute(
+                    "SELECT e.EffectId,e.Evasion,e.PureArmor,e.SpecialCode FROM Effect e "
+                    "JOIN MonsterType m ON m.EffectId=e.EffectId WHERE m.MonsterTypeId=1150"
+                ).fetchone()
+            self.assertIn(effect[0], range(565000, 567000))
+            self.assertEqual(effect[1:], (16, 75, 93))
+            guarded_write(directory.parent / FIXES_FILE, b'{"format":1,"clones":[],"updates":[]}')
+            sql.write_bytes(stock_artifacts['prepared/_data/data.sql'])
+            sql.with_name('en-US.json').write_bytes(stock_artifacts['prepared/_data/en-US.json'])
             self.assertTrue(any(statement.startswith('DELETE FROM "MonsterGroupMember"') for statement in payload['RawSQL']))
             self.assertFalse(any('spawn-' in path for path in artifacts['review/SOURCE.json'].decode().splitlines()))
-            self.assertEqual(payload['RawText']['Generic'], {
+            self.assertEqual({key: value for key, value in payload['RawText']['Generic'].items()
+                              if not key.startswith('Effect.Name.')}, {
                 'SecurityCard.Desc.109': 'Reducing Body Timers by up to 3 Turns',
                 'SecurityCard.Desc.403': 'Debuffed Move Speed and Initiative',
             })
@@ -111,6 +139,7 @@ class EnemyDifficultyChecks(unittest.TestCase):
             for table, key, identity, field in (
                 ("Armor", "ArmorId", 560000, "BallisticArmor"),
                 ("MonsterGroupMember", "MonsterGroupMemberId", 561000, "WeightedRoll"),
+                ("Effect", "EffectId", 565000, "Evasion"),
             ):
                 with self.subTest(table=table), closing(sqlite3.connect(":memory:")) as connection:
                     db.connection.backup(connection)
@@ -171,7 +200,9 @@ class EnemyDifficultyChecks(unittest.TestCase):
             ("native sniper source changed", 'UPDATE Weapon SET Accuracy1=1 WHERE WeaponId=6014;',
              'Row mismatch: Weapon 6014' if accuracy_reviewed else 'Forbidden SQL write: Weapon.Accuracy1'),
             ("VTOL native source changed", 'UPDATE Effect SET Stunned=0 WHERE EffectId=64175;', 'Forbidden SQL write: Effect.Stunned'),
-            ("VTOL pointer repair lost", 'UPDATE MonsterType SET EffectId=64173 WHERE MonsterTypeId=1150;', 'Forbidden SQL write: MonsterType.EffectId'),
+            ("VTOL pointer repair lost", 'UPDATE MonsterType SET EffectId=64173 WHERE MonsterTypeId=1150;', 'Row mismatch: MonsterType 1150'),
+            ("prepared evasion changed", 'UPDATE Effect SET Evasion=0 WHERE EffectId=565000;', 'Forbidden SQL write: Effect.Evasion'),
+            ("PL20 initiative lost", 'UPDATE MonsterType SET InitBonus=5 WHERE PowerGroupId=1 AND PowerLevel=20;', 'Row mismatch: MonsterType'),
             ("sniper pointer repair lost", 'UPDATE MonsterType SET WeaponTypeId=6015 WHERE MonsterTypeId=3310;', 'Row mismatch: MonsterType 3310'),
             ("Vita-Tech group repair lost", 'UPDATE MonsterTalent SET MonsterTalentGroup=603 WHERE MonsterTalentId=603;', 'Row mismatch: MonsterTalent 603'),
             ("Rallying Cry repair lost", 'UPDATE MonsterTalent SET TargetEffect=64006 WHERE MonsterTalentId=303;', 'Row mismatch: MonsterTalent 303'),

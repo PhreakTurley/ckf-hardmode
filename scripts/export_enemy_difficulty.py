@@ -1,4 +1,4 @@
-"""Export enemy armor, PL1-20 rosters and reviewed surgical native corrections.
+"""Export enemy armor, PL1-20 rosters, high-PL combat scaling and native corrections.
 
 Armor and surgical fixes use their live authoring inputs; roster authoring is
 owned by ckf-enemy-scaling. Never edits tuning, saves or Workshop metadata.
@@ -119,7 +119,7 @@ def roster_module(name):
 
 
 def roster_source(data_path, read):
-    """Require a fresh policy build, then return only its roster statements."""
+    """Require a fresh scaling build and extract its member statements."""
     for relative in ("source_content/policy.json", "scripts/build_overlays.py", "scripts/patrol_plan.py"):
         read(ROSTER_ROOT / relative)
     artifacts, receipt = roster_module("build_overlays").build(data_path, ROSTER_ROOT / "source_content/policy.json")
@@ -129,6 +129,9 @@ def roster_source(data_path, read):
     statements = []
     for line in artifacts["prepared/_data/data.sql"].decode("utf-8").splitlines():
         if not line or line.startswith("--") or re.fullmatch(r'UPDATE "Rule" SET "Value"=-?\d+ WHERE "RuleId"=82;', line):
+            continue
+        # The merged combat plan is evaluated after surgical effect assignments below.
+        if line.startswith(('UPDATE "MonsterType" ', 'INSERT INTO "Effect" ')):
             continue
         if not line.startswith(('DELETE FROM "MonsterGroupMember" ', 'INSERT OR REPLACE INTO "MonsterGroupMember" ')) or not line.endswith(';'):
             raise ValueError("Unexpected roster statement")
@@ -145,8 +148,11 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
         raw = path.read_bytes()
         if path.stat().st_mtime_ns != stamp:
             raise ValueError(f"Source changed while reading: {path}")
-        stamps[path] = stamp, sha(raw)
-        inputs[str(path)] = sha(raw)
+        signature = stamp, sha(raw)
+        if path in stamps and stamps[path] != signature:
+            raise ValueError(f"Source changed between reads: {path}")
+        stamps[path] = signature
+        inputs[str(path)] = signature[1]
         return raw
 
     fixes = json.loads(read(config_dir.parent / FIXES_FILE))
@@ -172,9 +178,8 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
         tables = {}
         for t, key in KEYS.items():
             if t == "Effect":
-                # Effects are pointer destinations, never export assignments.
-                # Index their declared identity without converting unrelated
-                # official fields through the installed parser's older schema.
+                # Index native pointers only. Authored effect snapshots use the
+                # complete official row declaration through RawSQL.
                 if not any(c[1] == key and c[5] for c in db.schema[t]):
                     raise ValueError(f"Official pointer target has no declared key: {t}.{key}")
                 tables[t] = {int(r[key]): {key: int(r[key])}
@@ -197,17 +202,20 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
         def insert_authored(t, row):
             # An exact repeat is harmless. A conflicting row under the same
             # reserved ID makes INSERT fail instead of replacing another mod's row.
-            literals = {c: sql_value(row[c]) for c in contracts[t]}
+            literals = {c: sql_value(v) for c, v in row.items()}
             same_row = " AND ".join(quote(c) + " IS " + value for c, value in literals.items())
             statements.append(f"INSERT INTO {quote(t)} ({','.join(map(quote, literals))}) SELECT "
                               + ",".join(literals.values()) + f" WHERE NOT EXISTS (SELECT 1 FROM {quote(t)} WHERE {same_row});")
 
-        def update(t, identity, values, origin, surgical=False):
+        def update(t, identity, values, origin, surgical=False, scaling=False):
             if t == "Rule" and (identity != 82 or set(values) != {"Value"} or values["Value"] != enemy_ceiling):
                 raise ValueError("Only the authored Rule82.Value belongs to this export")
             if surgical and (t not in FIX_COLUMNS or set(values) - FIX_COLUMNS[t]):
                 raise ValueError(f"Unsupported surgical fields: {t} {identity}")
-            if t == "MonsterType" and not surgical and set(values) - {"ArmorTypeId"}:
+            if scaling and (t != "MonsterType" or set(values) - {"InitBonus", "CritRate", "EffectId"}
+                            or not 11 <= tables[t][identity]["PowerLevel"] <= 20):
+                raise ValueError(f"Unsupported combat scaling fields: {t} {identity}")
+            if t == "MonsterType" and not (surgical or scaling) and set(values) - {"ArmorTypeId"}:
                 raise ValueError("Enemy armor export cannot write other MonsterType fields")
             values = {c: v for c, v in values.items() if tables[t][identity][c] != v}
             if values:
@@ -373,6 +381,18 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
                           ("MonsterTalent", "TargetEffect"): "Effect"}.get((spec["table"], field))
                 if target and pointer not in tables[target]:
                     raise ValueError(f"Unresolved surgical pointer: {spec['table']} {spec['id']}.{field}")
+        scaling_module = roster_module("build_overlays")
+        scaling_policy = json.loads(read(ROSTER_ROOT / "source_content/policy.json"))
+        stat_updates, effect_rows, effect_names = scaling_module.combat_changes(
+            db, scaling_policy, tables["MonsterType"].values())
+        for identity, row in effect_rows.items():
+            insert_authored("Effect", row)
+            tables["Effect"][identity] = row
+            ledger.extend({"Table": "Effect", "Id": identity, "Column": c, "Value": v, "Origin": origin}
+                          for c, v in row.items())
+        for identity, values in stat_updates.items():
+            update("MonsterType", identity, values, origin, scaling=True)
+        locales.update(effect_names)
         for identity, row in tables["MonsterType"].items():
             if row["ArmorTypeId"] not in (0, -1, None, "") and row["ArmorTypeId"] not in tables["Armor"]:
                 raise ValueError(f"Unresolved effective armor: MonsterType {identity} ArmorTypeId={row['ArmorTypeId']}")
@@ -381,9 +401,11 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
         locales.update(security_card_descriptions(db.locale))
         source_bytes = encode({"Metadata": {"Name": STORY_KEY, "StoryKey": STORY_KEY, "StartingId": FIRST_ARMOR_ID},
                                "RawSQL": statements, "RawText": {"Generic": locales}})
-        summary = {"format": 4, "enemy_ceiling": enemy_ceiling, "scope": "Enemy armor, PL1-20 Patrol/reinforcement/VIP rosters, authored Rule82 and surgical native corrections",
+        summary = {"format": 4, "enemy_ceiling": enemy_ceiling, "scope": "Enemy armor, PL1-20 rosters, high-PL combat scaling, authored Rule82 and surgical corrections",
                    "story_key": STORY_KEY, "armor_id_range": [FIRST_ARMOR_ID, FIRST_ROSTER_ID - 1],
                    "roster_id_range": [FIRST_ROSTER_ID, LAST_ENEMY_ID], "new_roster_ids": len(roster_id_map),
+                   "effect_id_range": [scaling_module.FIRST_EFFECT_ID, scaling_module.LAST_EFFECT_ID],
+                   "new_evasion_effects": len(effect_rows), "high_pl_stat_rows": len(stat_updates),
                    "official_database": str(db.path), "official_database_sha256": inputs[str(db.path)],
                    "configuration_directory": str(config_dir.resolve()), "parser_schema": str(schema_path.resolve()),
                    "source_inputs": inputs, "exporter_sha256": sha(Path(__file__).read_bytes()),

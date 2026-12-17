@@ -33,7 +33,11 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
     roster_bytes = roster_path.read_bytes()
     # This verifier reconstructs roster rules independently of the planner.
     # Composing its exact output below also checks every merged member id/cell.
-    roster_check = roster_module("verify_prepared").verify(data_path, roster_path)
+    scaling_verifier = roster_module("verify_prepared")
+    roster_check = scaling_verifier.verify(data_path, roster_path)
+    policy_path = ROSTER_ROOT / "source_content/policy.json"
+    policy_bytes = policy_path.read_bytes()
+    policy = json.loads(policy_bytes)
     require(roster_check["sql_sha256"] == hashlib.sha256(roster_bytes).hexdigest(), "Roster input moved during verification")
     locale = json.loads(sql_path.with_name("en-US.json").read_bytes())
     fixes = json.loads((config_dir.parent / FIXES_FILE).read_bytes())
@@ -198,6 +202,20 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                                   ("MonsterTalent", "TargetEffect"): "Effect"}.get((spec["table"], field))
                     require(not referenced or pointer in target[referenced], "Unresolved surgical pointer")
 
+            native_effects = {row[0]: dict(zip(kinds["Effect"], row)) for row in before["Effect"]}
+            native_monsters = {row[0]: dict(zip(kinds["MonsterType"], row)) for row in before["MonsterType"]}
+            for ident, row in native_monsters.items():
+                row["EffectId"] = target["MonsterType"][ident]["EffectId"]
+            scaling, effects, effect_names = scaling_verifier.expected_combat(
+                native_monsters.values(), native_effects, kinds["Effect"], db.locale, policy)
+            for ident, change in scaling.items():
+                target["MonsterType"][ident].update(change)
+            target["Effect"].update(normalize("Effect", (tuple(r.values()) for r in effects.values())))
+            counts["high_pl_stat_rows"] = len(scaling)
+            counts["reserved_evasion_effect_ids"] = len(effects)
+            inserted_tables.add("Effect")
+            permitted_columns["MonsterType"].update(("InitBonus", "CritRate", "EffectId"))
+
             denied = []
 
             def authorizer(action, table, column, _db, _trigger):
@@ -246,12 +264,16 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                     counts["exact_owned_rows"] += 1
             for row in raw_rows("Armor"):
                 require(tuple(exact_armor[row[0]].values()) == row, f"Raw armor row mismatch: {row[0]}")
+            exact_effects = native_effects | effects
+            for row in raw_rows("Effect"):
+                require(tuple(exact_effects[row[0]].values()) == row, f"Raw effect row mismatch: {row[0]}")
             for t in db.schema:
                 if t not in kinds:
                     require(raw_rows(t) == before[t], "Unowned table changed: " + t)
                     counts["unchanged_tables"] += 1
             card_text = security_card_descriptions(db.locale)
-            require(locale == expected_names | card_text, "Locale entries do not match authored armors and Security AI text")
+            require(locale == expected_names | effect_names | card_text,
+                    "Locale entries do not match authored armor, enemy effects and Security AI text")
             for identity, row in actual["MonsterType"].items():
                 require(row["ArmorTypeId"] in (0, -1, None, "") or row["ArmorTypeId"] in actual["Armor"],
                         f"Unresolved effective armor: MonsterType {identity} ArmorTypeId={row['ArmorTypeId']}")
@@ -303,7 +325,8 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
             counts["localized_security_cards"] = len(card_text)
             db.assert_unchanged()
             require(roster_path.read_bytes() == roster_bytes, "Roster input moved during verification")
-        return {"status": "PASS", "scope": "Enemy armor, PL1-20 Patrol/reinforcement/VIP rosters, authored Rule82 and surgical native corrections",
+            require(policy_path.read_bytes() == policy_bytes, "Scaling policy moved during verification")
+        return {"status": "PASS", "scope": "Enemy armor, PL1-20 rosters, high-PL combat scaling, authored Rule82 and surgical corrections",
                 "sql_sha256": hashlib.sha256(sql_bytes).hexdigest(), "checks": dict(counts),
                 "native_integrity_checks": native_checks,
                 "legacy_roster_checks": roster_check["legacy_checks"],
