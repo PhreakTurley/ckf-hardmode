@@ -168,6 +168,8 @@ class EnemyDifficultyChecks(unittest.TestCase):
         # An unreviewed column is rejected before the exact-row comparison.
         accuracy_reviewed = any(row["Table"] == "Weapon" and row["Column"] == "Accuracy1"
                                 for row in ledger)
+        hp_reviewed = any(row["Table"] == "MonsterType" and row["Column"] == "HitPoints"
+                          for row in ledger)
         cases = (
             ("authored armor changed", f'UPDATE Armor SET BallisticArmor=BallisticArmor+1 WHERE ArmorId={armor};', 'Forbidden SQL write: Armor.BallisticArmor'),
             ("wrong enemy ceiling", 'UPDATE Rule SET Value=12 WHERE RuleId=82;', 'Row mismatch: Rule 82'),
@@ -176,7 +178,8 @@ class EnemyDifficultyChecks(unittest.TestCase):
              'Forbidden SQL write: StoryMatch.TagReq1'),
             ("no-op Hub casting write", "UPDATE StoryMatch SET TagReq1=TagReq1 WHERE StoryMatchId=291;",
              'Forbidden SQL write: StoryMatch.TagReq1'),
-            ("high-level HP backslide", 'UPDATE MonsterType SET HitPoints=1 WHERE MonsterTypeId=24;', 'Forbidden SQL write: MonsterType.HitPoints'),
+            ("high-level HP backslide", 'UPDATE MonsterType SET HitPoints=1 WHERE MonsterTypeId=24;',
+             'Row mismatch: MonsterType 24' if hp_reviewed else 'Forbidden SQL write: MonsterType.HitPoints'),
             ("authored weapon changed", 'UPDATE Weapon SET BallisticDamage1=1 WHERE WeaponId=20010;', 'Forbidden SQL write: Weapon.BallisticDamage1'),
             ("native weapon overwritten", 'UPDATE Weapon SET BallisticDamage1=1 WHERE WeaponId=20012;', 'Forbidden SQL write: Weapon.BallisticDamage1'),
             ("native effect overwritten", 'UPDATE Effect SET InitBonus=999 WHERE EffectId=64206;', 'Forbidden SQL write: Effect.InitBonus'),
