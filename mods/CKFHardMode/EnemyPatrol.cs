@@ -17,7 +17,7 @@ namespace CKFHardMode
         private static PropertyInfo pointer, mover, moverOrder, movementSpeed, patrolBase, alarm, model,
             baseCache, bonusCache, patroller, patrolPath, patrolType, patrolIndex,
             waypoint, waypointRotation, plottingFilter, squaredMagnitude, transform, rotation, angles;
-        private static FieldInfo yaw;
+        private static FieldInfo vectorY;
         private static MethodInfo setSpeed, isFlying, protectsVip, isSingle, hasArrived, currentPoint,
             getPoint, getRotation, sampleNavPoint, approximately;
 
@@ -88,7 +88,7 @@ namespace CKFHardMode
                 waypoint = Property(ai, "_patrolPositionWaypoint");
                 waypointRotation = Property(ai, "_patrolPositionRotation");
                 squaredMagnitude = Property(vector, "sqrMagnitude");
-                yaw = AccessTools.Field(vector, "y") ?? throw new MissingFieldException(vector.FullName, "y");
+                vectorY = AccessTools.Field(vector, "y") ?? throw new MissingFieldException(vector.FullName, "y");
                 transform = Property(ai, "transform");
                 rotation = Property(transform.PropertyType, "rotation");
                 angles = Property(rotation.PropertyType, "eulerAngles");
@@ -105,6 +105,7 @@ namespace CKFHardMode
                 enabled = true;
                 Plugin.Log.LogInfo("EnemyPatrol: patrol movement speed and path prediction hooks installed.");
                 PreviewRefresh.Init(harmony, ai, show);
+                PreviewMarkers.Init(harmony, ai, vector);
             }
             catch (Exception e) { Disable(e); }
         }
@@ -227,7 +228,7 @@ namespace CKFHardMode
         {
             var actual = rotation.GetValue(transform.GetValue(ai));
             return (bool)approximately.Invoke(null,
-                new[] { yaw.GetValue(angles.GetValue(actual)), yaw.GetValue(angles.GetValue(cachedRotation)) });
+                new[] { vectorY.GetValue(angles.GetValue(actual)), vectorY.GetValue(angles.GetValue(cachedRotation)) });
         }
 
         private static bool BeforePath(object __instance, object __1, ref bool __result)
