@@ -35,7 +35,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `RewardCurve` | `RewardCurve.cs` | `rewardcurve.json` | Replaces the game's hardcoded baseline payment, XP and bonus step table, keyed on `PowerLevelUnscaled`. |
 | `StunClub` | `StunClub.cs` | `ckf.hardmode.cfg` only | Optional attack-scoped club change. Implementation, rollback and live checks: [Stun Club](../../docs/stunclub.md). |
 | `Difficulty` | `Plugin.cs` | `difficulty.json` | Widens the `Min`/`Max` bounds of the game's custom-difficulty sliders. It sets no values; the in-game sliders still do that. |
-| `EnemyAI` | `EnemyAI.cs` | `ckf.hardmode.cfg` only | Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target. |
+| `EnemyAI` | `EnemyAI.cs`, `EnemyAlertPresentation.cs` | `ckf.hardmode.cfg` only | Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target. The enemy hover shows **On Guard** for ordinary enemies at internal alarm level 2. |
 | `EnemyPatrol` | `EnemyPatrol.cs` | `ckf.hardmode.cfg` only | Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint. |
 | `TeamBonuses` | `TeamBonuses.cs` | `ckf.hardmode.cfg` only | Apply team-wide Legwork and Stress Resistance bonuses. |
 | `MatrixLockdown` | `MatrixLockdown.cs` | `ckf.hardmode.cfg` only | Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room. |

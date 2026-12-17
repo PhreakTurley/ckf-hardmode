@@ -34,6 +34,8 @@ namespace CKFHardMode
             turnLog = RequireMethod(ai, "AddTurnLog", typeof(string));
             InitReplan(harmony, ai);
             InitPursuit(harmony, ai);
+            try { EnemyAlertPresentation.Init(harmony, ai); }
+            catch (Exception e) { Plugin.Log.LogError("EnemyAI: On Guard label hook could not be installed. " + e); }
         }
 
         private static void InitReplan(Harmony harmony, Type ai)
