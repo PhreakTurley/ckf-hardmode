@@ -4,7 +4,7 @@ using HarmonyLib;
 
 namespace CKFHardMode
 {
-    internal static class EnemyPatrol
+    internal static partial class EnemyPatrol
     {
         // The native patrol calls use movement rule 1 and treat this squared
         // distance from Vector3.zero as the unset waypoint sentinel.
@@ -104,6 +104,7 @@ namespace CKFHardMode
                 harmony.Patch(plot, prefix: Hook(nameof(BeforePath)));
                 enabled = true;
                 Plugin.Log.LogInfo("EnemyPatrol: patrol movement speed and path prediction hooks installed.");
+                PreviewRefresh.Init(harmony, ai, show);
             }
             catch (Exception e) { Disable(e); }
         }
