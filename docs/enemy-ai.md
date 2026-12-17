@@ -577,55 +577,56 @@ position that is close through a wall and far around it.
 
 ## `FlankAllowance`
 
-`MonsterTypeModel.FlankAllowance` is a per-archetype angle. Shipped values rise
-with power level for four of these five examples
-`[measured, sheets/raw/MonsterTypeModel.csv]`:
+[measured] In `Logs/Run71.log`, row 9087 gives Rhi's 97.1° candidate
+weight `-1` and the label `Beyond Flank Allowance`. Its `LOS?` and
+`Cover From Target` fields both show `-`.
 
-| Archetype | PL 1 | PL 10 | PL 18 |
-|---|---|---|---|
-| WB Guard | 60 | 90 | 90 |
-| WB Assault, WB FireCOM, Suppressant | 90 | 115 | 115 |
-| WB Captain | 120 | 180 | 180 |
-| Guard Sniper | 90 | 180 | 180 |
-| Hover Tank | 120 | 120 | 120 |
+[measured] The combat reposition planner reads the moving enemy's
+`MonsterTypeModel.FlankAllowance`. It measures the 3D angle at the target
+between the rays to the enemy's current position and to the proposed
+destination. A move straight toward the target that stops short of it
+measures 0°.
+The candidate passes when its angle is at most half the effective allowance.
+In the close-range calculation, `d` is the straight-line distance in metres
+from the candidate destination to the target.
 
-Inspect the live `MonsterTypeModel.csv` overlay for current tuning; mutable
-overlay values are not recorded in this document.
+```text
+effective = FlankAllowance
+if d < 10 and FlankAllowance < 180:
+    effective += (180 - FlankAllowance) * clamp((12 - d) / 10, 0, 1)
+maximum_angle = effective / 2
+```
 
-What the reposition log shows `[measured, Run71.log]`:
+With an allowance of 120°, the maximum angle is 60° at 10 m or more,
+81° at 5 m, and 90° at 2 m or less. Source is `GameAssembly.dll`,
+Steam build 27308830, in `RepositionOption.IsPointWithinAngleView`,
+`CalculateShiftWeight` and `CalculateCombatWeight`.
 
-- A rejected row reads `<angle>  Beyond Flank Allowance` and carries `Weight -1`.
-- All 17 such rows had `LOS? -`, `Cover From Target -` and `Cover Points 0`.
-  **Not one row with `LOS? X` was ever flagged**, against 80 rows labelled
-  `Flanking!` that all have line of sight. The test never reaches a position that
-  can see its target.
-- Restricted to the population where it does apply - inside max range, no line of
-  sight, no cover from target - the angle separates `No Line of Sight` from
-  `Beyond Flank Allowance` cleanly, with no overlap in any table: Rhi 4.3-42.5
-  against 88.4-97.1, Beta 18.3-69.7 against 80.8-87.8, Omxi 23.7-48.5 against
-  104.2-115.0, Epsilon up to 72.4 against 86.7-106.5.
-- **Both labels produce `Weight -1`.** In this capture FlankAllowance decided
-  which rejection reason was printed and changed no position the planner chose.
-- One row read `NaN  Beyond Flank Allowance`, on the unit's own current position.
+[measured] Both planners run their angle check before evaluating the
+candidate's firing line and cover. A failed check leaves those log fields at
+their defaults. Raising the allowance can let a wider move reach scoring.
+Source is `GameAssembly.dll`, `RepositionOption.CalculateShiftWeight`
+and `CalculateCombatWeight`.
 
-### Open: what the angle is compared against
+- **Shift** always runs the angle check in `CalculateShiftWeight`. A failed
+  candidate gets weight `-1` and stays in the ranked list. Source is
+  `GameAssembly.dll`, `RepositionOption.CalculateShiftWeight` and
+  `RepositionPlanner.TryAddShiftWeightPossiblePosition`.
+- **Full combat movement** runs the check when its two navigation-distance
+  inputs (enemy to candidate and candidate to target) add up to less than 30 m. A failed candidate gets weight `-1` and `IgnorePoint`, so
+  the planner skips adding it to the list. Source is `GameAssembly.dll`,
+  `RepositionOption.CalculateCombatWeight` and
+  `RepositionPlanner.TryAddCombatWeightPossiblePosition`.
 
-Four bracketed observations do not
-determine a rule, and no plausible relation to the shipped or overlaid
-`FlankAllowance` follows from them without inventing a constant. Whether the
-column is the compared quantity at all is `[unverified]`, and so is whether the
-mod's overlaid values reach this test. Do not write a formula here until one is
-read.
+[measured] Examples from the shipped `MonsterType` rows in `Official/data.db`:
 
-What would settle it: `RPG.Control.RepositionOption.CalculateCombatWeight(RepositionPlanner,
-AIController, ICombatEntity, Single, Single, Single, Boolean)` takes three
-`Single` arguments and has a large unique body, so it is a safe patch target
-under [`patching-rules.md`](patching-rules.md). Tracing it prints the numbers the
-planner is handed, and the same rows answer whether the weight uses
-`DistanceToTarget` or `NavDistanceToTarget`.
-`RepositionOption.IsPointWithinAngleView(Vector3, Vector3, Single, Vector3)` is
-the angle test itself; its body is plausibly one expression, so it must not be
-patched.
+| Archetype | Power group ID | PL 1 | PL 10 | PL 18 |
+|---|---:|---:|---:|---:|
+| WB Guard | 40000 | 60 | 90 | 90 |
+| WB Assault, WB FireCOM, Suppressant | 40002, 40003, 530 | 90 | 115 | 115 |
+| WB Captain | 40001 | 120 | 180 | 180 |
+| Guard Sniper | 200 | 90 | 180 | 180 |
+| Hover Tank | 1100 | 120 | 120 | 120 |
 
 ## An alarm level that rises mid-turn is noticed sometimes, not always
 
