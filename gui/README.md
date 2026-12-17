@@ -798,16 +798,15 @@ the page. Filtering and **Show all columns** follow the weapon editor's layout.
 Zero-only and metadata columns are omitted by default; explicit overrides,
 node icons, effect pointers and the declared always-visible attribute fields remain
 available. The Talents and upgrades table omits the node Effect and Matrix effect
-pointers, Talent self/target/matrix effect pointers, and Talent icon; the Effects
-table omits its icon. These view
-choices also apply with **Show all columns** and preserve stored adjustments.
-**Show all columns** exposes the remaining declared fields.
+pointers, Talent self/target/matrix effect pointers, and Talent icon.
+**Show all columns** exposes the remaining declared fields, including the
+**Icon** column in **Effects**.
 
 Each cell retains its native table/id/column address. Existing sheet columns
 save through the byte-preserving sheet writer. Newly exposed fields use sparse
 Workshop tuning in `ckf.player-balance.json`. Clearing a cell restores its official
-baseline. Icon fields offer existing `IconPng` or `IconAsset` values; effect
-pointers offer the appropriate table's ids. Saved pointers determine the next
+baseline. The **Effects** icon picker includes shipped talent icons as well as
+effect icons. Effect pointers offer the appropriate table's ids. Saved pointers determine the next
 loaded view. A manual Workshop node icon takes precedence over an automatically
 derived attribute icon; conflicting authored native assignments still refuse export.
 

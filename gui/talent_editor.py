@@ -13,7 +13,6 @@ POINTERS = {'JobNode': {'NodeEffect1Id': 'Effect', 'MatrixEffect1Id': 'MatrixEff
 OMITTED_COLUMNS = {
     ('Talents and upgrades', 'JobNode'): {'NodeEffect1Id', 'MatrixEffect1Id'},
     ('Talents and upgrades', 'Talent'): {'SelfEffect', 'TargetEffect', 'MatrixEffect', 'IconPng'},
-    ('Effects', 'Effect'): {'IconAsset'},
 }
 NODE_METADATA = {'JobVersion', 'JobId', 'DisplayCol', 'DisplayRow', 'NodeReq1', 'NodeReq2',
                  'NodeReq3', 'SubTree', 'SubQuad', 'ImplantClass', 'ImplantLevel', 'Locked',
@@ -80,9 +79,9 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
             tables = {t: {r[tc.KEYS[t + 'Model']]: r for r in source.read(t + 'Model')[1]}
                       for t in ('Job', 'JobNode', 'Talent', 'Effect', 'MatrixEffect')}
             automatic_icons = icon_rules(overlays)
-            icons = {col: sorted({r[col] for t, fields in pb.TEXT_FIELDS.items() if col in fields
-                                  for r in tables[t].values() if r[col]})
-                     for col in ('IconPng', 'IconAsset')}
+            icons = {(table, col): [{'value': icon, 'label': icon}
+                                     for icon in sorted(pb.icon_choices(source, table, col))]
+                     for table, fields in pb.TEXT_FIELDS.items() for col in fields}
             options = {t: [{'value': rid, 'label': rid + ' · ' + (r.get('TalentName') or r.get('EffectName') or t)}
                            for rid, r in sorted(rows.items(), key=lambda item: int(item[0]))]
                        for t, rows in tables.items() if t in ('Effect', 'MatrixEffect')}
@@ -147,8 +146,8 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                             if table == 'JobNode' and name == 'BuyCost': col['plainBaseline'] = '1'
                             if table == 'JobNode' and name.startswith('Talent'): col['label'] = pb.label(name[6:])
                             if name in pb.TEXT_FIELDS.get(table, set()):
-                                col.update(label='Icon', literal=True, always=True,
-                                           options=[{'value': i, 'label': i} for i in icons[name]])
+                                col.update(label='Icon', literal=True, always=title != 'Effects',
+                                           options=icons[table, name])
                                 if title == 'Attributes' and table == 'JobNode':
                                     col['label'] = 'Icon override'
                             if name in POINTERS.get(table, {}):
@@ -164,7 +163,7 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
                                 if name in attribute_always:
                                     col['always'] = True
                             elif table == 'Effect':
-                                col['defaultExcluded'] = name in talent_excluded
+                                col['defaultExcluded'] = name == 'IconAsset' or name in talent_excluded
                             g['columns'].append(col)
                     for node_id, links, label in records:
                         row = {'id': node_id, 'name': label, 'baseline': {}, 'targets': {},

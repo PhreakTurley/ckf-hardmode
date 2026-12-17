@@ -262,6 +262,31 @@ class FieldTests(unittest.TestCase):
                     {'table': table, 'id': rows[0][pb.TABLE_KEYS[table]], 'column': 'IconAsset', 'value': icon}]}, source)
             pb.sql(doc, source)
 
+    def test_mobile_support_talent_icon_is_selectable_and_exports_on_its_effect(self):
+        pb = serve.player_balance
+        with tempfile.TemporaryDirectory() as folder, serve.static_data.StaticData() as source:
+            app = serve.App({'configDirOverride': folder, 'officialDataPath': str(source.path)}, 'test')
+            result = app.api_catalog('talent', 'dp', app.current_fingerprints(folder))
+            grid = next(grid for grid in result['page']['grids'] if grid['title'] == 'Effects')
+            column = next(col for col in grid['columns'] if col['name'] == 'Effect.IconAsset')
+            row = next(row for row in grid['rows'] if row['id'] == '8321')
+            asset = 'talent_dronepilot_mobilesupport'
+            self.assertIn(asset, {option['value'] for option in result['choices'][column['options']]})
+            target = row['targets'][column['name']]
+            self.assertEqual((target['table'], target['id'], target['column']), ('Effect', '8321', 'IconAsset'))
+            self.assertNotIn('overlay', target)
+
+            pending = {}
+            app.player_edits(folder, {'playerBalance': {
+                'databaseSha': pb.identity(source)['sha256'], 'cells': [dict(target, value=asset)]}}, pending)
+            (Path(folder) / pb.FILE).write_bytes(pending[pb.FILE])
+            tuning = pb.load(folder)
+            with self.assertRaisesRegex(ValueError, 'choose an existing icon'):
+                pb.apply_edits(tuning, {'cells': [dict(target, value='unshipped_icon_key')]}, source)
+            data, _, _ = pb.augment(b'{}', b'{"parser_source": {}}', folder, source.path)
+            statements = json.loads(data)['RawSQL']
+            self.assertEqual(statements, [f"""UPDATE "Effect" SET "IconAsset"='{asset}' WHERE "EffectId"=8321;"""])
+
     def test_explicit_node_icon_overrides_only_derived_attribute_icon(self):
         pb = serve.player_balance
         with tempfile.TemporaryDirectory() as folder:

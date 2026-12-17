@@ -1,9 +1,10 @@
 """Workshop-owned player tuning and fresh official-data catalogs.
 
 Only sparse adjustments live in config. Catalog rows, joins and numeric field
-declarations are read from Official/data.db on every request. The explicitly
-declared talent-icon field accepts literal keys. No save database is opened. SQL is emitted in the same order as the former implant rules:
-individual adjustments first, then the global implant multipliers.
+declarations are read from Official/data.db on every request. Declared icon
+fields accept literal keys. No save database is opened. SQL is emitted in the
+same order as the former implant rules: individual adjustments first, then the
+global implant multipliers.
 """
 import copy
 import csv
@@ -280,6 +281,15 @@ def protected_rows(config_dir, source):
     return protected
 
 
+def icon_choices(source, table, column):
+    assets = {row[column] for model, fields in TEXT_FIELDS.items() if column in fields
+              for row in source.read(model + 'Model', (column,))[1] if row[column]}
+    if (table, column) == ('Effect', 'IconAsset'):
+        assets.update(row['IconPng'] for row in source.read('TalentModel', ('IconPng',))[1]
+                      if row['IconPng'])
+    return assets
+
+
 def validate(doc, source, config_dir=None):
     if doc.get('format') != 1 or set(doc) - {'format', 'implantMultipliers', 'tables', 'removedJobNodes'}:
         raise ValueError('Unsupported player tuning document')
@@ -321,10 +331,10 @@ def validate(doc, source, config_dir=None):
                 if col not in columns:
                     raise ValueError('%s.%s is not an editable content field' % (table, col))
                 if col in TEXT_FIELDS.get(table, set()):
-                    if col not in known_icons:
-                        known_icons[col] = {r[col] for t, fields in TEXT_FIELDS.items() if col in fields
-                                            for r in source.read(t + 'Model', (col,))[1] if r[col]}
-                    if not isinstance(value, str) or (value and value not in known_icons[col]):
+                    key = (table, col)
+                    if key not in known_icons:
+                        known_icons[key] = icon_choices(source, table, col)
+                    if not isinstance(value, str) or (value and value not in known_icons[key]):
                         raise ValueError('%s %s: choose an existing icon' % (table, rid))
                     continue
                 parsed = adjustment(value)
