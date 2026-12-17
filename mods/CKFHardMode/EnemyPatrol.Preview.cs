@@ -9,12 +9,9 @@ namespace CKFHardMode
     {
         private static class PreviewRefresh
         {
-            private const long PollIntervalMs = 100;
-
             private static readonly Dictionary<int, ShownPath> shown = new();
             private static object display;
-            private static long nextPoll;
-            private static bool ready, redrawing;
+            private static bool ready, pending, redrawing;
             private static PropertyInfo pathsUsed, paths, shapeAt, gameObject, activeEffect, pathRevealed, unitPoints;
             private static MethodInfo showPath, clearShape, setActive, isAlive, isSleeping, speedBonus, movePoints, actionPoints;
 
@@ -23,7 +20,9 @@ namespace CKFHardMode
             private sealed class ShownPath
             {
                 internal object Guard;
+                internal IntPtr Owner;
                 internal Inputs LastInputs;
+                internal bool Dirty;
             }
 
             internal static void Init(Harmony harmony, Type ai, MethodInfo show)
@@ -32,6 +31,7 @@ namespace CKFHardMode
                 {
                     var overlay = RequireType("RPG.UI.MapOverlay.OnMapTalentRangeDisplay");
                     var manager = RequireType("RPG.Core.GameManager");
+                    var hoverInfo = RequireType("RPG.UI.MapOverlay.OnMapCharacterInfoHoverManager");
                     pathsUsed = Property(overlay, "talentMovementPathUsed");
                     paths = Property(overlay, "talentMovementPathsPersistent");
                     shapeAt = Property(paths.PropertyType, "Item");
@@ -54,9 +54,19 @@ namespace CKFHardMode
                     var quaternion = waypointRotation.PropertyType;
                     var draw = Method(overlay, "ShowTalentMovementPath", quaternion, mover.PropertyType,
                         typeof(bool), typeof(bool), typeof(bool));
+                    var clear = Method(overlay, "ClearTalentMovementPath");
+                    var processHovers = Method(manager, "ProcessHovers");
+                    var alarmChanged = Method(ai, "IncreaseAlarmLevel", typeof(long), typeof(bool));
+                    var speedCalculated = Method(ai, "CalculateMoveSpeed");
+                    var pointsChanged = Method(hoverInfo, "OnSignal_UpdateActionPoints");
+
                     harmony.Patch(draw, postfix: RefreshHook(nameof(AfterDraw)));
-                    harmony.Patch(Method(overlay, "ClearTalentMovementPath"), postfix: RefreshHook(nameof(AfterClear)));
-                    harmony.Patch(Method(manager, "ProcessHovers"), postfix: RefreshHook(nameof(AfterHovers)));
+                    harmony.Patch(clear, postfix: RefreshHook(nameof(AfterClear)));
+                    harmony.Patch(processHovers, postfix: RefreshHook(nameof(AfterHovers)));
+                    harmony.Patch(alarmChanged, postfix: RefreshHook(nameof(AfterGuardChanged)));
+                    // Adding, removing and expiring effects rebuilds the active effect before this call.
+                    harmony.Patch(speedCalculated, postfix: RefreshHook(nameof(AfterGuardChanged)));
+                    harmony.Patch(pointsChanged, postfix: RefreshHook(nameof(AfterPointsChanged)));
                     ready = true;
                     Plugin.Log.LogInfo("EnemyPatrol: movement preview refresh hooks installed.");
                 }
@@ -74,12 +84,16 @@ namespace CKFHardMode
                     {
                         shown.Clear();
                         display = __instance;
+                        pending = false;
                     }
 
                     // The native renderer takes the next pooled slot and advances the cursor.
                     var slot = (int)pathsUsed.GetValue(display) - 1;
                     if (slot >= 0)
-                        shown[slot] = new ShownPath { Guard = scope.AI, LastInputs = ReadInputs(scope.AI) };
+                        shown[slot] = new ShownPath
+                        {
+                            Guard = scope.AI, Owner = scope.Owner, LastInputs = ReadInputs(scope.AI),
+                        };
                 }
                 catch (Exception e) { Stop(e); }
             }
@@ -92,16 +106,40 @@ namespace CKFHardMode
                     if (Address(display) != Address(__instance)) return;
                     shown.Clear();
                     display = null;
+                    pending = false;
                 }
                 catch (Exception e) { Stop(e); }
             }
 
+            private static void AfterGuardChanged(object __instance)
+            {
+                if (!ready || redrawing || current?.Preview == true || shown.Count == 0) return;
+                try
+                {
+                    var owner = Address(__instance);
+                    foreach (var path in shown.Values)
+                    {
+                        if (path.Owner != owner) continue;
+                        path.Dirty = true;
+                        pending = true;
+                    }
+                }
+                catch (Exception e) { Stop(e); }
+            }
+
+            private static void AfterPointsChanged()
+            {
+                if (!ready || redrawing || current?.Preview == true || shown.Count == 0) return;
+                // The stock HUD signal has no unit argument. Compare only the visible previews.
+                foreach (var path in shown.Values) path.Dirty = true;
+                pending = true;
+            }
+
             private static void AfterHovers()
             {
-                if (!ready || !enabled || shown.Count == 0) return;
-                var now = Environment.TickCount64;
-                if (now < nextPoll) return;
-                nextPoll = now + PollIntervalMs;
+                // Let the engine finish applying the change before plotting on its next hover pass.
+                if (!ready || !enabled || !pending) return;
+                pending = false;
 
                 try
                 {
@@ -116,7 +154,8 @@ namespace CKFHardMode
                     var used = (int)pathsUsed.GetValue(overlay);
                     foreach (var (slot, path) in shown)
                     {
-                        if (slot >= used) continue;
+                        if (!path.Dirty || slot >= used) continue;
+                        path.Dirty = false;
                         if (!(bool)isAlive.Invoke(null, new[] { path.Guard }))
                         {
                             Redraw(overlay, slot, used, null);
@@ -172,6 +211,7 @@ namespace CKFHardMode
             private static void Stop(Exception error)
             {
                 ready = false;
+                pending = false;
                 shown.Clear();
                 display = null;
                 Plugin.Log.LogWarning("EnemyPatrol: movement preview refresh disabled after an error. " + error);
