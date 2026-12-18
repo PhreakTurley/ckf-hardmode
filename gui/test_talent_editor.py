@@ -302,8 +302,7 @@ class FieldTests(unittest.TestCase):
                                 for sql in json.loads(data)['RawSQL']))
             self.assertEqual(result['manual_attribute_icon_nodes'], ['7400'])
             self.assertEqual(result['omitted_native_icon_updates'], [7400])
-            # Only the independent drone tooltip bindings remain.
-            bindings = pb.talent_tooltips.DRONE_TOOLTIPS
+            bindings = pb.talent_tooltips.DRONE_TOOLTIPS | pb.talent_tooltips.TRAP_TOOLTIPS
             self.assertEqual({str(r['TalentId']): r['TalentStringKey'] for r in json.loads(data)['Talent']},
                              {tid: keys[1] for tid, keys in bindings.items()})
             self.assertEqual(result['parser_source']['records'], len(bindings))

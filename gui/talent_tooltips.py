@@ -35,6 +35,26 @@ DRONE_DESCRIPTIONS = {
     WORKSHOP_PREFIX + 'ShockMine': (
         'Throw a {9} within {3}. The first enemy to enter its {4} radius loses Overwatch and is debuffed with {1}.'),
 }
+TRAP_TOOLTIPS = {
+    '20705': ('Jobs.Talents.Tokens.DamageZone.Mine.Shred', WORKSHOP_PREFIX + 'TripwireCharge'),
+    '16005': ('Jobs.Talents.Tokens.DebuffZone.Detonation', WORKSHOP_PREFIX + 'Detonation'),
+    '89325': ('Jobs.Talents.Tokens.DamageZone.Mine', WORKSHOP_PREFIX + 'ExplosiveMine'),
+    '89346': ('Jobs.Talents.Tokens.DamageZone.Mine', WORKSHOP_PREFIX + 'ExplosiveMine'),
+}
+TRAP_DESCRIPTIONS = {
+    WORKSHOP_PREFIX + 'TripwireCharge': (
+        'Throw an explosive mine up to {3} away. Does not trigger Overwatch. '
+        'The first enemy to enter its {4} radius detonates it, and the explosion ends their action. '
+        'It deals {10} Pure and {11} Ballistic Dmg to everyone within {4}, teammates included, '
+        'and Shreds {17} Armor on each of them.'),
+    WORKSHOP_PREFIX + 'Detonation': (
+        'Infest a corpse within {3} with nano-particles to create a proximity trap. '
+        'The first enemy to enter its {4} radius sets it off, and the explosion ends their action. '
+        'It deals {10} Pure and {12} Kinetic Dmg to everyone in the area.'),
+    WORKSHOP_PREFIX + 'ExplosiveMine': (
+        'Deploy an explosive mine within {3}. The first enemy to enter its {4} radius detonates it, '
+        'and the explosion ends their action. It deals {10} Pure and {12} Kinetic Dmg to everyone within {4}, teammates included.'),
+}
 
 
 def apply_workshop_descriptions(payload, source, splatt_attack):
@@ -57,8 +77,10 @@ def apply_workshop_descriptions(payload, source, splatt_attack):
     if (talents.get('3002', {}).get('TalentStringKey') == LIGHTFOOT_KEY
             and isinstance(lightfoot, str) and '{1}' not in lightfoot):
         texts[LIGHTFOOT_KEY] = lightfoot + '\n{1}'
-    for talent, (stock_key, new_key) in DRONE_TOOLTIPS.items():
-        if talent not in obtainable_talents or talents.get(talent, {}).get('TalentStringKey') != stock_key:
+    bindings = {talent: keys for talent, keys in DRONE_TOOLTIPS.items() if talent in obtainable_talents}
+    descriptions = DRONE_DESCRIPTIONS | TRAP_DESCRIPTIONS
+    for talent, (stock_key, new_key) in (bindings | TRAP_TOOLTIPS).items():
+        if talents.get(talent, {}).get('TalentStringKey') != stock_key:
             continue
         if talent not in updates:
             updates[talent] = {'TalentId': int(talent), 'SQL': 'Update'}
@@ -67,8 +89,8 @@ def apply_workshop_descriptions(payload, source, splatt_attack):
         if update.get('TalentStringKey', new_key) != new_key:
             raise ValueError(f'Player Balance already assigns a different description to Talent {talent}')
         update['TalentStringKey'] = new_key
-        if new_key in DRONE_DESCRIPTIONS:
-            texts[new_key] = DRONE_DESCRIPTIONS[new_key]
+        if new_key in descriptions:
+            texts[new_key] = descriptions[new_key]
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
     for key, value in texts.items():
         if generic.get(key, value) != value:

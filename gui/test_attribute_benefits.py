@@ -102,7 +102,8 @@ class AttributeBenefitsTests(unittest.TestCase):
             provenance = {'parser_source': {}}
             data, _, _ = pb.augment(pb.encode(payload), pb.encode(provenance), config, source.path)
             exported = json.loads(data)
-            talent_text = pb.coordination_descriptions() | pb.talent_tooltips.DRONE_DESCRIPTIONS
+            talent_text = (pb.coordination_descriptions() | pb.talent_tooltips.DRONE_DESCRIPTIONS
+                           | pb.talent_tooltips.TRAP_DESCRIPTIONS)
             lightfoot_key = 'Job.Talents.Active.SilentMove'
             lightfoot = source.locale[lightfoot_key]
             if '{1}' not in lightfoot:
