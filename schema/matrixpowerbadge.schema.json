@@ -1,0 +1,28 @@
+{
+  "summary": "Show Matrix layout Power Level on mission offers.",
+  "subsystem": "MatrixPowerBadge",
+  "title": "Matrix Power Level",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.MatrixPowerBadge"
+  },
+  "doc": [
+    "Show a separate Matrix Power Level badge on offers with Matrix hosts. Matrix-only offers show the Matrix badge alone. When the original generation value is unavailable, the badge estimates it from the offer and current difficulty."
+  ],
+  "uiDoc": [
+    "Show Matrix layout Power Level on mission offers. A leading ≈ marks an estimate."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MatrixPowerBadge",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Show Matrix Power Level",
+      "doc": "Show Matrix layout Power Level on mission offers."
+    }
+  ]
+}

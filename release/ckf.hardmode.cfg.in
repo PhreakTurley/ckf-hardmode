@@ -38,8 +38,16 @@ LimitBreakTraits = false
 MatrixLockdown = true
 
 # Setting type: Boolean
+# Default value: true
+MatrixPowerBadge = true
+
+# Setting type: Boolean
 # Default value: false
 MissionRewards = false
+
+# Setting type: Boolean
+# Default value: true
+MobileSupport = true
 
 # Setting type: Boolean
 # Default value: false

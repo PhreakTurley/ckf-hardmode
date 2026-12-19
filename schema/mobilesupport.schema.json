@@ -1,0 +1,28 @@
+{
+  "summary": "End Mobile Support buffs when the field despawns.",
+  "subsystem": "MobileSupport",
+  "title": "Mobile Support",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.MobileSupport"
+  },
+  "doc": [
+    "Limit Mobile Support applications to the field's remaining turns and remove its buffs from characters when the field despawns."
+  ],
+  "uiDoc": [
+    "Limit Mobile Support applications to the field's remaining turns and clear its buffs when it despawns."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MobileSupport",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Mobile Support duration fix",
+      "doc": "Limit Mobile Support applications to the field's remaining turns and clear its buffs when it despawns."
+    }
+  ]
+}

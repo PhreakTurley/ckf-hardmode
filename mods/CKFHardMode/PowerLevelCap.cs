@@ -143,7 +143,6 @@ namespace CKFHardMode
             Slices.ReportRetiredGate("PowerLevel", ConfigDoc.PowerLevel,
                                      "PowerLevel", opt.RetiredEnabled);
 
-            enabled = true;
             maxCap = opt.MaxCap;
             minCap = opt.MinCap;
             matrixMaxCap = opt.MatrixMaxCap;
@@ -179,7 +178,11 @@ namespace CKFHardMode
             var postfix = new HarmonyMethod(AccessTools.Method(typeof(PowerLevelCap), nameof(After)));
             foreach (var m in targets)
             {
-                try { harmony.Patch(m, postfix: postfix); }
+                try
+                {
+                    harmony.Patch(m, postfix: postfix);
+                    enabled = true;
+                }
                 catch (Exception e) { Plugin.Log.LogError($"PowerLevel: patch failed: {e.Message}"); }
             }
         }
@@ -188,6 +191,14 @@ namespace CKFHardMode
         // ground missions climb. 0 means "no separate ceiling".
         private static long MatrixCeiling() =>
             matrixMaxCap > 0 ? Math.Min(maxCap, matrixMaxCap) : maxCap;
+
+        internal static bool TryGetLimits(bool isMatrix, out long minimum, out long ceiling)
+        {
+            minimum = minCap;
+            ceiling = isMatrix ? MatrixCeiling() : maxCap;
+            return enabled;
+        }
+
         // Cached, warning-free property lookup. AccessTools.Property logs on every
         // miss, and these run once per calculation.
         private static PropertyInfo PropOf(Type t, string name)
