@@ -450,7 +450,7 @@ None declared.
 
 **Field Ops Upgrade Badges** · `Slices.FieldOpsUpgradeBadges` · `schema/fieldopsupgradebadges.schema.json`
 
-Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints. Hide Upgrade Ready and Upgraded on System Malfunction and Calibration Capture when their replacement has the same mission effect, room requirement, and room-token price.
+Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints.
 
 ### Configuration files
 
@@ -462,7 +462,7 @@ Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints. Hide Upgrade 
 
 | Path | In | Type | UI | Default | Absent | Range | Gated by | Flags | Label | Documentation |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `Slices.FieldOpsUpgradeBadges` | cfg | `bool` | `form` | `true` |  |  |  |  | Correct Field Ops upgrade badges | Hide badges on Field Ops Leverages that have no replacement or gain no benefit from the replacement. |
+| `Slices.FieldOpsUpgradeBadges` | cfg | `bool` | `form` | `true` |  |  |  |  | Correct Field Ops upgrade badges | Hide Upgrade Ready on the two Field Ops Leverages without a replacement. |
 
 ### Invariants
 

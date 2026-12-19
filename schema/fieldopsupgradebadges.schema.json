@@ -9,7 +9,7 @@
     "cfg": "Slices.FieldOpsUpgradeBadges"
   },
   "doc": [
-    "Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints. Hide Upgrade Ready and Upgraded on System Malfunction and Calibration Capture when their replacement has the same mission effect, room requirement, and room-token price."
+    "Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints."
   ],
   "fields": [
     {
@@ -19,7 +19,7 @@
       "default": true,
       "ui": "form",
       "label": "Correct Field Ops upgrade badges",
-      "doc": "Hide badges on Field Ops Leverages that have no replacement or gain no benefit from the replacement."
+      "doc": "Hide Upgrade Ready on the two Field Ops Leverages without a replacement."
     }
   ]
 }

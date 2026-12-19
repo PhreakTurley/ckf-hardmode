@@ -81,6 +81,12 @@ LEVERAGE_EFFECT_TABLES = {(False, '205'): 'Effect', (False, '206'): 'Effect',
                          (False, '215'): 'Effect', (False, '224'): 'Effect',
                          (False, '301'): 'Effect', (False, '302'): 'Effect',
                          (True, '302'): 'MatrixEffect', (False, '304'): 'MatrixEffect'}
+# Field Coordination replacement rows. System Malfunction's rule counts
+# future turns after the turn of activation.
+FIELD_OPS_DURATION_RULES = {
+    '6008': (0, 'At start of stage, Debuff all enemies with -50% Ballistic / Kinetic Armor for first {0}.'),
+    '6009': (1, 'Disable all Level 1 security devices for next {0}.'),
+}
 # Explicit text-assignment declaration; other fields keep the numeric grammar.
 TEXT_FIELDS = {'Talent': {'IconPng'}, 'JobNode': {'IconPng'},
                'Effect': {'IconAsset'}, 'MatrixEffect': {'IconAsset'}}
@@ -1156,6 +1162,23 @@ def armor_links(allrows, doc):
     return links, owners
 
 
+def leverage_duration_rules(doc, rows):
+    rules = {}
+    overrides = doc['tables'].get('MissionAdvantage', {})
+    for row in rows:
+        rid = row['AdvantageTypeId']
+        if rid not in FIELD_OPS_DURATION_RULES or not overrides.get(rid, {}).get('TurnDuration'):
+            continue
+        duration = int(effective(doc, 'MissionAdvantage', row, 'TurnDuration'))
+        if duration == int(row['TurnDuration']):
+            continue
+        offset, template = FIELD_OPS_DURATION_RULES[rid]
+        turns = duration - offset
+        units = 'Turn' if turns == 1 else 'Turns'
+        rules['Advantage.Rule.' + rid] = template.format(f'{turns} {units}')
+    return rules
+
+
 def leverage_links(allrows, doc, locale):
     """Resolve declared action options with their table and saved adjustments."""
     links, owners = {}, {}
@@ -1786,6 +1809,7 @@ def catalog(config_dir, database, document=None):
                 leverage_groups[heading].append(row)
             leverage_grids = []
             advantage_links, advantage_owners = leverage_links(allrows, doc, source.locale)
+            leverage_rules = leverage_duration_rules(doc, allrows['MissionAdvantage'].values())
             for heading, rows in leverage_groups.items():
                 if not rows:
                     continue
@@ -1794,8 +1818,9 @@ def catalog(config_dir, database, document=None):
                                 [('Effects', 'Effect'), ('Matrix effects', 'MatrixEffect')], policy='nonzero')
                 g.update(key=heading, subsection=heading, subsectionOpen=heading == 'Other leverage')
                 for record in g['rows']:
+                    rule_key = 'Advantage.Rule.' + record['id']
                     record['description'] = '\n'.join(filter(None, [
-                        source.locale.get('Advantage.Rule.' + record['id'], ''),
+                        leverage_rules.get(rule_key, source.locale.get(rule_key, '')),
                         ', '.join(sorted(face_actions.get(record['id'], []))),
                         advantage_links[record['id']]['note']]))
                 leverage_grids.append(g)
@@ -1945,6 +1970,9 @@ def augment(data, provenance, config_dir, database):
     with static_data.StaticData(database) as source:
         statements, touched = sql(doc, source, config_dir)
         attribute_text = attribute_descriptions(doc, source)
+        leverage_text = {}
+        if any(('MissionAdvantage', rid, 'TurnDuration') in touched for rid in FIELD_OPS_DURATION_RULES):
+            leverage_text = leverage_duration_rules(doc, source.read('MissionAdvantageModel')[1])
         splatt = talent_tooltips.SPLATT_PATT
         splatt_attack = next((row.get('Action') for row in payload.get('Talent', [])
                               if str(row['TalentId']) == splatt), None)
@@ -1990,7 +2018,7 @@ def augment(data, provenance, config_dir, database):
     payload['RawSQL'] = statements
     coordination_text = coordination_descriptions()
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
-    for key, value in (attribute_text | coordination_text).items():
+    for key, value in (attribute_text | coordination_text | leverage_text).items():
         if key in generic and generic[key] != value:
             raise ValueError('Talent and player tuning both own hover text %s' % key)
         generic[key] = value
@@ -2007,6 +2035,8 @@ def augment(data, provenance, config_dir, database):
                                  'attribute_descriptions': sorted(attribute_text),
                                  'coordination_descriptions': sorted(coordination_text),
                                  'talent_descriptions': sorted(talent_text)}
+    if leverage_text:
+        receipt['player_balance']['leverage_descriptions'] = sorted(leverage_text)
     return data, encode(receipt), receipt
 
 

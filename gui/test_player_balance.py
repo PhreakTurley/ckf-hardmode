@@ -15,6 +15,28 @@ import static_data
 
 
 class PlayerBalanceTests(unittest.TestCase):
+    def test_field_ops_replacement_duration_updates_exported_rules(self):
+        replacements = {'6008': '3', '6009': '4'}
+        with tempfile.TemporaryDirectory() as temp, static_data.StaticData() as source:
+            config = Path(temp)
+            doc = pb.empty()
+            doc['tables']['MissionAdvantage'] = {
+                rid: {'TurnDuration': value} for rid, value in replacements.items()
+            }
+            (config / pb.FILE).write_bytes(pb.encode(doc))
+            data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
+            text = json.loads(data)['RawText']['Generic']
+            self.assertEqual(text['Advantage.Rule.6008'],
+                             'At start of stage, Debuff all enemies with -50% Ballistic / Kinetic Armor for first 3 Turns.')
+            self.assertEqual(text['Advantage.Rule.6009'],
+                             'Disable all Level 1 security devices for next 3 Turns.')
+            self.assertNotIn('Advantage.Rule.602', text)
+            self.assertNotIn('Advantage.Rule.904', text)
+
+            (config / pb.FILE).write_bytes(pb.encode(pb.empty()))
+            data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
+            self.assertFalse(any(key.startswith('Advantage.Rule.') for key in json.loads(data)['RawText']['Generic']))
+
     def test_leverage_links_keep_action_modes_and_table_identity(self):
         with static_data.StaticData() as source:
             tables = {t: {r[pb.TABLE_KEYS[t]]: r for r in source.read(t + 'Model')[1]}
