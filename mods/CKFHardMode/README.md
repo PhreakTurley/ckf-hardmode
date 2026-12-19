@@ -40,7 +40,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `TeamBonuses` | `TeamBonuses.cs` | `ckf.hardmode.cfg` only | Apply team-wide Legwork and Stress Resistance bonuses. |
 | `MatrixLockdown` | `MatrixLockdown.cs` | `ckf.hardmode.cfg` only | Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room. |
 | `WitnessReports` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Check who survived turn-end damage before guards report sightings. |
-| `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Let deployed pets recover from being spotted on later turns. |
+| `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Clear pets' saved detection at mission start and let deployed pets recover on later turns. |
 
 `Fatigue` and `Elapse` are opt-in and write to the save. Back up your saves before enabling either.
 
