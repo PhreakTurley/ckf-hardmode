@@ -99,30 +99,31 @@ namespace CKFHardMode
             internal override Type ValueType { get { return typeof(T); } }
         }
 
-        /// <summary>Every key in ckf.hardmode.cfg, 20 of them.</summary>
+        /// <summary>Every key in ckf.hardmode.cfg, 21 of them.</summary>
         internal static readonly Def[] All =
         {
-            new Def<bool>("General", "Enabled",          true),
+            new Def<bool>("General", "Enabled",               true),
 
-            new Def<bool>("Slices",  "Difficulty",       true),
-            new Def<bool>("Slices",  "Elapse",           false),
-            new Def<bool>("Slices",  "EnemyAI",          true),
-            new Def<bool>("Slices",  "EnemyPatrol",      true),
-            new Def<bool>("Slices",  "Fatigue",          false),
-            new Def<bool>("Slices",  "LimitBreakTraits", false),
-            new Def<bool>("Slices",  "MatrixLockdown",   true),
-            new Def<bool>("Slices",  "MatrixPowerBadge", true),
-            new Def<bool>("Slices",  "MissionRewards",   false),
-            new Def<bool>("Slices",  "MobileSupport",    true),
-            new Def<bool>("Slices",  "ModelRules",       false),
-            new Def<bool>("Slices",  "PetRecovery",      true),
-            new Def<bool>("Slices",  "PowerLevel",       false),
-            new Def<bool>("Slices",  "Progression",      false),
-            new Def<bool>("Slices",  "RewardCurve",      false),
-            new Def<bool>("Slices",  "SelfCheck",        false),
-            new Def<bool>("Slices",  "StunClub",         false),
-            new Def<bool>("Slices",  "TeamBonuses",      true),
-            new Def<bool>("Slices",  "WitnessReports",   true),
+            new Def<bool>("Slices",  "Difficulty",            true),
+            new Def<bool>("Slices",  "Elapse",                false),
+            new Def<bool>("Slices",  "EnemyAI",               true),
+            new Def<bool>("Slices",  "EnemyPatrol",           true),
+            new Def<bool>("Slices",  "Fatigue",               false),
+            new Def<bool>("Slices",  "FieldOpsUpgradeBadges", true),
+            new Def<bool>("Slices",  "LimitBreakTraits",      false),
+            new Def<bool>("Slices",  "MatrixLockdown",        true),
+            new Def<bool>("Slices",  "MatrixPowerBadge",      true),
+            new Def<bool>("Slices",  "MissionRewards",        false),
+            new Def<bool>("Slices",  "MobileSupport",         true),
+            new Def<bool>("Slices",  "ModelRules",            false),
+            new Def<bool>("Slices",  "PetRecovery",           true),
+            new Def<bool>("Slices",  "PowerLevel",            false),
+            new Def<bool>("Slices",  "Progression",           false),
+            new Def<bool>("Slices",  "RewardCurve",           false),
+            new Def<bool>("Slices",  "SelfCheck",             false),
+            new Def<bool>("Slices",  "StunClub",              false),
+            new Def<bool>("Slices",  "TeamBonuses",           true),
+            new Def<bool>("Slices",  "WitnessReports",        true),
         };
 
         private static readonly Dictionary<string, Def> ById = BuildIndex();

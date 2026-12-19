@@ -30,6 +30,10 @@ EnemyPatrol = true
 Fatigue = false
 
 # Setting type: Boolean
+# Default value: true
+FieldOpsUpgradeBadges = true
+
+# Setting type: Boolean
 # Default value: false
 LimitBreakTraits = false
 

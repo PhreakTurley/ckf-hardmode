@@ -40,7 +40,8 @@ class NavigationTests(unittest.TestCase):
                     if not schema.get('retiredGate') for field in schema['fields']
                     if field['in'] == 'cfg'}
         enabled = {'General.Enabled', 'Slices.Difficulty', 'Slices.EnemyAI',
-                   'Slices.EnemyPatrol', 'Slices.MatrixLockdown', 'Slices.PetRecovery',
+                   'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
+                   'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery',
                    'Slices.TeamBonuses', 'Slices.WitnessReports'}
         self.assertEqual({key for key, value in declared.items() if value}, enabled)
         self.assertEqual({s['enable']['cfg'] for s in self.model['schemas'] if s.get('enable')},
