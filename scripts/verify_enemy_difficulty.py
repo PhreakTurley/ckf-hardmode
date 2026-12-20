@@ -56,7 +56,8 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 return conn.execute("SELECT * FROM " + quote(t) + order).fetchall()
 
             before = {t: raw_rows(t) for t in db.schema}
-            kinds = {t: {c[1]: c[2] for c in db.schema[t]} for t in ("Armor", "MonsterType", "Rule", "Weapon", "MonsterTalent", "Effect", "MonsterGroupMember")}
+            kinds = {t: {c[1]: c[2] for c in db.schema[t]} for t in (
+                "Armor", "MonsterType", "Rule", "Weapon", "MonsterTalent", "Effect", "MonsterGroupMember", "MatrixIC")}
 
             def normalize(t, rows):
                 columns = list(kinds[t])
@@ -175,6 +176,7 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 "MonsterType": {"HitPoints", "MovePoints", "MaxTalentCount", "WeaponTypeId", "EffectId"},
                 "Weapon": {"Accuracy1", "Accuracy2"},
                 "MonsterTalent": {"TargetEffect", "MonsterTalentGroup"},
+                "MatrixIC": {"ActionType1", "ActionPower1", "ActionType2", "ActionPower2", "SecurityTally"},
             }
             permitted_columns, inserted_tables, seen_updates = defaultdict(set), {"Armor", "MonsterGroupMember"}, set()
 

@@ -33,12 +33,14 @@ ROSTER_ROOT = ROOT / "ckf-enemy-scaling"
 STORY_KEY = "EnemyVariety"
 FIRST_ARMOR_ID, FIRST_ROSTER_ID, LAST_ENEMY_ID = 560000, 561000, 564999
 KEYS = {"Armor": "ArmorId", "MonsterType": "MonsterTypeId", "Rule": "RuleId",
-        "Weapon": "WeaponId", "MonsterTalent": "MonsterTalentId", "Effect": "EffectId", "MonsterGroupMember": "MonsterGroupMemberId"}
+        "Weapon": "WeaponId", "MonsterTalent": "MonsterTalentId", "Effect": "EffectId",
+        "MonsterGroupMember": "MonsterGroupMemberId", "MatrixIC": "IcTypeId"}
 FIXES_FILE = "ckf.enemy-difficulty.json"
 FIX_COLUMNS = {
     "MonsterType": {"HitPoints", "MovePoints", "MaxTalentCount", "WeaponTypeId", "EffectId"},
     "Weapon": {"Accuracy1", "Accuracy2"},
     "MonsterTalent": {"TargetEffect", "MonsterTalentGroup"},
+    "MatrixIC": {"ActionType1", "ActionPower1", "ActionType2", "ActionPower2", "SecurityTally"},
 }
 SPAWN_TAGS = ("bravestar", "corp-a", "corp-c", "fsc", "gang", "jupiter",
               "kemco", "matsumoto", "mckellen", "syndicate", "ultratek", "warnerbraun")
