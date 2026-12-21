@@ -144,6 +144,22 @@ Difficulty: GameDifficultyModel — N properties, M Min/Max pair(s), widened M b
 
 `N` and `M` depend on the game build; read them from your own log.
 
+### Super Chrome Difficulty
+
+Enable **Super Chrome Difficulty** under **Difficulty and Combat** in the Editor. It requires **Custom Difficulty Slider Range** with enough range for 400% Power Level Boost. The default slider range multiplier of 3 is sufficient.
+
+The mod checks fractional Team PL when the safehouse opens and saves the current tier through the game's difficulty models. It skips tiers below the current Team PL when first enabled on an existing campaign.
+
+| Team PL | Power Level | Power Level Boost | Matrix Power Level | Base enemy PL | Base Matrix PL |
+|---|---:|---:|---:|---:|---:|
+| 5 to <6 | +2 | 151% | +1 | 11–12 | 9–10 |
+| 6 to <7 | +2 | 165% | +1 | 13–15 | 10 |
+| 7 and up | −3 | 400% | +1 | 16–20 | 10 |
+
+The expected PLs use the native calculation before job-specific adjustments. Enemy PL above 12 requires the higher Rule 82 ceiling described [above](#native-enemy-ceiling-rule82). With the native Matrix cap of 10, the Matrix reaches PL 10 about 0.016 Team PL earlier than Chrome in the first tier and otherwise matches it.
+
+[measured] The game's Flexible Difficulty warning says slider changes apply to the campaign across save slots. Super Chrome follows that behavior by saving the campaign and profile difficulty models. Turning the checkbox off stops future automatic changes. Use the in-game sliders to change the saved values. Evidence: `Official/en-US.json` keys `Game.Diff.Flexible.Warning.*` and the installed `GameAssembly.dll` members `SafehouseMenuWindow.OnCloseDifficultyChanged` and `Controller_RoutingScene.SyncGameDifficulty`.
+
 ### `PowerLevel`: lifting the ceiling of 10
 
 - **Settings.** Gate `[Slices] PowerLevel`. File `ckf.hardmode.d/powerlevel.json`, with keys `minCap`, `maxCap`, `matrixMaxCap` and `logFirst`.

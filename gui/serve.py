@@ -265,7 +265,7 @@ SECTION_GROUPS = [
         'RuleModel',
     ]},
     {'id': 'combat', 'title': 'Difficulty and Combat',
-     'sections': ['Difficulty', 'EnemyAI', 'EnemyPatrol', 'StunClub']},
+     'sections': ['Difficulty', 'SuperChrome', 'EnemyAI', 'EnemyPatrol', 'StunClub']},
     {'id': 'fixes', 'title': 'Bug Fixes',
      'sections': ['TeamBonuses', 'MatrixLockdown', 'WitnessReports', 'PetRecovery',
                   'FieldOpsUpgradeBadges']},

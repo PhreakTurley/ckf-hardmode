@@ -404,6 +404,8 @@ namespace CKFHardMode
                 Log.LogInfo(Slices.OffBecause("Difficulty",
                     "the custom-difficulty sliders keep their stock bounds this launch. "
                     + "Nothing is patched."));
+                if (Slices.Of("SuperChrome") == Slices.Gate.On)
+                    Log.LogWarning("Super Chrome Difficulty requires Custom Difficulty Slider Range.");
                 return;
             }
 
@@ -477,6 +479,9 @@ namespace CKFHardMode
                 Log.LogError("No methods patched — the hook points may have been renamed. " +
                              "Point the CKF Data Dump plugin's [Diagnostics] DumpMembers at " +
                              DifficultyTypeName + " and compare the method list.");
+
+            if (Slices.Of("SuperChrome") == Slices.Gate.On)
+                InitFeature("SuperChrome", SuperChromeDifficulty.Init);
         }
     }
 

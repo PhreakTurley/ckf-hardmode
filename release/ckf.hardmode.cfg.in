@@ -82,6 +82,10 @@ SelfCheck = false
 StunClub = false
 
 # Setting type: Boolean
+# Default value: false
+SuperChrome = false
+
+# Setting type: Boolean
 # Default value: true
 TeamBonuses = true
 
