@@ -41,7 +41,8 @@ class NavigationTests(unittest.TestCase):
                     if field['in'] == 'cfg'}
         enabled = {'General.Enabled', 'Slices.Difficulty', 'Slices.EnemyAI',
                    'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
-                   'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery',
+                   'Slices.MatrixApCarryover',
+                   'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
                    'Slices.TeamBonuses', 'Slices.WitnessReports'}
         self.assertEqual({key for key, value in declared.items() if value}, enabled)
         self.assertEqual({s['enable']['cfg'] for s in self.model['schemas'] if s.get('enable')},

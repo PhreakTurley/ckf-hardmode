@@ -267,8 +267,8 @@ SECTION_GROUPS = [
     {'id': 'combat', 'title': 'Difficulty and Combat',
      'sections': ['Difficulty', 'SuperChrome', 'EnemyAI', 'EnemyPatrol', 'StunClub']},
     {'id': 'fixes', 'title': 'Bug Fixes',
-     'sections': ['TeamBonuses', 'MatrixLockdown', 'WitnessReports', 'PetRecovery',
-                  'FieldOpsUpgradeBadges']},
+     'sections': ['TeamBonuses', 'MatrixLockdown', 'MatrixApCarryover', 'Pindrop',
+                  'WitnessReports', 'PetRecovery', 'FieldOpsUpgradeBadges']},
     {'id': 'crew', 'title': 'Crew and Stress', 'sections': ['Fatigue', 'LimitBreakTraits']},
     {'id': 'missions', 'title': 'Missions and Rewards', 'sections': [
         'Elapse', 'PowerLevel', 'MissionRewards',

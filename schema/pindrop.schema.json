@@ -1,0 +1,28 @@
+{
+  "summary": "Skip login nodes with Wireghost’s Pindrop destination-filter upgrade.",
+  "subsystem": "Pindrop",
+  "title": "Wireghost Pindrop",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.Pindrop"
+  },
+  "doc": [
+    "The upgraded Pindrop also skips Terminal Node and Network Endpoint. The upgrade tooltip lists the excluded node types. If no eligible destination remains, the Wireghost stays at the current node."
+  ],
+  "uiDoc": [
+    "The upgraded Pindrop also skips Terminal Node and Network Endpoint."
+  ],
+  "fields": [
+    {
+      "path": "Slices.Pindrop",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable Pindrop destination fix",
+      "doc": "Skip login nodes with Wireghost’s Pindrop destination-filter upgrade."
+    }
+  ]
+}

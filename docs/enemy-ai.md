@@ -280,7 +280,7 @@ Spotted. The shipped combat message describes the activated unit as a turret.
 `SecuritySuperBase.TriggerLinkedEnemy` and
 `Official/en-US.json` key `Map.Security.LinkedSecurity.ActivatedTurret`]
 
-### Hover labels and Workshop localization
+### Hover labels, alert pips, and Workshop localization
 
 `RPG.Core.K.Z.Monsters` initializes two arrays of locale keys indexed by levels
 0–4. Both use the pattern Unaware, Suspicious, Suspicious, Alerted, Alerted.
@@ -290,11 +290,27 @@ is friendly, disoriented, brain-wormed, a member of the Head Hunters faction,
 or at VIP Hunter level. Those branches select `Friendly`, `Disorient`,
 `BrainWorm`, `HeadHunter` or `VIPHunter` under the same
 `Monster.AlertLevel` prefix. All have `.Male` and `.Female` versions.
-`OnMapCharacterHoverView.UpdateAICharacter` skips sleeping enemies before
-fetching the text. The bullet meter has its own mapping in
-`OnMapAlarmLevelView.UpdateAIAlarmLevel` and gives levels 3 and 4 two and three
-filled pips, respectively, on the regular guard path. [measured, native methods
-above and `Official/en-US.json` keys `Monster.AlertLevel.*`]
+The bullet meter has its own mapping. [measured, `GameAssembly.dll`, Steam
+build 27539754, `OnMapAlarmLevelView.UpdateAIAlarmLevel`,
+`STEProgressBar.SetValue`, and `RPG.Core.K.Z.Monsters` initializer,
+with locale keys in `Official/en-US.json` under `Monster.AlertLevel.*`]
+
+| Internal guard state | Shipped hover label | Shipped pips | Hard Mode hover label | Hard Mode pips |
+| --- | --- | ---: | --- | ---: |
+| 0 `Unaware` | Unaware | 0 | Unaware | 0 |
+| 1 `Suspicious` | Suspicious | 1 | Suspicious | 1 |
+| 2 `Alerted` | Suspicious | 1 | On Guard | 2 |
+| 3 `Spotted` | Alerted | 2 | Alerted | 2 |
+| 4 `Aggro` | Alerted | 3 | Alerted | 3 |
+
+`OnMapCharacterHoverView.UpdateAICharacter` skips sleeping enemies and uses
+the three-pip Aggro display for Head Hunters. The level 5 `HeadHunterVIP`
+case does not set a pip count. [measured, build 27539754,
+`OnMapCharacterHoverView.UpdateAICharacter` and
+`OnMapAlarmLevelView.UpdateAIAlarmLevel`]
+
+The Enemy AI slice changes only the level 2 pip count after the view sets its
+shipped colors. See `EnemyAlertPresentation.AfterUpdateAlarms`.
 
 The three effect or allegiance labels can override a guard's ordinary label.
 Ally is set by a friendly spawn. Disoriented is set by the Disorient effect,
@@ -308,9 +324,8 @@ keys `Job.Effects.SpecialCodes.Disorient` and
 A Workshop mod can rename the existing keys via `RawText.Generic` or
 `upload_content/_data/en-US.json`. An override of `Suspicious` affects levels
 1 and 2 together, and an override of `Alerted` affects levels 3 and 4
-together. Adding keys for the hidden values cannot change the compiled
-selection or make a sleeping unit's hover visible. Nine distinct labels would
-require a runtime UI change such as a BepInEx patch reading the raw value. The
+together. The shipped UI picks the locale key and the pip count in compiled
+code. A distinct level 2 key or pip count requires a runtime patch. The
 [modding atlas](first-party-modding-atlas.md#tactical-data-and-runtime-inspection)
 describes the Workshop data levers and the console command that shows live
 values. [Data Parser RawText](https://cyberknightswiki.tresebrothers.com/Modding_Use_Cases#Method_B:_RawSQL_and_RawText_Inside_the_JSON_Data_Parser),

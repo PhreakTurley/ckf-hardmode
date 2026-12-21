@@ -1,0 +1,25 @@
+{
+  "summary": "Keep active Matrix AP gains from reducing physical AP on jack-out.",
+  "subsystem": "MatrixApCarryover",
+  "title": "Matrix AP Carryover",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.MatrixApCarryover"
+  },
+  "doc": [
+    "Apply AP gained from active Matrix effects without raising the AP high-water mark. Keeps the stock jack-out calculation and its 1 AP minimum cost."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MatrixApCarryover",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Fix Matrix AP carryover",
+      "doc": "Keep AP from active Matrix effects from raising the high-water mark used on jack-out."
+    }
+  ]
+}

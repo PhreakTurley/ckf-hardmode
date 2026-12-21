@@ -386,7 +386,9 @@ namespace CKFHardMode
             InitFeature("TeamBonuses", TeamBonuses.Init);
             InitFeature("FieldOpsUpgradeBadges", FieldOpsUpgradeBadges.Init);
             InitFeature("MatrixLockdown", MatrixLockdown.Init);
+            InitFeature("MatrixApCarryover", MatrixApCarryover.Init);
             InitFeature("MatrixPowerBadge", MatrixPowerBadge.Init);
+            InitFeature("Pindrop", Pindrop.Init);
             InitFeature("MobileSupport", MobileSupport.Init);
             InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
             InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);

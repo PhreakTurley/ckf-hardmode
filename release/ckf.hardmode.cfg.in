@@ -39,6 +39,10 @@ LimitBreakTraits = false
 
 # Setting type: Boolean
 # Default value: true
+MatrixApCarryover = true
+
+# Setting type: Boolean
+# Default value: true
 MatrixLockdown = true
 
 # Setting type: Boolean
@@ -60,6 +64,10 @@ ModelRules = false
 # Setting type: Boolean
 # Default value: true
 PetRecovery = true
+
+# Setting type: Boolean
+# Default value: true
+Pindrop = true
 
 # Setting type: Boolean
 # Default value: false

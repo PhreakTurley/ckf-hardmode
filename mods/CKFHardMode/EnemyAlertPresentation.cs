@@ -17,13 +17,18 @@ namespace CKFHardMode
         private static MethodInfo containsKey;
         private static ConstructorInfo text;
         private static bool reportedError;
+        private static object alertedAlarmLevel;
+        private static PropertyInfo progressBar;
+        private static MethodInfo setPips;
+        private static bool pipHookEnabled;
 
         internal static void Init(Harmony harmony, Type ai)
         {
             var game = ai.Assembly;
             var alarm = ai.GetNestedType("AiAlarmLevel", AccessTools.all)
                 ?? throw new MissingMemberException(ai.FullName, "AiAlarmLevel");
-            alerted = Convert.ToInt32(Enum.Parse(alarm, "Alerted"));
+            alertedAlarmLevel = Enum.Parse(alarm, "Alerted");
+            alerted = Convert.ToInt32(alertedAlarmLevel);
             monsters = game.GetType("RPG.Core.K+Z+Monsters", throwOnError: true);
             maleKeys = RequireProperty(monsters, "AlertLevelMale");
             femaleKeys = RequireProperty(monsters, "AlertLevelFemale");
@@ -45,6 +50,40 @@ namespace CKFHardMode
             harmony.Patch(initLocale, postfix: new HarmonyMethod(typeof(EnemyAlertPresentation), nameof(AfterLocaleLoaded)));
             Plugin.Log.LogInfo("EnemyAI: On Guard label hook installed. It applies when the locale loads.");
             AfterLocaleLoaded();
+
+            try { InitPips(harmony, game, alarm); }
+            catch (Exception e) { Plugin.Log.LogWarning("EnemyAI: On Guard pip hook could not be installed. " + e); }
+        }
+
+        private static void InitPips(Harmony harmony, Assembly game, Type alarm)
+        {
+            var view = game.GetType("OnMapAlarmLevelView", throwOnError: true);
+            progressBar = RequireProperty(view, "alarmLevelProgressBar");
+            setPips = AccessTools.Method(progressBar.PropertyType, "SetValue", new[] { typeof(int) })
+                ?? throw new MissingMethodException(progressBar.PropertyType.FullName, "SetValue(int)");
+            var updateAlarms = AccessTools.Method(view, "UpdateAIAlarmLevel", new[] { alarm })
+                ?? throw new MissingMethodException(view.FullName, "UpdateAIAlarmLevel(AiAlarmLevel)");
+
+            harmony.Patch(updateAlarms, postfix: new HarmonyMethod(typeof(EnemyAlertPresentation), nameof(AfterUpdateAlarms)));
+            pipHookEnabled = true;
+            Plugin.Log.LogInfo("EnemyAI: On Guard pip hook installed.");
+        }
+
+        private static void AfterUpdateAlarms(object __instance, object __0)
+        {
+            if (!pipHookEnabled || !alertedAlarmLevel.Equals(__0)) return;
+
+            try
+            {
+                // The view has already assigned the colors for this level.
+                var bar = progressBar.GetValue(__instance);
+                setPips.Invoke(bar, new object[] { 2 });
+            }
+            catch (Exception e)
+            {
+                pipHookEnabled = false;
+                Plugin.Log.LogWarning("EnemyAI: On Guard pip hook disabled after an error. " + e);
+            }
         }
 
         private static void AfterLocaleLoaded()
