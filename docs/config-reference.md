@@ -824,7 +824,7 @@ None declared.
 
 **Wireghost Pindrop** · `Slices.Pindrop` · `schema/pindrop.schema.json`
 
-The upgraded Pindrop also skips Terminal Node and Network Endpoint. The upgrade tooltip lists the excluded node types. If no eligible destination remains, the Wireghost stays at the current node.
+The upgraded Pindrop also skips Terminal Node and Network Endpoint. The upgrade tooltip names both additional exclusions. If no eligible destination remains, the Wireghost stays at the current node.
 
 ### Editor help
 

@@ -9,7 +9,7 @@
     "cfg": "Slices.Pindrop"
   },
   "doc": [
-    "The upgraded Pindrop also skips Terminal Node and Network Endpoint. The upgrade tooltip lists the excluded node types. If no eligible destination remains, the Wireghost stays at the current node."
+    "The upgraded Pindrop also skips Terminal Node and Network Endpoint. The upgrade tooltip names both additional exclusions. If no eligible destination remains, the Wireghost stays at the current node."
   ],
   "uiDoc": [
     "The upgraded Pindrop also skips Terminal Node and Network Endpoint."

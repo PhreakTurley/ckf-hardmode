@@ -19,8 +19,6 @@ namespace CKFHardMode
         private const long PindropFilterEffect = 19007;
         private const long Terminal = 1;
         private const long NetworkEndpoint = 2;
-        private const long Ids = 14;
-        private const long TracingIds = 15;
         private const string Rerouted = "Matrix.Host.ConnectionRerouted";
         private const string NoDestination = "Matrix.Host.RelocateFailed";
 
@@ -179,15 +177,13 @@ namespace CKFHardMode
                 if (!describingPindrop && (long)effectId.GetValue(__instance) != PindropFilterEffect) return;
                 if ((string)getLocale.Invoke(null, null) == "en-US")
                 {
-                    var names = new[] { Terminal, NetworkEndpoint, 3L, 11L, 13L, Ids, TracingIds, 19L, 20L };
-                    __result = "relocation avoids " + string.Join(", ", names.Select(NodeText));
+                    __result = "relocation avoids Terminal, Network Endpoint, Access, Firewall, Incinerator, Sluice and Gate nodes";
                     return;
                 }
 
-                // Keep the locale's existing sentence and name each omitted node
+                // Keep the locale's existing sentence and name the two added exclusions
                 // using the same translated label as on the map.
-                var additions = new[] { Terminal, NetworkEndpoint, Ids, TracingIds };
-                __result += " (+ " + string.Join(", ", additions.Select(NodeText)) + ")";
+                __result += $" (+ {NodeText(Terminal)}, {NodeText(NetworkEndpoint)})";
             }
             catch (Exception error) { WarnTooltip(error); }
         }
