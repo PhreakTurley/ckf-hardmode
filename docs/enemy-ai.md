@@ -245,16 +245,38 @@ an arrival path that skips starting that usual area search. [measured,
 `Logs/Run77.log` rows 15872–15879 show Fifo turning an event into hunt
 waypoints. Rows 16006–16010 show Ioda doing so after a security order.
 
-For ordinary ground guards, `CalculateMoveSpeed` adds 25 percentage points
-to the patrol-speed modifier at levels 1+ when patrolling or hunting. In the
-Chasing action state, levels 0–1 use patrol speed with the same bonus, while
-levels 2+ use the archetype's AggroSpeed. Attacking and repositioning also
-use AggroSpeed. The talent validator separately checks each talent's
-`MinAlertLevel`. Shipped examples are Release Drone at 1, Red Shift at 2,
-and Overwatch at 3. The shipped `MonsterTalent` table has no minimum at 4 or
-above. [measured, `AIController.CalculateMoveSpeed`,
-`MonsterTalentUseValidation`, `Official/data.db` `MonsterTalent` IDs 150, 890,
-and 1, and their `MonsterTalent.Name.*` keys in `Official/en-US.json`]
+**On Guard is the walk-to-run threshold when a ground guard is chasing.**
+A guard can enter `Chasing` while investigating a personal event or following
+a security order. Patrolling and hunting add 25 percentage points to the
+move-speed modifier at alarm level 1 and above. [measured,
+`GameAssembly.dll`, Steam build 27539754,
+`AIController.PlanMoveToMonsterEvent`, `PlanMoveToMonsterOrder`,
+`CalculateMoveSpeed` and `MoverBase.StartValidatedMoveAction`]
+
+| AI action | Suspicious (level 1) | On Guard (level 2 `Alerted`, Hard Mode hover) |
+| --- | --- | --- |
+| `Patrol` or `Hunting` | `PatrolSpeed` with the +25 percentage-point modifier | `PatrolSpeed` with the +25 percentage-point modifier |
+| `Chasing` | Walk using `PatrolSpeed` with the +25 percentage-point modifier | Run using `AggroSpeed` |
+
+`SetMoveSpeed` adds the patrol modifier to the bonus from active effects.
+The `Chasing` branch uses the patrol calculation at levels 0–1 and switches
+to `AggroSpeed` at 2+. `Attacking` and `Reposition` also select `AggroSpeed`.
+[measured, build 27539754, `AIController.CalculateMoveSpeed` and `SetMoveSpeed`]
+
+The mover uses the resulting speed to convert the available movement and
+action points into a path distance. For the shipped Guard (`MonsterType`, 1)
+with no active speed effect, chasing speed rises from **3.4375** (2.75 × 1.25)
+to **4.25**. With the same points and a destination far enough away, that
+allows about **24% more path distance**. A guard can end its move earlier by
+reaching the destination. [measured, `Official/data.db` (`MonsterType`, 1)
+and build 27539754, `MoverBase.PrecalculatePath`, `CalculateDistanceFromAp`,
+`GetTrueMovementSpeed` and `UpdateBase`]
+
+The talent validator separately checks each talent's `MinAlertLevel`.
+Shipped examples are Release Drone at 1, Red Shift at 2, and Overwatch at 3.
+The shipped `MonsterTalent` table has no minimum at 4 or above.
+[measured, `MonsterTalentUseValidation`, `Official/data.db` `MonsterTalent`
+IDs 150, 890, and 1, and their `MonsterTalent.Name.*` keys in `Official/en-US.json`]
 
 Level 3 already gets the 3+ combat-planning gates, including the
 exception to ordinary distance-based turn skipping and ability to plan
