@@ -41,7 +41,7 @@ class NavigationTests(unittest.TestCase):
                     if field['in'] == 'cfg'}
         enabled = {'General.Enabled', 'Slices.Difficulty', 'Slices.EnemyAI',
                    'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
-                   'Slices.MatrixApCarryover',
+                   'Slices.MatrixApCarryover', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
                    'Slices.TeamBonuses', 'Slices.WitnessReports'}
         self.assertEqual({key for key, value in declared.items() if value}, enabled)
@@ -72,6 +72,13 @@ class NavigationTests(unittest.TestCase):
             after = app.api_model(editor=True)['values']['cfg']
             self.assertTrue(after['Slices.EnemyAI']['value'])
             self.assertFalse(after['Slices.TeamBonuses']['value'])
+            self.assertTrue(after['Slices.MatrixConversations']['value'])
+            current = app.api_model(editor=True)
+            result = app.api_save({'cfg': {'Slices.MatrixConversations': {'value': False}}},
+                                  expect=current['fingerprints'])
+            self.assertTrue(result['ok'], result)
+            before[cfg] = before[cfg].replace(b'MatrixConversations = true', b'MatrixConversations = false')
+            self.assertEqual(snapshot(), before)
 
     def test_partition_preserves_every_record_and_its_metadata(self):
         def records(pages):
@@ -141,6 +148,11 @@ setTimeout(function () {
   const features=()=>$('#panel').find(n=>!!n.attrs['data-feature']);
   const feature=k=>features().find(n=>n.attrs['data-feature']===k).find(n=>n.tagName==='INPUT')[0];
   ck('all individual features are on the master page',features().length===MODEL.schemas.filter(s=>s.enable && s.enable.cfg!==MODEL.masterKey && !s.subsystem.endsWith('Fixture')).length);
+  const conversations=feature('MatrixConversations').checked;
+  feature('MatrixConversations').checked=!conversations;feature('MatrixConversations').fire('change');
+  ck('Matrix conversations toggle independently',feature('MatrixConversations').checked!==conversations
+     && dirtyPaths().join()==='Slices.MatrixConversations');
+  feature('MatrixConversations').checked=conversations;feature('MatrixConversations').fire('change');
   const before=feature('TeamBonuses').checked;
   const ai=feature('EnemyAI').checked;
   feature('TeamBonuses').checked=!before;feature('TeamBonuses').fire('change');

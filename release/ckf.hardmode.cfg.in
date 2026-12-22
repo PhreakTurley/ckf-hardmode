@@ -43,6 +43,10 @@ MatrixApCarryover = true
 
 # Setting type: Boolean
 # Default value: true
+MatrixConversations = true
+
+# Setting type: Boolean
+# Default value: true
 MatrixLockdown = true
 
 # Setting type: Boolean

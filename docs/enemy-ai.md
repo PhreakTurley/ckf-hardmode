@@ -100,7 +100,7 @@ saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
 `AIEventsResponseDispatcher.RespondToEvent`, shipped locale
 `Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
-### When one NPC shoots another
+### When one NPC attacks another
 
 [measured, Steam build 27539754, `GameAssembly.dll`] After applying damage,
 `Fighter.AttackImpact` calls the surviving defender's `WasAttackedFrom` even
@@ -113,12 +113,12 @@ on a miss. `AIController.WasAttackedFrom` branches on the attacker's
 `AIHeadHunterTactics.get_IsActive` checks `AIController.IsHeadHunter`.
 Hearing the shot and seeing an opponent are separate events.
 
-With **Enemy AI** enabled, `EnemyAI.ShotAlerts.cs` (`AfterShot`) requests
-`Aggro` through `AIController.IncreaseAlarmLevel` when another AI lands a
-non-melee weapon hit and the victim survives. It checks the roll for each
-target separately, including moving attacks, overwatch and countershots.
+With **Enemy AI** enabled, `EnemyAI.AttackAlerts.cs` (`AfterAttack`) requests
+`Aggro` through `AIController.IncreaseAlarmLevel` for each surviving NPC
+targeted by another NPC's melee or ranged weapon attack, even on a miss.
+This includes moving attacks, overwatch and countershots.
 The hook leaves targeting, merc detection and the Head Hunter response to
-the game. It skips misses, self-hits and units already at 4 or higher.
+the game. It skips self-attacks and units already at 4 or higher.
 The native alarm writer still refuses DeepSleep and handles group reactions
 and persistence [measured, `AIController.IncreaseAlarmLevel`, same build].
 

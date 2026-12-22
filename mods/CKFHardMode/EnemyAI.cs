@@ -34,8 +34,8 @@ namespace CKFHardMode
             turnLog = RequireMethod(ai, "AddTurnLog", typeof(string));
             InitReplan(harmony, ai);
             InitPursuit(harmony, ai);
-            try { InitShotAlerts(harmony, ai); }
-            catch (Exception e) { Plugin.Log.LogError("EnemyAI: NPC shot alerts could not be installed. " + e); }
+            try { InitAttackAlerts(harmony, ai); }
+            catch (Exception e) { Plugin.Log.LogError("EnemyAI: NPC attack alerts could not be installed. " + e); }
             try { EnemyAlertPresentation.Init(harmony, ai); }
             catch (Exception e) { Plugin.Log.LogError("EnemyAI: On Guard label hook could not be installed. " + e); }
         }

@@ -1,5 +1,5 @@
 {
-  "summary": "Guards who survive a shot from another NPC enter combat alert. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target.",
+  "summary": "Guards enter combat alert when another NPC attacks them at range or in melee, even on a miss. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target.",
   "subsystem": "EnemyAI",
   "title": "Enemy AI",
   "targets": {
@@ -9,10 +9,10 @@
     "cfg": "Slices.EnemyAI"
   },
   "doc": [
-    "Guards who survive a shot from another NPC enter combat alert. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
+    "Guards enter combat alert when another NPC attacks them at range or in melee, even on a miss. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
   ],
   "uiDoc": [
-    "Guards who survive a shot from another NPC enter combat alert. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
+    "Guards enter combat alert when another NPC attacks them at range or in melee, even on a miss. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
   ],
   "fields": [
     {
@@ -22,7 +22,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable Enemy AI",
-      "doc": "Guards who survive a shot from another NPC enter combat alert. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
+      "doc": "Guards enter combat alert when another NPC attacks them at range or in melee, even on a miss. Guards with movement left can finish spotting a merc and respond before ending their turn. A guard with no valid shot can advance toward its target."
     }
   ]
 }

@@ -1,0 +1,28 @@
+{
+  "summary": "Keep conversations that refresh objectives on the Matrix screen.",
+  "subsystem": "MatrixConversations",
+  "title": "Matrix Conversations",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.MatrixConversations"
+  },
+  "doc": [
+    "Show dialogue over the Matrix when the only extra task is refreshing objectives. Doors, security devices and scripted map events keep their normal camera behavior."
+  ],
+  "uiDoc": [
+    "Stay in the Matrix for conversations that refresh objectives, including mission file downloads. Doors, security devices and scripted map events keep their normal camera behavior."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MatrixConversations",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Keep conversations in the Matrix",
+      "doc": "Keep dialogue on the Matrix screen when the conversation also refreshes objectives."
+    }
+  ]
+}

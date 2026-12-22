@@ -35,11 +35,12 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `RewardCurve` | `RewardCurve.cs` | `rewardcurve.json` | Replaces the game's hardcoded baseline payment, XP and bonus step table, keyed on `PowerLevelUnscaled`. |
 | `StunClub` | `StunClub.cs` | `ckf.hardmode.cfg` only | Optional attack-scoped club change. Implementation, rollback and live checks: [Stun Club](../../docs/stunclub.md). |
 | `Difficulty` | `Plugin.cs` | `difficulty.json` | Widens the `Min`/`Max` bounds of the game's custom-difficulty sliders. It sets no values; the in-game sliders still do that. |
-| `EnemyAI` | `EnemyAI.cs`, `EnemyAI.ShotAlerts.cs`, `EnemyAlertPresentation.cs` | `ckf.hardmode.cfg` only | Guards can finish spotting a merc mid-turn and advance when they have no valid shot. [Surviving a shot from another NPC](../../docs/enemy-ai.md#when-one-npc-shoots-another) triggers a combat alarm request. The enemy hover shows **On Guard** with two pips at internal alarm level 2. |
+| `EnemyAI` | `EnemyAI.cs`, `EnemyAI.AttackAlerts.cs`, `EnemyAlertPresentation.cs` | `ckf.hardmode.cfg` only | Guards can finish spotting a merc mid-turn and advance when they have no valid shot. [Melee and ranged attacks by another NPC](../../docs/enemy-ai.md#when-one-npc-attacks-another) trigger a combat alarm request even on a miss. The enemy hover shows **On Guard** with two pips at internal alarm level 2. |
 | `EnemyPatrol` | `EnemyPatrol.cs` | `ckf.hardmode.cfg` only | Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint. |
 | `TeamBonuses` | `TeamBonuses.cs` | `ckf.hardmode.cfg` only | Apply team-wide Legwork and Stress Resistance bonuses. |
 | `MatrixLockdown` | `MatrixLockdown.cs` | `ckf.hardmode.cfg` only | Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room. |
 | `MatrixApCarryover` | `MatrixApCarryover.cs` | `ckf.hardmode.cfg` only | Keep AP from an active Matrix effect from raising the high-water mark used on jack-out. |
+| `MatrixConversations` | `MatrixConversations.cs` | `ckf.hardmode.cfg` only | Keep dialogue that refreshes objectives in the Matrix. Leave mixed queues with map actions to the game. |
 | `Pindrop` | `Pindrop.cs` | `ckf.hardmode.cfg` only | Also exclude Terminal Nodes and Network Endpoints from the Wireghost’s upgraded Pindrop. |
 | `WitnessReports` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Check who survived turn-end damage before guards report sightings. |
 | `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Clear pets' saved detection at mission start and let deployed pets recover on later turns. |
