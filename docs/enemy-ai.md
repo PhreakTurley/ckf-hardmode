@@ -100,6 +100,28 @@ saw them. [measured, `CoreRPG_v1.dll` `CharacterAlarmLevel` metadata,
 `AIEventsResponseDispatcher.RespondToEvent`, shipped locale
 `Character.AlertLevel.*`], [Trese Brothers on targeting Spotted mercs](https://steamcommunity.com/app/1021210/discussions/0/594015710347336058/).
 
+### When one NPC shoots another
+
+[measured, Steam build 27539754, `GameAssembly.dll`] After applying damage,
+`Fighter.AttackImpact` calls the surviving defender's `WasAttackedFrom` even
+on a miss. `AIController.WasAttackedFrom` branches on the attacker's
+`ICombatEntity.IsUnitPlayer()`. Only the player branch calls
+`AIEventsResponseDispatcher.CreateAttackedByEnemyEvent`, which requests
+`Aggro` (4) and reports the merc. With an AI attacker, an active
+`AIHeadHunterTactics` registers the attacker. Other guards go straight to
+`SynchronizeComponentsToModels` without a direct alarm request.
+`AIHeadHunterTactics.get_IsActive` checks `AIController.IsHeadHunter`.
+Hearing the shot and seeing an opponent are separate events.
+
+With **Enemy AI** enabled, `EnemyAI.ShotAlerts.cs` (`AfterShot`) requests
+`Aggro` through `AIController.IncreaseAlarmLevel` when another AI lands a
+non-melee weapon hit and the victim survives. It checks the roll for each
+target separately, including moving attacks, overwatch and countershots.
+The hook leaves targeting, merc detection and the Head Hunter response to
+the game. It skips misses, self-hits and units already at 4 or higher.
+The native alarm writer still refuses DeepSleep and handles group reactions
+and persistence [measured, `AIController.IncreaseAlarmLevel`, same build].
+
 ### Detection when a merc shoots at a guard
 
 [measured, `GameAssembly.dll`, Steam build 27096291] In the ordinary
