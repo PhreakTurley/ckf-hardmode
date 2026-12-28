@@ -43,7 +43,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `MatrixConversations` | `MatrixConversations.cs` | `ckf.hardmode.cfg` only | Keep dialogue that refreshes objectives in the Matrix. Leave mixed queues with map actions to the game. |
 | `Pindrop` | `Pindrop.cs` | `ckf.hardmode.cfg` only | Also exclude Terminal Nodes and Network Endpoints from the Wireghost’s upgraded Pindrop. |
 | `WitnessReports` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Check who survived turn-end damage before guards report sightings. |
-| `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Clear pets' saved detection at mission start and let deployed pets recover on later turns. |
+| `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Let deployed pets recover from being spotted on later turns. |
 
 `Fatigue` and `Elapse` are opt-in and write to the save. Back up your saves before enabling either.
 

@@ -1,5 +1,5 @@
 {
-  "summary": "Clear pets' saved detection at mission start and let deployed pets recover on later turns.",
+  "summary": "Let deployed pets recover from being spotted on later turns.",
   "subsystem": "PetRecovery",
   "title": "Pet Visibility",
   "targets": {
@@ -9,10 +9,10 @@
     "cfg": "Slices.PetRecovery"
   },
   "doc": [
-    "Clear saved detection for pets linked to the starting roster, including packed drones. Deployed pets can recover from being spotted on later turns."
+    "Re-enable the visibility check for deployed pets on later turns. The game handles detection at mission start."
   ],
   "uiDoc": [
-    "Clear pets' saved detection at mission start and let deployed pets recover on later turns."
+    "Let deployed pets recover from being spotted on later turns."
   ],
   "fields": [
     {
@@ -22,7 +22,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable Pet Visibility",
-      "doc": "Clear pets' saved detection at mission start and let deployed pets recover on later turns."
+      "doc": "Let deployed pets recover from being spotted on later turns."
     }
   ]
 }
