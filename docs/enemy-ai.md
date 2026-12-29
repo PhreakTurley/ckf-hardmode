@@ -553,8 +553,24 @@ remaining points. `AfterReadyToEnd` also lets the next visibility check
 run if turn completion would come first. The wait ends when sight is lost,
 the budget runs out or the slider's time to reach the outer edge plus one
 second for smoothing has elapsed. Full confirmation uses the normal
-sighting event and queues `Planning`. The turn-end check then lets that
-planning pass start using the existing points.
+sighting event and queues `Planning`.
+
+A corpse can also interrupt a patrol, chase or hunt. `EnemyAI.BeforeBodyCheck`
+records whether the guard was moving on its own turn. `BeforeTravelCompletion`
+protects the next planning pass only when the game accepts the discovery and
+switches the guard to `Planning`. The game still decides whether to stop and
+which event to pursue. [measured, `GameAssembly.dll`, Steam build 27737424,
+`AIController.CheckDeadBodiesVisible`, `AIEventsResponseDispatcher.CreateBodyFoundEvent`,
+`RespondToEvent` and `StopMoveAndRotate`]
+
+For either interruption, `AfterReadyToEnd` can defer turn completion while
+the guard has positive initiative, can move and has enough action or move
+points to spend. `BeforeInvestigateTalent` releases the hold as soon as the
+game starts planning, even if it chooses another action. Discovering a body
+preserves the guard's chance to replan after spotting a merc later that turn.
+The mod grants no extra points. A deferred body response writes
+`Deferred turn end until planning began after a mid-turn body discovery.`
+to the guard's turn log.
 
 `EnemyAI.BeforeReposition` requests the game's path-advance options when an
 ordinary guard is repositioning and the game's attack validator rejects

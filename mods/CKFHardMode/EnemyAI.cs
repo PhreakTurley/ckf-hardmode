@@ -17,9 +17,10 @@ namespace CKFHardMode
         private static object planning;
         private static int patrol, chasing, hunting, spottedLevel;
 
-        // The game has one active unit turn. Protect its first sighting-driven
-        // return to Planning. That protection expires as soon as Planning starts.
-        private static IntPtr pendingSighting;
+        // The game has one active unit turn. Protect a queued return to
+        // Planning only until the scheduler lets that planning pass begin.
+        private static IntPtr pendingPlanning;
+        private static bool planningForBody;
         private static IntPtr buildingSighting;
         private static double? confirmationDeadline;
         private static bool endDeferred, sightPlanningStarted;
@@ -83,9 +84,10 @@ namespace CKFHardMode
                 harmony.Patch(readyToEnd, postfix: Hook(nameof(AfterReadyToEnd)));
                 harmony.Patch(enterPlanning, prefix: Hook(nameof(BeforeInvestigateTalent)));
                 harmony.Patch(playersVisible, postfix: Hook(nameof(AfterPlayersVisible)));
-                harmony.Patch(deadBodiesVisible, postfix: Hook(nameof(BeforeTravelCompletion)));
+                harmony.Patch(deadBodiesVisible, prefix: Hook(nameof(BeforeBodyCheck)),
+                    postfix: Hook(nameof(BeforeTravelCompletion)));
                 replanEnabled = true;
-                Plugin.Log.LogInfo("EnemyAI: visual confirmation and turn-end deferral hooks installed.");
+                Plugin.Log.LogInfo("EnemyAI: merc sighting and body discovery replan hooks installed.");
             }
             catch (Exception e) { ReplanFailed(e); }
         }
@@ -127,7 +129,7 @@ namespace CKFHardMode
 
         private static void BeforeStartTurn()
         {
-            pendingSighting = IntPtr.Zero;
+            pendingPlanning = IntPtr.Zero;
             ClearBuildingSight();
             endDeferred = false;
             sightPlanningStarted = false;
@@ -141,7 +143,7 @@ namespace CKFHardMode
                 var ai = enemyOfDispatcher.GetValue(__instance);
                 if (IsActiveTurn(ai) && IsTravelState(ai)
                     && Convert.ToInt32(alarm.GetValue(ai)) >= spottedLevel)
-                    pendingSighting = (IntPtr)pointer.GetValue(ai);
+                    ProtectPlanning(ai, body: false);
             }
             catch (Exception e) { ReplanFailed(e); }
         }
@@ -149,7 +151,7 @@ namespace CKFHardMode
         private static void AfterReadyToEnd(object __instance, ref bool __result)
         {
             if (!replanEnabled || !__result
-                || (pendingSighting == IntPtr.Zero && buildingSighting == IntPtr.Zero)) return;
+                || (pendingPlanning == IntPtr.Zero && buildingSighting == IntPtr.Zero)) return;
             try
             {
                 if (!HasSpendableMovement(__instance)) return;
@@ -157,7 +159,7 @@ namespace CKFHardMode
                     && (!HasBuildingSight(__instance) || !CanWaitForConfirmation(__instance))) return;
 
                 // Update checks turn completion before it dispatches either the
-                // next visibility sample or the sighting-driven planning pass.
+                // next visibility sample or the queued planning pass.
                 endDeferred = true;
                 __result = false;
             }
@@ -187,11 +189,35 @@ namespace CKFHardMode
             catch (Exception e) { ReplanFailed(e); }
         }
 
-        private static void BeforeTravelCompletion(object __instance, ref bool __result)
+        // An accepted discovery can stop the mover and switch to Planning
+        // inside the check. Remember whether this guard was moving on entry.
+        private static void BeforeBodyCheck(object __instance, out bool __state)
         {
-            if (!replanEnabled || __result || buildingSighting == IntPtr.Zero) return;
+            __state = false;
+            if (!replanEnabled) return;
             try
             {
+                if (!IsActiveTurn(__instance) || !IsTravelState(__instance)) return;
+                var mover = unitMover.GetValue(__instance);
+                __state = mover != null && (bool)moverActive.GetValue(mover);
+            }
+            catch (Exception e) { ReplanFailed(e); }
+        }
+
+        private static void BeforeTravelCompletion(object __instance, bool __state, ref bool __result)
+        {
+            if (!replanEnabled) return;
+            try
+            {
+                // Only a native positive result can protect a body interruption.
+                // The sight-slider fallback below can also set the result to true.
+                if (__result)
+                {
+                    if (__state && Equals(activity.GetValue(__instance), planning))
+                        ProtectPlanning(__instance, body: true);
+                    return;
+                }
+                if (buildingSighting == IntPtr.Zero) return;
                 if (!HasBuildingSight(__instance) || !(bool)sightBuilding.GetValue(__instance)) return;
                 var mover = unitMover.GetValue(__instance);
                 if (mover == null || (bool)moverActive.GetValue(mover)
@@ -238,24 +264,34 @@ namespace CKFHardMode
             confirmationDeadline = null;
         }
 
-        // Update calls this inside Planning after checking the scheduler.
-        // Retire the sighting even if native planning started without a deferral.
+        private static void ProtectPlanning(object ai, bool body)
+        {
+            pendingPlanning = (IntPtr)pointer.GetValue(ai);
+            planningForBody = body;
+            ClearBuildingSight();
+        }
+
+        // Update also calls this in Chasing. Consume the request only in
+        // Planning, even if the game got there without a deferral.
         private static void BeforeInvestigateTalent(object __instance)
         {
             try
             {
                 if (!HasPendingPlanning(__instance)) return;
-                pendingSighting = IntPtr.Zero;
-                sightPlanningStarted = true;
+                pendingPlanning = IntPtr.Zero;
+                if (!planningForBody) sightPlanningStarted = true;
                 if (endDeferred)
-                    WriteTurnLog(__instance, "Deferred turn end until planning began after a mid-turn merc sighting.");
+                    WriteTurnLog(__instance, planningForBody
+                        ? "Deferred turn end until planning began after a mid-turn body discovery."
+                        : "Deferred turn end until planning began after a mid-turn merc sighting.");
+                endDeferred = false;
             }
             catch (Exception e) { ReplanFailed(e); }
         }
 
         private static bool HasPendingPlanning(object ai)
-            => replanEnabled && pendingSighting != IntPtr.Zero && IsActiveTurn(ai)
-                && pendingSighting == (IntPtr)pointer.GetValue(ai)
+            => replanEnabled && pendingPlanning != IntPtr.Zero && IsActiveTurn(ai)
+                && pendingPlanning == (IntPtr)pointer.GetValue(ai)
                 && Equals(activity.GetValue(ai), planning);
 
         private static void BeforeReposition(object __instance, object __0, ref bool __1, ref bool __4)

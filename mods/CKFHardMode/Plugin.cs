@@ -23,8 +23,8 @@
 //                 (rewardcurve.json)
 //   StunClub      optional attack-scoped club bonus (cfg switch only);
 //                 implementation and live checks in docs/stunclub.md
-//   EnemyAI       replan on mid-turn merc sightings and use nav-path pursuit
-//                 when a guard has no valid shot (cfg switch only)
+//   EnemyAI       replan after spotting a merc or discovering a body mid-move
+//                 and pursue targets when a guard has no valid shot (cfg switch only)
 //   Difficulty    widen the custom-difficulty sliders past their stock
 //                 bounds so values are set on the in-game sliders
 //                 (difficulty.json)
