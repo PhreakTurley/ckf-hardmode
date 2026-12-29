@@ -106,6 +106,10 @@ SuperChrome = false
 TeamBonuses = true
 
 # Setting type: Boolean
+# Default value: false
+WarningCones = false
+
+# Setting type: Boolean
 # Default value: true
 WitnessReports = true
 

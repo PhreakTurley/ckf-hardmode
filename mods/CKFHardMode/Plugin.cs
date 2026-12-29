@@ -394,6 +394,7 @@ namespace CKFHardMode
             InitFeature("MobileSupport", MobileSupport.Init);
             InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
             InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);
+            InitFeature("WarningCones", WarningCones.Init);
 
             // ---- "difficulty" ------------------------------------------------
             //
