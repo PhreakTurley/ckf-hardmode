@@ -52,6 +52,7 @@
 !/scripts/install_enemy_difficulty.py
 !/scripts/test_enemy_difficulty.py
 !/scripts/build_hire_everyone.py
+!/scripts/build_street_military.py
 !/scripts/hire_backstories.py
 !/scripts/hire_backstory_copy.py
 
