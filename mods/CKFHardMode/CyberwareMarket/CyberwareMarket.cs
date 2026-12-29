@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RPG.Core;
@@ -14,13 +13,12 @@ using Slot = RPG.Core.Constants.ImplantSlot;
 using Items = Il2CppSystem.Collections.Generic.List<ICommerceItem>;
 using Kind = CommerceItemType;
 
-namespace CKFCyberwareMarket;
+namespace CKFHardMode;
 
-[BepInPlugin(Id, "CKF Cyberware Market", "0.1.0")]
-public sealed partial class Plugin : BasePlugin
+internal static partial class CyberwareMarket
 {
     private const string Id = "ckf.cyberwaremarket";
-    private static ManualLogSource log;
+    private static ManualLogSource log => Plugin.Log;
     private static Bookmarks bookmarks;
     private static View_Inventory market;
     private static bool browsing;
@@ -35,54 +33,45 @@ public sealed partial class Plugin : BasePlugin
         if (warnings.Add(operation)) log.LogWarning($"{operation}: {e}");
     }
 
-    public override void Load()
+    internal static void Init(Harmony harmony)
     {
-        log = Log;
         try { bookmarks = new Bookmarks(Path.Combine(Paths.ConfigPath, Id + ".bookmarks.json")); }
         catch (Exception e) { Warn("Local bookmarks disabled. Could not read the bookmark file", e); }
 
-        var harmony = new Harmony(Id);
         void Hook<T>(string method, string before = null, string after = null, string cleanup = null)
         {
-            HarmonyMethod Patch(string name) => name == null ? null : new HarmonyMethod(typeof(Plugin), name);
+            HarmonyMethod Patch(string name) => name == null ? null : new HarmonyMethod(typeof(CyberwareMarket), name);
             harmony.Patch(AccessTools.Method(typeof(T), method)
                 ?? throw new MissingMethodException(typeof(T).Name, method), Patch(before), Patch(after),
                 finalizer: Patch(cleanup));
         }
 
-        try
-        {
-            // Install the action guards before making the new category reachable.
-            Hook<View_Inventory>(nameof(View_Inventory.CanBuy), nameof(BlockAction));
-            Hook<View_Inventory>(nameof(View_Inventory.CanImplant), nameof(BlockAction));
-            Hook<View_Inventory>(nameof(View_Inventory.OnBuyItemClicked), nameof(AllowTransaction));
-            Hook<View_Inventory>(nameof(View_Inventory.OnImplantClicked), nameof(AllowTransaction));
-            Hook<View_Inventory>(nameof(View_Inventory.CanSetBookmark), nameof(CanBookmark));
-            Hook<View_Inventory>(nameof(View_Inventory.OnBookmarkItemClicked), nameof(CycleBookmark));
-            Hook<View_Inventory>(nameof(View_Inventory.RefreshActionButtons), after: nameof(RefreshActions));
-            Hook<View_Inventory>(nameof(View_Inventory.ShowMarket), nameof(SelectCategory), cleanup: nameof(EndQuery));
-            Hook<View_Inventory>(nameof(View_Inventory.RefreshMarketItemsData), nameof(BeginQuery), cleanup: nameof(EndQuery));
-            harmony.Patch(AccessTools.Method(typeof(MarketInventoryDataManager), nameof(MarketInventoryDataManager.GetMarketItems)),
-                postfix: new HarmonyMethod(typeof(Plugin), nameof(CollectOffers)));
-            Hook<UI.Safehouse2.Roster.InventoryFilters.BaseFilter>(
-                nameof(UI.Safehouse2.Roster.InventoryFilters.BaseFilter.IsAllowShowBookmarkFilter), nameof(UseLocalBookmarks));
-            Hook<View_InventoryFilter>(nameof(View_InventoryFilter.CreateMarketFilterForType), after: nameof(BuildFilters));
-            Hook<View_InventoryFilter>(nameof(View_InventoryFilter.PassFilter), after: nameof(FilterOffer));
-            Hook<View_InventoryFilter>(nameof(View_InventoryFilter.CollectQuickFilterEntries), after: nameof(QuickFilters));
-            Hook<STEInventoryItemView>(nameof(STEInventoryItemView.UpdateItemInfo), after: nameof(PaintRow));
-            Hook<STEInventoryItemView>(nameof(STEInventoryItemView.UpdateBookmark), after: nameof(PaintBookmark));
-            Hook<STEItemInventoryDescriptionView>(nameof(STEItemInventoryDescriptionView.ShowItemDescription), after: nameof(PaintDetails));
-            Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.OnEnable), nameof(Open));
-            Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.OnDisable), nameof(Close));
-            Hook<View_MarketCategoryMenu>(nameof(View_MarketCategoryMenu.Awake), nameof(PrepareMenu));
-            Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.Awake), nameof(PrepareScreen));
-            Log.LogInfo("Cyberware Market hooks installed.");
-        }
-        catch (Exception e)
-        {
-            harmony.UnpatchSelf();
-            Log.LogError($"Cyberware Market disabled: {e}");
-        }
+        // Install the action guards before making the new category reachable.
+        Hook<View_Inventory>(nameof(View_Inventory.CanBuy), nameof(BlockAction));
+        Hook<View_Inventory>(nameof(View_Inventory.CanImplant), nameof(BlockAction));
+        Hook<View_Inventory>(nameof(View_Inventory.OnBuyItemClicked), nameof(OpenClinic));
+        Hook<Screen_CyberClinic>(nameof(Screen_CyberClinic.OnEnable), after: nameof(ClinicOpened));
+        Hook<View_Inventory>(nameof(View_Inventory.OnImplantClicked), nameof(AllowTransaction));
+        Hook<View_Inventory>(nameof(View_Inventory.CanSetBookmark), nameof(CanBookmark));
+        Hook<View_Inventory>(nameof(View_Inventory.OnBookmarkItemClicked), nameof(CycleBookmark));
+        Hook<View_Inventory>(nameof(View_Inventory.RefreshActionButtons), after: nameof(RefreshActions));
+        Hook<View_Inventory>(nameof(View_Inventory.ShowMarket), nameof(SelectCategory), cleanup: nameof(EndQuery));
+        Hook<View_Inventory>(nameof(View_Inventory.RefreshMarketItemsData), nameof(BeginQuery), cleanup: nameof(EndQuery));
+        harmony.Patch(AccessTools.Method(typeof(MarketInventoryDataManager), nameof(MarketInventoryDataManager.GetMarketItems)),
+            postfix: new HarmonyMethod(typeof(CyberwareMarket), nameof(CollectOffers)));
+        Hook<UI.Safehouse2.Roster.InventoryFilters.BaseFilter>(
+            nameof(UI.Safehouse2.Roster.InventoryFilters.BaseFilter.IsAllowShowBookmarkFilter), nameof(UseLocalBookmarks));
+        Hook<View_InventoryFilter>(nameof(View_InventoryFilter.CreateMarketFilterForType), after: nameof(BuildFilters));
+        Hook<View_InventoryFilter>(nameof(View_InventoryFilter.PassFilter), after: nameof(FilterOffer));
+        Hook<View_InventoryFilter>(nameof(View_InventoryFilter.CollectQuickFilterEntries), after: nameof(QuickFilters));
+        Hook<STEInventoryItemView>(nameof(STEInventoryItemView.UpdateItemInfo), after: nameof(PaintRow));
+        Hook<STEInventoryItemView>(nameof(STEInventoryItemView.UpdateBookmark), after: nameof(PaintBookmark));
+        Hook<STEItemInventoryDescriptionView>(nameof(STEItemInventoryDescriptionView.ShowItemDescription), after: nameof(PaintDetails));
+        Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.OnEnable), nameof(Open));
+        Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.OnDisable), nameof(Close));
+        Hook<View_MarketCategoryMenu>(nameof(View_MarketCategoryMenu.Awake), nameof(PrepareMenu));
+        Hook<Screen_SuperMarket>(nameof(Screen_SuperMarket.Awake), nameof(PrepareScreen));
+        log.LogInfo("Cyberware Market hooks installed.");
     }
 
     // The inventory and cold storage screens also have View_MarketCategoryMenu.
@@ -116,7 +105,7 @@ public sealed partial class Plugin : BasePlugin
         tabs[existing.Length] = new MarketTabModel
         {
             Name = "Headers.Cybernetics", CommerceType = Kind.Cybernetic,
-            IconPath = SpritePath.DefaultImplantImage, ActiveCategory = true
+            IconPath = CategoryIcon, ActiveCategory = true
         };
         menu.tabsInfo = tabs;
         log.LogInfo("Added Cybernetics to the Market category menu.");
@@ -130,7 +119,13 @@ public sealed partial class Plugin : BasePlugin
         filters = null;
         campaign = null;
         slots.Clear();
-        try { campaign = GameManager.In?.GameData?.GameKey; }
+        try
+        {
+            var safehouse = SaveManager.In;
+            campaign = safehouse?.GameData?.GameKey;
+            if (string.IsNullOrWhiteSpace(campaign)) campaign = safehouse?.Dac?.CoreGameData?.GameKey;
+            if (string.IsNullOrWhiteSpace(campaign)) campaign = GameManager.In?.GameData?.GameKey;
+        }
         catch (Exception e) { Warn("Reading campaign key", e); }
 
         foreach (Slot slot in Enum.GetValues<Slot>())
@@ -139,19 +134,18 @@ public sealed partial class Plugin : BasePlugin
             {
                 if (!ImplantModel.IsHumanImplantSlotType((long)slot)) continue;
                 slots.Add(slot);
-                var path = SpritePath.GetImplantSlotPath(slot);
-                var cache = CacheManager.In;
-                if (!string.IsNullOrEmpty(path) && cache != null && !cache.CheckSpriteCache(path)
-                    && !cache.IsSpriteLoadInProgress(path))
-                    cache.LoadSprite(path, CacheManager.CacheTagType.Safehouse);
+                Preload(SpritePath.GetImplantSlotPath(slot));
             }
             catch (Exception e) { Warn($"Preparing {slot} filter or icon", e); }
         }
+        StartIcons(__instance);
     }
 
     private static void Close(Screen_SuperMarket __instance)
     {
         if (market?.Pointer != __instance.inventoryView?.Pointer) return;
+        LeaveCategory();
+        StopIcons();
         market = null;
         browsing = false;
         querying = false;
@@ -163,6 +157,7 @@ public sealed partial class Plugin : BasePlugin
     {
         if (__instance.Pointer == market?.Pointer)
         {
+            if (browsing && __0 != Kind.Cybernetic) LeaveCategory();
             browsing = __0 == Kind.Cybernetic;
             filters = null;
         }
@@ -204,13 +199,18 @@ public sealed partial class Plugin : BasePlugin
     private static long SlotId(GameCharacterImplantModel row) =>
         row.ImplantData?.ImplantSlot ?? row.ImplantSlot;
 
+    private readonly record struct OfferKey(long Implant, long Service, long Seller);
+
+    private static OfferKey KeyOf(GameCharacterImplantModel row) =>
+        new(DataId(row), row.CommerceItemServiceOptionId, row.ImplantData?.SoldByContactId ?? 0);
+
     // Keep the game's populated commerce rows, including its prices and sellers.
     // Query each slot too, since an unqualified request need not cover all slots.
     private static void CollectOffers(IManager __0, Kind __1, long __2, long __3, Items __result)
     {
         if (!querying || !browsing || __1 != Kind.Cybernetic || __2 != 0 || __result == null) return;
         queried = true;
-        var seen = new HashSet<(long Implant, long Service, long Seller)>();
+        var seen = new HashSet<OfferKey>();
         int failures = 0;
         void Include(Items items, bool append)
         {
@@ -219,8 +219,7 @@ public sealed partial class Plugin : BasePlugin
                 var item = items[i];
                 var row = Implant(item);
                 if (row == null) { failures++; continue; }
-                var key = (DataId(row), row.CommerceItemServiceOptionId, row.ImplantData?.SoldByContactId ?? 0);
-                if (seen.Add(key) && append) __result.Add(item);
+                if (seen.Add(KeyOf(row)) && append) __result.Add(item);
             }
         }
 
@@ -262,19 +261,4 @@ public sealed partial class Plugin : BasePlugin
             PaintIcon(__instance.itemImage, __1);
     }
 
-    private static void PaintIcon(STEItemImage image, ICommerceItem item)
-    {
-        try
-        {
-            var row = Implant(item);
-            if (row == null || image?.itemImage == null) return;
-            string path = SpritePath.GetImplantSlotPath((Slot)SlotId(row));
-            var cache = CacheManager.In;
-            // Leave the stock chip untouched unless the replacement is ready.
-            if (string.IsNullOrEmpty(path) || cache == null || !cache.CheckSpriteCache(path)) return;
-            var sprite = cache.GetSprite(path);
-            if (sprite != null) image.itemImage.sprite = sprite;
-        }
-        catch (Exception e) { Warn("Displaying implant slot icon", e); }
-    }
 }

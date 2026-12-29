@@ -9,9 +9,9 @@ using UI.Safehouse2.Roster.Filters;
 using UI.Safehouse2.Roster.InventoryFilters;
 using Entries = Il2CppSystem.Collections.Generic.List<RPG.UI.Widgets.Filters.QuickFilterEntry>;
 
-namespace CKFCyberwareMarket;
+namespace CKFHardMode;
 
-public sealed partial class Plugin
+internal static partial class CyberwareMarket
 {
     private sealed class FilterGroups
     {
@@ -165,7 +165,17 @@ public sealed partial class Plugin
         if (!IsBrowser(__instance)) return;
         try
         {
-            __instance.buyButtonGlyph?.SetActive(false);
+            var action = __instance.buyButtonGlyph;
+            if (action != null)
+            {
+                bool selected = Implant(__instance.selectedItemModel?.Item) != null;
+                action.SetActive(selected);
+                if (selected)
+                {
+                    action.SetActionLabel("Open in Cyber Clinic");
+                    action.SetButtonInteractable(true);
+                }
+            }
             __instance.implantButtonGlyph?.SetActive(false);
             bool enabled = false;
             CanBookmark(__instance, ref enabled);

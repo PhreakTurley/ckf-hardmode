@@ -11,6 +11,9 @@
   "doc": [
     "Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints."
   ],
+  "uiDoc": [
+    "Hide Upgrade Ready on Alarm Malfunction and Precomputed Aimpoints."
+  ],
   "fields": [
     {
       "path": "Slices.FieldOpsUpgradeBadges",

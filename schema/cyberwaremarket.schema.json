@@ -1,0 +1,23 @@
+{
+  "summary": "Browse cyberware offers in the Market and open the Cyber Clinic.",
+  "subsystem": "CyberwareMarket",
+  "title": "Cyberware Market",
+  "targets": { "cfg": "ckf.hardmode.cfg" },
+  "enable": { "cfg": "Slices.CyberwareMarket" },
+  "doc": [
+    "Open Market → Cybernetics to filter offers by implant slot or bookmark. Cycle the bookmark action to change colors or clear a mark. Deselect Unmarked to see favorites only. Hard Mode stores favorites by campaign in `BepInEx/config/ckf.cyberwaremarket.bookmarks.json`.",
+    "Open in Cyber Clinic takes the selected offer to the current crew member's clinic. The clinic handles eligibility, purchase and installation."
+  ],
+  "uiDoc": ["Browse cyberware by slot, bookmark offers and open the Cyber Clinic from the Market."],
+  "fields": [
+    {
+      "path": "Slices.CyberwareMarket",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Show Cyberware in the Market",
+      "doc": "Add the Cybernetics tab and the Open in Cyber Clinic action to the Market."
+    }
+  ]
+}

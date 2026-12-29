@@ -385,6 +385,7 @@ namespace CKFHardMode
             InitFeature("EnemyPatrol", EnemyPatrol.Init);
             InitFeature("TeamBonuses", TeamBonuses.Init);
             InitFeature("FieldOpsUpgradeBadges", FieldOpsUpgradeBadges.Init);
+            InitFeature("CyberwareMarket", CyberwareMarket.Init);
             InitFeature("MatrixLockdown", MatrixLockdown.Init);
             InitFeature("MatrixApCarryover", MatrixApCarryover.Init);
             InitFeature("MatrixConversations", MatrixConversations.Init);

@@ -39,7 +39,7 @@ class NavigationTests(unittest.TestCase):
         declared = {field['path']: field['default'] for schema in schemas
                     if not schema.get('retiredGate') for field in schema['fields']
                     if field['in'] == 'cfg'}
-        enabled = {'General.Enabled', 'Slices.Difficulty', 'Slices.EnemyAI',
+        enabled = {'General.Enabled', 'Slices.CyberwareMarket', 'Slices.Difficulty', 'Slices.EnemyAI',
                    'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
                    'Slices.MatrixApCarryover', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
@@ -78,6 +78,12 @@ class NavigationTests(unittest.TestCase):
                                   expect=current['fingerprints'])
             self.assertTrue(result['ok'], result)
             before[cfg] = before[cfg].replace(b'MatrixConversations = true', b'MatrixConversations = false')
+            self.assertEqual(snapshot(), before)
+            current = app.api_model(editor=True)
+            result = app.api_save({'cfg': {'Slices.CyberwareMarket': {'value': False}}},
+                                  expect=current['fingerprints'])
+            self.assertTrue(result['ok'], result)
+            before[cfg] = before[cfg].replace(b'CyberwareMarket = true', b'CyberwareMarket = false')
             self.assertEqual(snapshot(), before)
 
     def test_partition_preserves_every_record_and_its_metadata(self):
@@ -148,6 +154,11 @@ setTimeout(function () {
   const features=()=>$('#panel').find(n=>!!n.attrs['data-feature']);
   const feature=k=>features().find(n=>n.attrs['data-feature']===k).find(n=>n.tagName==='INPUT')[0];
   ck('all individual features are on the master page',features().length===MODEL.schemas.filter(s=>s.enable && s.enable.cfg!==MODEL.masterKey && !s.subsystem.endsWith('Fixture')).length);
+  const market=feature('CyberwareMarket').checked;
+  feature('CyberwareMarket').checked=!market;feature('CyberwareMarket').fire('change');
+  ck('Cyberware Market toggles independently',feature('CyberwareMarket').checked!==market
+     && dirtyPaths().join()==='Slices.CyberwareMarket');
+  feature('CyberwareMarket').checked=market;feature('CyberwareMarket').fire('change');
   const conversations=feature('MatrixConversations').checked;
   feature('MatrixConversations').checked=!conversations;feature('MatrixConversations').fire('change');
   ck('Matrix conversations toggle independently',feature('MatrixConversations').checked!==conversations

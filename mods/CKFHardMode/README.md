@@ -38,6 +38,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `EnemyAI` | `EnemyAI.cs`, `EnemyAI.AttackAlerts.cs`, `EnemyAlertPresentation.cs` | `ckf.hardmode.cfg` only | Guards can finish spotting a merc mid-turn and advance when they have no valid shot. [Melee and ranged attacks by another NPC](../../docs/enemy-ai.md#when-one-npc-attacks-another) trigger a combat alarm request even on a miss. The enemy hover shows **On Guard** with two pips at internal alarm level 2. |
 | `EnemyPatrol` | `EnemyPatrol.cs` | `ckf.hardmode.cfg` only | Apply current movement modifiers to patrols and show the next leg in Lookahead and Anticipation when a guard reaches a waypoint. |
 | `TeamBonuses` | `TeamBonuses.cs` | `ckf.hardmode.cfg` only | Apply team-wide Legwork and Stress Resistance bonuses. |
+| `CyberwareMarket` | `CyberwareMarket/` | `ckf.hardmode.cfg` only | Browse implants in the Market and open the Cyber Clinic. Remove the old standalone `CKFCyberwareMarket.dll` from `BepInEx/plugins` when upgrading. |
 | `MatrixLockdown` | `MatrixLockdown.cs` | `ckf.hardmode.cfg` only | Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room. |
 | `MatrixApCarryover` | `MatrixApCarryover.cs` | `ckf.hardmode.cfg` only | Keep AP from an active Matrix effect from raising the high-water mark used on jack-out. |
 | `MatrixConversations` | `MatrixConversations.cs` | `ckf.hardmode.cfg` only | Keep dialogue that refreshes objectives in the Matrix. Leave mixed queues with map actions to the game. |

@@ -11,6 +11,10 @@ Enabled = true
 
 # Setting type: Boolean
 # Default value: true
+CyberwareMarket = true
+
+# Setting type: Boolean
+# Default value: true
 Difficulty = true
 
 # Setting type: Boolean

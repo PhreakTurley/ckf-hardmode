@@ -23,9 +23,6 @@
 !/mods/CKFHardMode/
 /mods/CKFHardMode/bin/
 /mods/CKFHardMode/obj/
-!/mods/CKFCyberwareMarket/
-/mods/CKFCyberwareMarket/**/bin/
-/mods/CKFCyberwareMarket/**/obj/
 
 # templates rendered into the player zip
 !/release/

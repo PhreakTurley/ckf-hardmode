@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
-namespace CKFCyberwareMarket;
+namespace CKFHardMode;
 
 // This file contains only ImplantModel.ImplantTypeId keys, grouped by campaign.
 internal sealed class Bookmarks

@@ -269,7 +269,7 @@ SECTION_GROUPS = [
     {'id': 'fixes', 'title': 'Bug Fixes',
      'sections': ['TeamBonuses', 'MatrixLockdown', 'MatrixApCarryover', 'MatrixConversations', 'Pindrop',
                   'WitnessReports', 'PetRecovery', 'FieldOpsUpgradeBadges', 'MobileSupport']},
-    {'id': 'crew', 'title': 'Crew and Stress', 'sections': ['Fatigue', 'LimitBreakTraits']},
+    {'id': 'crew', 'title': 'Crew and Stress', 'sections': ['CyberwareMarket', 'Fatigue', 'LimitBreakTraits']},
     {'id': 'missions', 'title': 'Missions and Rewards', 'sections': [
         'Elapse', 'PowerLevel', 'MatrixPowerBadge', 'MissionRewards',
         {'id': 'mission-pay', 'title': 'What a Mission Pays',
@@ -10701,7 +10701,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
     # schemas (cfg gates, json fields and rulemodel's `"in": "reference"`
     # field). It changes only when a schema gains or loses a documented field,
     # and then this literal moves with it.
-    expected_docs = 105
+    expected_docs = 106
     t.check('all %d documented fields are included in the help check' % expected_docs,
             len(all_docs) == expected_docs, 'found %d' % len(all_docs))
     emptied, unbalanced, mangled, changed = [], [], [], []
@@ -10778,6 +10778,9 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
 
         appn = App({'gameDir': '', 'configDirOverride': cdn, 'stripReadme': False}, 'x', static_source=False)
         mn = appn.api_model()
+        # This fixture disables the static catalog. Read the saved roster
+        # directly so both no-op submissions still exercise its writer.
+        mn['hireEveryone']['document'] = build_hire_everyone.load(cdn)
         # `owned` includes the lever sheets, and the no-op edit set reaches
         # them too -- every lever cell sent back at the value it already holds.
         _noop = _edits_for(appn.schemas, mn)
@@ -10796,7 +10799,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
                         | set(_noop.get('overlays') or {})),
                  sorted(set(owned) - set(mirrors))))
         h0 = _hashes(cdn, owned)
-        rn = appn.api_save(_edits_for(appn.schemas, mn))
+        rn = appn.api_save(_noop)
         h1 = _hashes(cdn, owned)
         settled = sorted(rn.get('written') or [])
         moved1 = sorted(k for k in owned if h0[k] != h1[k])
@@ -10845,6 +10848,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
         appn2 = App({'gameDir': '', 'configDirOverride': cdn,
                      'stripReadme': False}, 'x', static_source=False)
         mn2 = appn2.api_model()
+        mn2['hireEveryone']['document'] = build_hire_everyone.load(cdn)
         h2 = _hashes(cdn, owned)
         rn2 = appn2.api_save(_edits_for(appn2.schemas, mn2))
         h3 = _hashes(cdn, owned)
@@ -13460,6 +13464,18 @@ setTimeout(function () {
   let clickable = 0, notInFile = 0, linkedChecked = 0;
   for (const s of gatedAll) {
     const g = gateOf(s);
+    // Exercise each switch in a state where it can move independently.
+    // The dependency tests below separately exercise refused clicks.
+    const dependents = [];
+    if (g.in === 'cfg' && reqOn(g.path)) {
+      for (const rule of requiresGroups()) {
+        if (!rule.needs.includes(g.path) || !reqOn(rule.dep)) continue;
+        const dep = reqSlot(rule.dep);
+        dependents.push([dep, dep.present, dep.value]);
+        dep.present = true;
+        dep.value = false;
+      }
+    }
     const si = FIXTURE.sections.findIndex(function (sec) { return sec.subsystems.indexOf(s.subsystem) >= 0; });
     select(si);
     const unit = unitOf(s);
@@ -13513,6 +13529,10 @@ setTimeout(function () {
     boxes[0].fire('change');
     ck(s.subsystem + ': the click lands on its own gate',
        !!slotOf(s, gateOf(s)).value === want, slotOf(s, gateOf(s)));
+    for (const [dep, present, value] of dependents) {
+      dep.present = present;
+      dep.value = value;
+    }
     // The key an invariant names: the bare cfg key, or file#section.path.
     const gkey = g.in === 'cfg' ? g.path : unit + '.' + g.path;
     const grp = (FIXTURE.schemas.reduce(function (acc, sc) {

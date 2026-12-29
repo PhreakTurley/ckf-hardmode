@@ -11,6 +11,9 @@
   "doc": [
     "Apply AP gained from active Matrix effects without raising the AP high-water mark. Keeps the stock jack-out calculation and its 1 AP minimum cost."
   ],
+  "uiDoc": [
+    "Keep active Matrix AP gains from reducing physical AP on jack-out."
+  ],
   "fields": [
     {
       "path": "Slices.MatrixApCarryover",
