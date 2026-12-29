@@ -1,14 +1,14 @@
 {
-  "summary": "Mark enemy sight and overwatch warnings at walkable heights.",
+  "summary": "Redraw enemy sight and overwatch cones on walkable surfaces at each elevation.",
   "subsystem": "WarningCones",
   "title": "Enemy Warning Cones",
   "targets": { "cfg": "ckf.hardmode.cfg" },
   "enable": { "cfg": "Slices.WarningCones" },
   "doc": [
-    "During movement planning, look for amber diamonds for sight and red crosses for overwatch on visible enemy cones. Each mark shows a point warning for the selected character. Samples refresh over several frames. Gaps do not guarantee a safe route. Check the movement preview before committing."
+    "During movement planning, replace the visible enemy cone fill with the area where the selected character would get a point warning. The original cone stays visible while the first check runs. Edges are approximate, especially on narrow ledges. Check the movement preview before committing."
   ],
   "uiDoc": [
-    "Amber diamonds mark sight warnings and red crosses mark overwatch warnings. Gaps between samples may still be dangerous."
+    "Redraw the colored areas for the selected character and movement mode. The display can take several frames to refresh."
   ],
   "fields": [
     {
@@ -17,8 +17,8 @@
       "type": "bool",
       "default": false,
       "ui": "form",
-      "label": "Show warning samples on enemy cones",
-      "doc": "Sample walkable surfaces at different heights. Keep the original cones and movement warnings."
+      "label": "Redraw enemy warning cones",
+      "doc": "Use the movement warning checks to shape the sight and overwatch cones on each floor."
     }
   ]
 }
