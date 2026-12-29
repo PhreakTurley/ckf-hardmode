@@ -81,6 +81,98 @@ class HireEveryoneTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'replay backstory setup'):
                 hire.verify_policy(db)
 
+    def test_reload_repairs_only_a_distinct_unlinked_contact(self):
+        # Exercise the exported predicates on synthetic eligible contacts.
+        # The game resolves +PCP_... to the merc's PID at runtime.
+        _, rows, _ = hire.build(hire.DEFAULT_DB)
+        groups = hire.hire_backstories.groups(rows['Block'])
+        conditions = hire.hire_backstories.groups(rows['BlockCondition'])
+        matches = {r['GroupId']: r for r in rows['StoryMatch']}
+        reload, = groups['B_Reload_RepairContacts_HireEveryone']
+        entry = groups[reload['EventId']]
+        self.assertEqual(len(entry), 20)
+        self.assertFalse(any(r['TagReq1'] == 'PersonID_NPC_Wendigo' for r in matches.values()
+                             if r['GroupId'].startswith('Match_Repair_')))
+        for cid, identity, rel in [(5002, 'PersonID_NPC_Potato', 'RelTag_Protective'),
+                                   (5003, 'PersonID_NPC_Mongrel', 'RelTag_Trusts')]:
+            cast, = [r for r in entry if r['EventId'] == f'B_Repair_{cid}_HireEveryone']
+            self.assertEqual(cast['PreState1'], 'HAS_Hub_14_Hired_HireEveryone')
+            self.assertEqual(cast['EventType'], 'GroupFirst')
+            branches = groups[cast['EventId']]
+            single = {identity}
+            linked = {identity, rel + '+PCP_Emille'}
+
+            def run(contacts, roster=True):
+                reserved = {}
+
+                def has(tags, tag):
+                    return tag in tags or any(t.partition('+')[0] == tag for t in tags)
+
+                def eligible(name):
+                    match = matches[name]
+                    return [i for i, tags in enumerate(contacts) if i not in reserved.values()
+                            and all(not match[k] or has(tags, match[k]) for k in ('TagReq1', 'TagReq2', 'TagReq3'))
+                            and not any(has(tags, match[k]) for k in ('TagNot1', 'TagNot2', 'TagNot3'))]
+
+                def passes(block):
+                    for check in conditions[block['PreConditionGroup']]:
+                        kind, actor, key = check['ConditionType'], check['ActorId'], check['ConditionKey']
+                        if kind == 'HasCharacter':
+                            if not roster or actor != 'PCP_Emille':
+                                return False
+                        elif kind == 'StoryMatch':
+                            if bool(eligible(key)) == (check['ConditionValue'] == -1):
+                                return False
+                        else:
+                            self.assertEqual(kind, 'Tag')
+                            found = actor in reserved and has(contacts[reserved[actor]], key)
+                            if found != (check['OptionId'] == 1):
+                                return False
+                    return True
+
+                if not passes(cast):
+                    return contacts
+                action, = conditions[cast['PostConditionGroup']]
+                name = action['ConditionKey']
+                reserved[matches[name]['ActorId']] = eligible(name)[0]
+                choice = next(b for b in branches if passes(b))
+                action, = conditions[choice['PostConditionGroup']]
+                target = reserved.pop(action['ActorId'])
+                if action['ConditionType'] == 'Purge':
+                    return contacts[:target] + contacts[target+1:]
+                self.assertEqual((action['ConditionType'], action['OptionId']), ('TempStoryId', -1))
+                return contacts
+
+            for pair in ([single, linked], [linked, single]):
+                self.assertEqual(run(pair), [linked])
+                self.assertEqual(run(run(pair)), [linked])
+                self.assertEqual(run(pair, roster=False), pair)
+            for case in ([], [single], [linked], [single, single], [linked, linked], [single, linked, single],
+                         [single, {identity, rel + '+PCP_Aaron'}], [linked, {'PersonID_NPC_Other'}],
+                         [linked, {identity, 'RelTag_Owed+PCP_Aaron'}], [linked, {identity, 'Mem_BSCI_HatesMATS'}]):
+                self.assertEqual(run(case), case)
+
+    def test_unsafe_repair_export_is_refused(self):
+        source, _, _ = hire.build(hire.DEFAULT_DB)
+        with hire.StaticData() as original, closing(sqlite3.connect(':memory:')) as db:
+            original.connection.backup(db)
+            db.executescript('\n'.join(source['RawSQL']))
+            db.row_factory = sqlite3.Row
+            for edit in (
+                "UPDATE StoryMatch SET TagReq2='' WHERE GroupId='Match_Repair_5002_Keep_HireEveryone'",
+                "UPDATE StoryMatch SET TypeLimit=1 WHERE GroupId='Match_Repair_5002_Loose_HireEveryone'",
+                "UPDATE Block SET PreState1='' WHERE EventId='B_Repair_5002_HireEveryone'",
+                "UPDATE Block SET Id=99999999 WHERE PostConditionGroup='Post_Repair_5002_Purge_HireEveryone'",
+                "UPDATE BlockCondition SET ActorId='NCP_Potato' WHERE GroupId='Post_Repair_5002_Purge_HireEveryone'",
+                "DELETE FROM BlockCondition WHERE GroupId='Pre_Repair_5002_Purge_HireEveryone' AND ConditionValue=-1",
+                "DELETE FROM BlockCondition WHERE GroupId='Post_Repair_5002_Release_HireEveryone'",
+            ):
+                with self.subTest(edit=edit):
+                    self.assertEqual(db.execute(edit).rowcount, 1)
+                    with self.assertRaisesRegex(ValueError, 'contact repair'):
+                        hire.verify_policy(db)
+                    db.rollback()
+
     def test_new_hub_entry_is_visible_and_marked_for_review(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

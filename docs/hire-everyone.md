@@ -186,6 +186,39 @@ Faces and the player's Cyber Knight are outside the authored recruitment scope.
 The four unfinished native Hub entries gated by `Pre_AlwaysFail` are outside the
 available roster and are not enabled by this mod.
 
+## Repairing duplicate Hub contacts in existing campaigns
+
+`scripts/build_hire_everyone.py:emit_duplicate_repair` adds a reload check
+for the contact pairs in `HUB_CONTACTS`. It requires the mod's saved Hub
+hire flag and the merc on the roster. Changing the editor's selection later
+doesn't disable repairs for past hires. Wendigo is excluded because two
+shipped backstories share the identity described above.
+
+For each pair, a read-only story match checks for a keeper with the contact
+identity and the expected relationship to the merc. A separate match assigns
+a temporary role to a candidate with the same identity. Before using `Purge`,
+the repair rechecks that role's identity, the keeper's presence and the
+absence of another eligible candidate. Any shipped `RelTag_*` or `Mem_*` tag
+on the candidate vetoes removal. The fallback clears the temporary role.
+The repair never targets a permanent actor for deletion or transfers progress
+between contacts. Back up the campaign before testing.
+
+[measured] Both matches use the template's status and the game's eligibility
+filters, including an empty temporary role and contact readiness. An
+ineligible copy can be skipped until a later reload. The game expands the
+merc actor in a qualified tag to a player ID. The tag comparison accepts an
+empty actor on either side. See shipped `GameAssembly.dll`,
+`GameDb.ReadGameContactsStoryEligible` at RVAs `0xBA1086–0xBA109A` and
+`0xBA1722–0xBA1890`, `GameDataManager.GetTagAdd` at `0xB27029–0xB270CA`,
+and `StoryMatchModel.IsTagMatch` at `0xEF0E1D–0xEF0E94`.
+
+[measured] The contact branch of `Purge` resolves its actor and passes the
+resulting ID to `DeleteGameContact`. See `GameAssembly.dll`,
+`GameDataManager.ExecuteSinglePostCondition` at `0xB1AEDC–0xB1AFA8`,
+`ReadContactFromActor` at `0xB2FD15`, and `GameDb.DeleteGameContact` at
+`0xB3EEBC`. The verifier checks the fallback order by internal `Id` as in
+`GameDb.ReadBlocksByGroupId` at `0xB82D21`.
+
 ## Prepare and install
 
 In the Editor, open **Hire Everyone Mod**. Use **Include in Underworld Hub**
@@ -248,5 +281,10 @@ ordinary offer.
 
 For the reverse direction, load a campaign from before Emille's Hub offer
 was generated. Recruit her and check for exactly one Potato and one Mongrel,
-each linked to Emille. Repeat with Potato already present. The export does
-not remove duplicates from an existing save.
+each linked to Emille. Repeat with Potato already present.
+
+[unverified] After review, load a backed-up campaign with Emille hired
+through the Hub and two eligible copies of Potato or Mongrel. Check that the
+copy linked to Emille retains its services and influence, the unlinked copy
+is gone and a second reload leaves the survivor unchanged. Check a campaign
+with a single copy as a control.

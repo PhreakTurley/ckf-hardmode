@@ -52,6 +52,21 @@ STEALTH_CONTACTS = ((14, 5002), (33, 5014))
 ORIGINAL_STARTERS = (14, 18, 19, 20, 22, 23, 24, 25, 28, 33, 35, 38)
 NICHOLAS, NICHOLAS_HUB_BLOCK_START = 509000, 568050
 STARTERS = (*ORIGINAL_STARTERS, NICHOLAS)
+# Stable slots in the unused tails of the Deserter, 4000 and 4003 windows.
+# Each entry is (Backstory, ContactBackstory, contact-to-merc relationship).
+# Wendigo's identity is shared with Ward War. Never purge it by identity.
+REPAIR_RELOAD = 567224
+REPAIR_SLOTS = (567225, 567284, 567331)
+HUB_CONTACTS = (
+    (14, 5002, 'Protective'), (14, 5003, 'Trusts'),
+    (18, 5004, 'Hates'), (18, 5005, 'Trusts'), (19, 5011, 'Respects'),
+    (20, 5006, 'Owed'), (20, 5007, 'Hates'), (22, 5008, 'Owed'),
+    (23, 5015, 'Protective'), (24, 5009, 'Trusts'),
+    (28, 5012, 'Trusts'), (28, 5013, 'Hunting'), (33, 5014, 'Friend'),
+    (35, 5020, 'Protective'), (35, 5021, 'Owed'), (35, 5022, 'Hunting'),
+    (38, 5023, 'Friend'), (38, 5024, 'Hunting'),
+    (NICHOLAS, 509001, 'Protective'), (NICHOLAS, 509002, 'Hunting'),
+)
 SLOTS = {13: 4, 19: 4, 12: 3, 5: 3, 8: 3, 2: 5, 3: 5, 7: 5, 11: 5, 14: 5, 15: 5, 20: 5}
 GROUPS = {13: 'Hackers', 19: 'Wireghosts', 12: 'Vanguards', 5: 'AgentEXs',
           2: 'Warmachines', 3: 'Cyberswords', 7: 'Soldiers', 11: 'Snipers',
@@ -272,6 +287,66 @@ def emit_stealth_contact_repair(stories, backstories, document, add, condition):
                     if fields[key] == original_actor:
                         fields[key] = actor
                 condition(post, 'Tag', **fields)
+
+
+def emit_duplicate_repair(stories, backstories, add, condition):
+    # Old hires can outlive the editor selection. Only the saved Hub hired
+    # flag and the actual merc authorize a repair, never the current roster.
+    entry = mod_id('B_RepairContacts')
+    add('Block', BlockId=REPAIR_RELOAD, GroupId=mod_id('B_Reload_RepairContacts'),
+        EventType='ReloadGroup', EventId=entry)
+    identities = Counter(c['TagID'] for c in stories.contact_ids.values())
+    protected = sorted(t for t in stories.tags if t.startswith(('RelTag_', 'Mem_')))
+    for i, (bid, cid, relation) in enumerate(HUB_CONTACTS):
+        if bid not in backstories:
+            continue
+        starter, contact = backstories[bid], stories.contact_ids[cid]
+        merc, actor = starter['CharStoryId'], contact['ContactStoryId']
+        tag, rel = contact['TagID'], 'RelTag_' + relation
+        setup = [r for b in stories.blocks[starter['BlockGroup']]
+                 for r in stories.conditions[b['PostConditionGroup']] if r['ActorId'] == actor]
+        linked = cid in (starter['ContactLink1'], starter['ContactLink2']) or any(
+            r['ConditionType'] == 'AddCharacter' and r['ConditionValue'] == cid for r in setup)
+        if (not linked or not tag.startswith('PersonID_') or identities[tag] != 1
+                or tag not in stories.tags or rel not in protected or contact['Status'] not in (1, 2, 6)
+                or not any(r['ConditionType'] == 'Tag' and
+                           (r['ConditionKey'].removeprefix('ADD_'), r['ActorId2'])
+                           in ((rel, merc), (rel + '+' + merc, '')) for r in setup)):
+            raise ValueError(f'Review Hub contact repair for Backstory {bid}, ContactBackstory {cid}')
+
+        key = f'Repair_{cid}'
+        anchor, loose = mod_id(f'Match_{key}_Keep'), mod_id(f'Match_{key}_Loose')
+        role = mod_id(f'NCT_{key}')
+        # The keeper is only a precondition. Never cast it or change its tags.
+        add('StoryMatch', StoryMatchId=BASE + 2*i, GroupId=anchor, Status=contact['Status'],
+            ActorId=mod_id(f'NCT_{key}_Keep'), TagReq1=tag, TagReq2=rel + '+' + merc)
+        add('StoryMatch', StoryMatchId=BASE + 2*i + 1, GroupId=loose, Status=contact['Status'],
+            ActorId=role, TagReq1=tag, TagNot1=rel, TagNot2='RelTag_Likes', TagNot3='RelTag_Dislikes')
+        pre, cast, decide = mod_id(f'Pre_{key}'), mod_id(f'Post_{key}_Cast'), mod_id(f'B_{key}')
+        guard, purge, release = (mod_id(s) for s in
+                                 (f'Pre_{key}_Purge', f'Post_{key}_Purge', f'Post_{key}_Release'))
+        hired = 'HAS_' + mod_id(f'Hub_{bid}_Hired')
+        slot = REPAIR_SLOTS[i // 7] + 3 * (i % 7)
+        condition(pre, 'HasCharacter', ActorId=merc, OptionId=1)
+        condition(pre, 'StoryMatch', ConditionKey=loose)
+        condition(pre, 'StoryMatch', ConditionKey=anchor)
+        condition(pre, 'Tag', ActorId=role, ConditionKey=tag, OptionId=-1)
+        condition(cast, 'StoryMatch', ConditionKey=loose)
+        add('Block', BlockId=slot, GroupId=entry, PreState1=hired, PreConditionGroup=pre,
+            PostConditionGroup=cast, EventType='GroupFirst', EventId=decide)
+
+        # The temporary role takes the candidate out of the eligible pool.
+        # A second loose match is ambiguous. Release the role on every veto.
+        condition(guard, 'Tag', ActorId=role, ConditionKey=tag, OptionId=1)
+        condition(guard, 'StoryMatch', ConditionKey=anchor)
+        condition(guard, 'StoryMatch', ConditionKey=loose, ConditionValue=-1)
+        for name in protected:
+            condition(guard, 'Tag', ActorId=role, ConditionKey=name, OptionId=-1)
+        condition(purge, 'Purge', ActorId=role)
+        condition(release, 'TempStoryId', ActorId=role, ConditionKey=role, OptionId=-1)
+        add('Block', BlockId=slot + 1, GroupId=decide, PreState1=hired,
+            PreConditionGroup=guard, PostConditionGroup=purge)
+        add('Block', BlockId=slot + 2, GroupId=decide, PostConditionGroup=release)
 
 
 def build(database, document=None):
@@ -550,6 +625,7 @@ def build(database, document=None):
             hire_backstories.emit(stories, bid, source, offer, temporary, setup,
                                   base, turns, add, condition, texts)
         emit_stealth_contact_repair(stories, backstories, document, add, condition)
+        emit_duplicate_repair(stories, backstories, add, condition)
 
         sql = [f'INSERT INTO {quote(table)} ({", ".join(map(quote, cols))}) '
                f'SELECT {", ".join(literal(row[c]) for c in cols)} '
@@ -746,6 +822,7 @@ def verify_policy(connection, document=None, locale=None):
                if BASE <= b['BlockId'] <= LAST_ID and b['EventType'] == 'ReloadGroup'}
     if reloads.pop(STEALTH_CONTACT_RELOAD_BLOCK, None) is None:
         raise ValueError('Missing stealth contact reload')
+    verify_duplicate_repair(connection, reloads.pop(REPAIR_RELOAD, None), blocks, conditions, backstories)
     wanted_reloads = {RACER_STEALTH_RELOAD_BLOCK} if racer['include'] and racer['slot'] == 3 else set()
     if reloads.keys() != wanted_reloads:
         raise ValueError('Racer stealth reload does not match the selected roster')
@@ -799,6 +876,72 @@ def verify_policy(connection, document=None, locale=None):
             raise ValueError('Starter lacks the existing-character guard: ' + str(bid))
     if sorted(actual) != sorted(bid for bid in starters if document['starters'][str(bid)]):
         raise ValueError('Starter Hub coverage is incomplete or duplicated')
+
+
+def verify_duplicate_repair(connection, reload, blocks, conditions, backstories):
+    """Follow each contact purge backwards to the candidate and keeper lookups."""
+    entry = mod_id('B_RepairContacts')
+    groups = hire_backstories.groups(blocks)
+    actions = hire_backstories.groups(conditions)
+    matches = hire_backstories.groups(dict(r) for r in connection.execute('SELECT * FROM StoryMatch'))
+    contacts = {r['ContactBackstoryId']: r for r in connection.execute('SELECT * FROM ContactBackstory')}
+    protected = {r[0] for r in connection.execute(
+        "SELECT TagId FROM Tag WHERE TagId GLOB 'RelTag_*' OR TagId GLOB 'Mem_*'")}
+    rules = [(bid, cid, rel) for bid, cid, rel in HUB_CONTACTS if bid in backstories]
+    if not reload or reload['EventId'] != entry or len(groups[entry]) != len(rules):
+        raise ValueError('Missing or incomplete Hub contact repair reload')
+
+    def checks(group):
+        return Counter((r['ConditionType'], r['ActorId'], r['ConditionKey'], r['OptionId'], r['ConditionValue'])
+                       for r in actions[group])
+
+    purges = set()
+    for bid, cid, rel in rules:
+        merc = backstories[bid]['CharStoryId']
+        tag, status = contacts[cid]['TagID'], contacts[cid]['Status']
+        role, hired = mod_id(f'NCT_Repair_{cid}'), 'HAS_' + mod_id(f'Hub_{bid}_Hired')
+        keep, loose = mod_id(f'Match_Repair_{cid}_Keep'), mod_id(f'Match_Repair_{cid}_Loose')
+        for name, actor, required, excluded in (
+                (keep, mod_id(f'NCT_Repair_{cid}_Keep'), 'RelTag_' + rel + '+' + merc, ('', '', '')),
+                (loose, role, '', ('RelTag_' + rel, 'RelTag_Likes', 'RelTag_Dislikes'))):
+            selectors = matches[name]
+            if len(selectors) != 1:
+                raise ValueError('Missing or ambiguous contact repair selector ' + name)
+            actual = {k: v for k, v in selectors[0].items() if v and k not in ('StoryMatchId', 'GroupId')}
+            wanted = dict(Status=status, ActorId=actor, TagReq1=tag, TagReq2=required,
+                          TagNot1=excluded[0], TagNot2=excluded[1], TagNot3=excluded[2])
+            if actual != {k: v for k, v in wanted.items() if v}:
+                raise ValueError('Unsafe contact repair selector ' + name)
+
+        decision = mod_id(f'B_Repair_{cid}')
+        callers = [b for b in blocks if b['EventId'] == decision]
+        # GameDb.ReadBlocksByGroupId orders by the internal Id.
+        branches = sorted(groups[decision], key=lambda b: b['Id'])
+        if len(callers) != 1 or len(branches) != 2:
+            raise ValueError(f'Invalid contact repair routes for {cid}')
+        cast, (remove, release) = callers[0], branches
+        anchor = ('StoryMatch', '', keep, 0, 0)
+        candidate = ('StoryMatch', '', loose, 0, 0)
+        guard = Counter([anchor, ('Tag', role, tag, 1, 0), ('StoryMatch', '', loose, 0, -1)])
+        guard.update(('Tag', role, name, -1, 0) for name in protected)
+        if (cast['GroupId'] != entry or cast['EventType'] != 'GroupFirst'
+                or remove['EventType'] != 'Event' or release['EventType'] != 'Event'
+                or any(b['PreDialogPostCondition'] or b['Dialog'] for b in (cast, remove, release))
+                or cast['PreState1'] != hired or remove['PreState1'] != hired
+                or checks(cast['PreConditionGroup']) != Counter([
+                    ('HasCharacter', merc, '', 1, 0), candidate, anchor, ('Tag', role, tag, -1, 0)])
+                or checks(cast['PostConditionGroup']) != Counter([candidate])
+                or checks(remove['PreConditionGroup']) != guard
+                or checks(remove['PostConditionGroup']) != Counter([('Purge', role, '', 0, 0)])
+                or release['PreConditionGroup'] or release['PreState1'] or release['PreState2']
+                or checks(release['PostConditionGroup']) != Counter([('TempStoryId', role, role, -1, 0)])):
+            raise ValueError(f'Unsafe contact repair guard or fallback for {cid}')
+        purges.add((remove['BlockId'], remove['PostConditionGroup'], role))
+    actual = [(b['BlockId'], b[field], r['ActorId']) for b in blocks if BASE <= b['BlockId'] <= LAST_ID
+              for field in ('PreDialogPostCondition', 'PostConditionGroup') for r in actions[b[field]]
+              if r['ConditionType'] == 'Purge' and not r['ActorId'].startswith('PCT_')]
+    if Counter(actual) != Counter(purges):
+        raise ValueError('Unexpected contact purge outside the guarded Hub repair')
 
 
 def verify_contact_guards(connection, blocks, conditions):
