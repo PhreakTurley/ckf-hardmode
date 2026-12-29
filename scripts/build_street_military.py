@@ -52,8 +52,15 @@ def encode(doc):
 
 def render(data):
     """Use player throw actions and select enemy values when the game's SQL runs."""
+    cloud = 'Throw up to {3}. Teammates within {4} gain {1} '
+    numbered = {
+        BUFF_KEY: {
+            'zero': cloud + 'for the {15}remainder of this turn{16}.',
+            'one': cloud + '{15}until end of next turn{16}.',
+            'other': cloud + 'for the {15}next {0} turns{16}.',
+        },
+    }
     texts = {
-        BUFF_KEY: 'Throw up to {3}. Teammates within {4} gain {1} for {0} turns.',
         MELTA_KEY: 'Throw up to {3}. Deal {10} Pure Dmg and shred 2 Armor within {4}.',
     }
     # ContactDataManager.PopulateMutationOffer and ProcessMutationOffer check
@@ -96,10 +103,10 @@ def render(data):
                    f'FROM ContactService s JOIN Talent t ON t.TalentId = {talent} '
                    f'WHERE s.ServiceGroupId = 20 AND s.ServiceLevel = {level} '
                    f'AND NOT EXISTS (SELECT 1 FROM Item WHERE ItemTypeId = {item});')
-    require(not texts.keys() & data.locale.keys(), 'StreetMilitary locale collision')
+    require(not (texts.keys() | numbered.keys()) & data.locale.keys(), 'StreetMilitary locale collision')
     require(DEBUFF_KEY in data.locale, 'Missing grenade tooltip')
     return {'Metadata': {'StoryKey': PROJECT, 'StartingId': BASE},
-            'RawSQL': sql, 'RawText': {'Generic': texts}}
+            'RawSQL': sql, 'RawText': {'Generic': texts, 'Numbered': numbered}}
 
 
 def verify(data, files, texts):
@@ -195,7 +202,7 @@ def main():
         doc = render(data)
         files, guards = modkit.prepare_parser(encode(doc), project, modkit.parser_contract(project), SOURCE)
         inputs.update(guards)
-        verify(data, files, doc['RawText']['Generic'])
+        verify(data, files, doc['RawText']['Generic'] | doc['RawText']['Numbered'])
     print('PASS: Modkit parser, service levels 1-5, 7 stock entries, player throws, enemy effects, locale and repeat application')
     if not (args.prepare or args.install):
         return
