@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Cyber Knights Flashpoint</GameDir>
+    <BepInExDir>$(GameDir)\BepInEx</BepInExDir>
+    <CoreDir>$(BepInExDir)\core</CoreDir>
+    <InteropDir>$(BepInExDir)\interop</InteropDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(CoreDir)\BepInEx.Core.dll;$(CoreDir)\BepInEx.Unity.IL2CPP.dll;$(CoreDir)\0Harmony.dll;$(CoreDir)\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(InteropDir)\CoreRPG_v1.dll;$(InteropDir)\Il2Cppmscorlib.dll;$(InteropDir)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(InteropDir)\UnityEngine.CoreModule.dll" Aliases="GameUnity" Private="false" />
+  </ItemGroup>
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(Deploy)' != 'false' and Exists('$(BepInExDir)\plugins')">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BepInExDir)\plugins" />
+  </Target>
+</Project>
