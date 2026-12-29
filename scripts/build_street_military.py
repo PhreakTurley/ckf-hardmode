@@ -79,9 +79,11 @@ def render(data):
         # other mods can change the template to a smoke grenade.
         template = 75025 if friendly else 75007
         expr = {k: f'm."{k}"' for k in SHARED}
+        # OnCompleteFollowPath reads TokenVfx in AIGrenadeFighter and Vfx in
+        # GrenadeFighter. Both use the same rotation at the point of impact.
         expr.update(TalentId=str(talent), TalentTypeId=str(talent),
                     IconPng="'talent_item_grenade_heal'" if friendly else "'talent_item_grenade'",
-                    TalentStringKey=f"'{key}'", Vfx='m.Vfx' if friendly else 'm.TokenVfx')
+                    TalentStringKey=f"'{key}'", Vfx='m.TokenVfx')
         columns = ', '.join(f'"{k}"' for k in talent_cols)
         values = ', '.join(expr.get(k, f'p."{k}"') for k in talent_cols)
         sql.append(f'INSERT INTO Talent ({columns}) SELECT {values} FROM Talent p '
@@ -151,7 +153,7 @@ def verify(data, files, texts):
             require(e and e['EffectClassification'] == (1 if friendly else 10)
                     and t['TargetEffect'] == effect and all(t[k] == m[k] for k in SHARED)
                     and t['IconPng'] == ('talent_item_grenade_heal' if friendly else 'talent_item_grenade')
-                    and t['Vfx'] == m['Vfx' if friendly else 'TokenVfx']
+                    and m['TokenVfx'] and t['Vfx'] == m['TokenVfx']
                     and t['ExtraAsset'] == i['Asset3DTypeId'], f'Broken effect or delivery for {item}')
             require((t['TalentTypeId'], t['TargetType'], t['TalentIsActive'], t['ActionId'],
                      t['ApCost'], t['MaxCharges'], t['Token']) == (item + 100, 'FLOOR', 1, 3, 20, 1, 0),
