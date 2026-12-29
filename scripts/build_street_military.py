@@ -25,13 +25,13 @@ TITLE = 'Street Military Items'
 # Stable item offsets. Player talent IDs use the same offsets from BASE + 100.
 # offset, MonsterTalent, level, cost, expected Effect, inventory description
 ITEMS = (
-    (0, 844, 4, 8, 64141, 'A concussion charge that slows movement and cuts Initiative.'),
-    (1, 830, 5, 16, 64138, 'Red mist sharpens melee and ranged aim, critical chance, movement and Initiative.'),
-    (2, 831, 5, 16, 64137, 'A protective cloud boosts built-in armor and cover at the cost of movement speed.'),
-    (3, 832, 5, 16, 64136, 'A fast-acting stimulant grants action points, speed and Initiative at the cost of Evasion.'),
-    (4, 933, 5, 16, 64156, 'A field stimulant restores health and boosts accuracy and movement.'),
-    (5, 834, 5, 16, 64201, 'A high-output melta charge deals pure damage and shreds two points of armor.'),
-    (6, 880, 5, 16, 64199, 'A fragmentation charge deals pure damage, inflicts bleeding and slows movement.'),
+    (0, 844, 4, 8, 64141, 'Blue Ox Brutewains call it boot glue. The harder you fight the blue sludge, the faster it sets.'),
+    (1, 830, 5, 16, 64138, 'Fenian Faerie Dusters brew this one for the first wave. By the second breath, everybody wants point.'),
+    (2, 831, 5, 16, 64137, 'The Blue Ox Bulwarks swear by their house blend. Feels like growing a second hide under your vest.'),
+    (3, 832, 5, 16, 64136, 'Los Zagales chemists change the recipe every night. Same yellow haze over the dance floor.'),
+    (4, 933, 5, 16, 64156, 'McKellen Heavy Industries found a cheaper way to make its heavy infantry run. It comes in a can.'),
+    (5, 834, 5, 16, 64201, 'Los Zagales Slaggas cook up this special sauce. One splash and your smart armor forgets what a bullet is.'),
+    (6, 880, 5, 16, 64199, 'A calling card from the Syndicate Blooders. The shrapnel keeps cutting long after the echo dies.'),
 )
 BUFF_KEY = PROJECT + '.Cloud'
 MELTA_KEY = PROJECT + '.ArmorMelta'
