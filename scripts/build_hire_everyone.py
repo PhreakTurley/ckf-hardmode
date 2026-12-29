@@ -30,6 +30,7 @@ CONFIG = MODKIT.parent / 'Cyber Knights Flashpoint/BepInEx/config'
 PROJECT = ROOT / 'ckf-hire-everyone'
 FILE = 'ckf.hire-everyone.json'
 SOURCE = 'hire-everyone.json'
+HUB_TEMPLATE_BASE = BASE + 64
 LINKED_SETUP_OFFSET = 192
 BACKSTORY_BLOCK_OFFSET = 256
 # The original roster's order controls its published IDs. Added Hub starters
@@ -414,7 +415,7 @@ def build(database, document=None):
                            'deadlineTurns': hire_backstories.deadline(index),
                            'openingDeployment': {group: starts[slot] for group, starts in ORIGINS.items() if slot in starts}})
 
-        for bid in starters:
+        for index, bid in enumerate(starters):
             source = backstories[bid]
             if bid == NICHOLAS:
                 next_block, next_block_limit = NICHOLAS_HUB_BLOCK_START, LAST_ID + 1
@@ -430,8 +431,18 @@ def build(database, document=None):
             options, setup_group = mod_id(f'B_{key}_Options'), mod_id(f'B_{key}_Setup')
             hired, cooldown, expired = (mod_id(f'{key}_{state}') for state in ('Hired', 'Cooldown', 'Expires'))
             expiry_block, cooldown_block = mod_id(f'B_{key}_Expires'), mod_id(f'B_{key}_Cooldown')
+            # AddCharacter already processes both links and the backstory group.
+            # Give the Hub a single guarded setup path, even on a repeat offer.
+            template = HUB_TEMPLATE_BASE + index
+            add('Backstory', **dict(source, BackstoryId=template, BackstoryGroup=template,
+                                    NewGame=0, ContactLink1=0, ContactLink2=0, BlockGroup=setup_group))
+            for field in ('Title', 'Desc', 'GivenName', 'Surname', 'CodeName'):
+                for suffix in ('', '_Male', '_Female'):
+                    original = f'Backstory.{field}.{bid}{suffix}'
+                    if original in locale:
+                        texts[f'Backstory.{field}.{template}{suffix}'] = locale[original]
             has_character(absent, 'PTG_' + source['TagID'], False)
-            primary = condition(create, 'AddCharacter', ActorId=actor, ConditionValue=bid, ConditionValue3=1)
+            primary = condition(create, 'AddCharacter', ActorId=actor, ConditionValue=template, ConditionValue3=1)
             name = locale.get(f'Backstory.GivenName.{bid}', '')
             if name:
                 texts[f'BlockCondition.Name.{create}.{primary["JsonId"]}'] = name
@@ -443,7 +454,7 @@ def build(database, document=None):
                 PreConditionGroup=absent, PostConditionGroup=create,
                 PostState1='ADD_' + cooldown, StoryNode1='ADD_' + node, EventType='Recruit')
             add('StoryNode', StoryNodeId=node, GroupId=node, StoryNodeType='Recruit',
-                OnAddedBlock=setup_group, ExpirationBlock=expiry_block, ExpirationTurns=60)
+                ExpirationBlock=expiry_block, ExpirationTurns=60)
             add('StoryNode', StoryNodeId=cooldown_node, GroupId=node, StoryNodeType='Regular',
                 ExpirationBlock=cooldown_block, ExpirationTurns=360)
             # Reuse the starter's original contacts and relationship setup.
@@ -517,7 +528,7 @@ def build(database, document=None):
                 EventId=options, EventType='Choice')
             add('Block', GroupId=cooldown_block, PostState1='DEL_' + cooldown,
                 PostState2='DEL_' + expired)
-            roster.append({'direction': 'Starter to Hub', 'source': bid,
+            roster.append({'direction': 'Starter to Hub', 'source': bid, 'template': template,
                            'group': GROUPS[source['JobTypeId']], 'name': name})
 
         # New Game assigns the shipped starting-group tags to every starting
@@ -749,19 +760,38 @@ def verify_policy(connection, document=None, locale=None):
                               ('Tag', actor, 'PersonID_StartingHacker', -1)]
                 or actions != [('Tag', actor, 'ADD_JobMem_Stealth', 0)]):
             raise ValueError('Racer stealth reload must only repair a starting Racer missing the stealth tag')
+    templates = {HUB_TEMPLATE_BASE + i: bid for i, bid in enumerate(starters)}
+    nodes = dict(connection.execute('SELECT StoryNodeId, OnAddedBlock FROM StoryNode'))
+    actions = hire_backstories.groups(conditions)
     actual = []
     for b in blocks:
         if not BASE <= b['BlockId'] <= LAST_ID or b['EventType'] != 'Recruit':
             continue
-        creation = [c for c in conditions if c['GroupId'] == b['PostConditionGroup']
-                    and c['ConditionType'] == 'AddCharacter' and c['ConditionValue3'] == 1]
-        if len(creation) != 1:
+        creation = actions[b['PostConditionGroup']]
+        if len(creation) != 1 or creation[0]['ConditionType'] != 'AddCharacter' or creation[0]['ConditionValue3'] != 1:
             raise ValueError('Recruit entry lacks exactly one player character')
-        bid = creation[0]['ConditionValue']
+        template = creation[0]['ConditionValue']
+        if template not in templates:
+            raise ValueError('Recruit entry must use a Hub-only starter template: ' + str(template))
+        bid = templates[template]
         actual.append(bid)
-        if bid not in starters:
-            raise ValueError('Unexpected Hub starter, Face or Knight: ' + str(bid))
         native = backstories[bid]
+        setup = mod_id(f'B_Hub_{bid}_Setup')
+        wanted = dict(native, BackstoryId=template, BackstoryGroup=template, NewGame=0,
+                      ContactLink1=0, ContactLink2=0, BlockGroup=setup)
+        if backstories.get(template) != wanted:
+            raise ValueError('Hub template must preserve the starter and delegate contact setup: ' + str(bid))
+        node = mod_id(f'SN_Hub_{bid}')
+        if b['StoryNode1'] != 'ADD_' + node or nodes.get(node) != '':
+            raise ValueError('Hub offer must not replay backstory setup: ' + str(bid))
+        setup_blocks = sorted((row for row in blocks if row['GroupId'] == setup), key=lambda row: row['BlockId'])
+        links = [native[field] for field in ('ContactLink1', 'ContactLink2') if native[field]]
+        created = [c['ConditionValue'] for row in setup_blocks for c in actions[row['PostConditionGroup']]
+                   if c['ConditionType'] == 'AddCharacter']
+        target = mod_id('B_Hub_35_LinkedSetup') if bid == 35 else native['BlockGroup']
+        if (created != links or len(setup_blocks) != len(links) + bool(target)
+                or (target and (setup_blocks[-1]['EventType'], setup_blocks[-1]['EventId']) != ('Group', target))):
+            raise ValueError('Hub setup must create each linked contact once before relationships: ' + str(bid))
         if b['GroupId'] != 'B_UHUB_Recruit_' + GROUPS[native['JobTypeId']]:
             raise ValueError('Starter is in the wrong Hub class: ' + str(bid))
         guards = [c for c in conditions if c['GroupId'] == b['PreConditionGroup']]

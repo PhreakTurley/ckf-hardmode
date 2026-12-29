@@ -45,6 +45,42 @@ class HireEveryoneTests(unittest.TestCase):
                 self.assertCountEqual(actions[1:], [('Tag', actor, seller, 'ADD_RelTag_Friend', 0),
                     ('Tag', seller, actor, 'ADD_RelTag_' + seller_relationship, 0)])
 
+    def test_emille_hub_offer_runs_one_contact_setup(self):
+        source, _, _ = hire.build(hire.DEFAULT_DB)
+        with hire.StaticData() as original, closing(sqlite3.connect(':memory:')) as db:
+            original.connection.backup(db)
+            db.executescript('\n'.join(source['RawSQL']))
+            self.assertEqual(db.execute("""SELECT ContactLink1, ContactLink2, BlockGroup
+                FROM Backstory WHERE BackstoryId=14""").fetchone(), (5002, 5003, 'B_Backstory_Emille'))
+            candidate, = db.execute("""SELECT s.BackstoryId, s.NewGame, s.ContactLink1, s.ContactLink2,
+                    s.BlockGroup, n.OnAddedBlock
+                FROM Block b JOIN BlockCondition c ON c.GroupId=b.PostConditionGroup
+                JOIN Backstory s ON s.BackstoryId=c.ConditionValue
+                JOIN StoryNode n ON 'ADD_' || n.StoryNodeId=b.StoryNode1
+                WHERE n.StoryNodeId='SN_Hub_14_HireEveryone' AND c.ConditionType='AddCharacter'
+                    AND s.CharStoryId='PCP_Emille'""").fetchall()
+            template, slot, first, second, setup, on_added = candidate
+            self.assertEqual((slot, first, second, on_added), (0, 0, 0, ''))
+            self.assertEqual(db.execute("""SELECT b.EventType, b.EventId, c.ActorId, c.ConditionValue,
+                    p.ConditionKey, p.OptionId FROM Block b
+                LEFT JOIN BlockCondition c ON c.GroupId=b.PostConditionGroup AND c.ConditionType='AddCharacter'
+                LEFT JOIN BlockCondition p ON p.GroupId=b.PreConditionGroup AND p.ConditionType='Tag'
+                WHERE b.GroupId=? ORDER BY b.BlockId""", (setup,)).fetchall(), [
+                    ('Event', '', 'NCP_Potato', 5002, 'PersonID_NPC_Potato', -1),
+                    ('Event', '', 'NCP_Mongrel', 5003, 'PersonID_NPC_Mongrel', -1),
+                    ('Group', 'B_Backstory_Emille', None, None, None, None)])
+            self.assertEqual(source['RawText']['Generic'][f'Backstory.GivenName.{template}'],
+                             original.locale['Backstory.GivenName.14'])
+            db.row_factory = sqlite3.Row
+            hire.verify_policy(db)
+            db.execute('UPDATE Backstory SET ContactLink1=5002 WHERE BackstoryId=?', (template,))
+            with self.assertRaisesRegex(ValueError, 'delegate contact setup'):
+                hire.verify_policy(db)
+            db.rollback()
+            db.execute("UPDATE StoryNode SET OnAddedBlock=? WHERE StoryNodeId='SN_Hub_14_HireEveryone'", (setup,))
+            with self.assertRaisesRegex(ValueError, 'replay backstory setup'):
+                hire.verify_policy(db)
+
     def test_new_hub_entry_is_visible_and_marked_for_review(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

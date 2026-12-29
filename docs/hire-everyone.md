@@ -151,13 +151,26 @@ The blueprint reward uses the shipped team-power gates and tiers.
 `BlockCondition` 2669–2676, and `StoryMatch` 366, 392 and 394.
 
 Selected combat starters receive new Hub entries in their respective class
-groups. These use the original Backstory ID, a HasCharacter condition against
+groups. These use a Hub-only Backstory template, a HasCharacter condition against
 the character's identity tag, distinct hired/cooldown states, and new recruitment
 nodes. The offer exposes recruit, delay and decline choices, using the native
-60-turn offer and 360-turn rejection cooldown values. Candidate setup creates
-linked contacts only when their identity is absent, then invokes the original
-backstory block group. Hiring uses the native Recruit/TempStoryId cleanup shape;
-declining uses Purge and the cooldown node.
+60-turn offer and 360-turn rejection cooldown values. Hiring uses the native
+Recruit/TempStoryId cleanup. Declining uses Purge and the cooldown node.
+
+The Hub template keeps the starter's identity and sets `NewGame` and both
+contact links to zero. Its `BlockGroup` checks each contact's identity before
+creation, then runs the relationship setup. The offer's `OnAddedBlock` stays
+empty. The original New Game template is unchanged.
+
+[measured] The player-character `AddCharacter` path calls
+`CreateCharacterFromBackstory` with the flag that runs `CreateBackstoryLate`.
+That routine creates contacts for nonzero links, then processes the backstory
+group. See shipped `GameAssembly.dll`, `ExecuteSinglePostCondition` at RVAs
+`0xB12323` and `0xB15698–0xB156A4`, `CreateCharacterFromBackstory` at
+`0xBED4C2` and `0xBEE9A2–0xBEE9C8`, and `CreateBackstoryLate` at
+`0xBECD78–0xBED105`. Emille's original links point to Potato and Mongrel.
+See `Official/data.db`, `Backstory` 14, `ContactBackstory` 5002–5003,
+`Block` 46 and `BlockCondition` 497–500.
 
 **Nicholas** joins the Breachers category with his shipped Hostile Takeover
 backstory and the linked contacts Renata Voss and Lucan Pryce. His offer
@@ -232,3 +245,8 @@ the character page. Try the timeline entry for one starter and let another
 reach its deadline. Check the resulting traits and contacts, confirm that
 finishing clears the prompt, and hire a different Hub merc through their
 ordinary offer.
+
+For the reverse direction, load a campaign from before Emille's Hub offer
+was generated. Recruit her and check for exactly one Potato and one Mongrel,
+each linked to Emille. Repeat with Potato already present. The export does
+not remove duplicates from an existing save.
