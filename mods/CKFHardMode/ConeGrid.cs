@@ -7,7 +7,7 @@ namespace CKFHardMode;
 // return separate through triangulation, including returns with no warning.
 internal sealed class ConeGrid
 {
-    internal enum Zone { Clear, Half, Full, Edge, InnerEdge }
+    internal enum Zone { Clear, Half, Full, Edge, Rim, InnerEdge }
     internal readonly record struct Point(float X, float Y, float Z)
     {
         internal static Point Mid(Point a, Point b) =>
@@ -61,7 +61,11 @@ internal sealed class ConeGrid
     internal int Surfaces { get; private set; }
     internal float Pitch { get; }
 
-    internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0)
+    private readonly int refinementSteps;
+    private readonly float boundaryTolerance;
+
+    internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0,
+        bool scanner = false)
     {
         if (!(range > 0 && range <= 100 && angleDegrees > 0 && angleDegrees <= 360) ||
             !float.IsFinite(yawRadians) || !(inner >= 0 && inner < range - .002f)) return;
@@ -69,6 +73,11 @@ internal sealed class ConeGrid
         // The heading comes from Atan2. Only the field of view needs conversion.
         float arc = angleDegrees * (MathF.PI / 180);
         Pitch = MathF.Max(.32f, range * MathF.Sqrt(arc / 2300));
+        // A scanner has no fill to carry the outline through a corner.
+        // Sample more densely and refine both terrain and warning limits.
+        if (scanner) Pitch *= .625f;
+        refinementSteps = scanner ? 9 : 7;
+        boundaryTolerance = scanner ? .004f : .03f;
         bool circle = angleDegrees == 360;
         int rings = Math.Max(2, (int)MathF.Ceiling((range - inner) / Pitch));
         int previous = 0, priorSteps = 0;
@@ -198,7 +207,7 @@ internal sealed class ConeGrid
         if (limits.TryGetValue(key, out var known)) return known;
         var inside = start.Position;
         var outside = Sites[missing];
-        for (int i = 0; i < 7; ++i)
+        for (int i = 0; i < refinementSteps; ++i)
         {
             var mid = Point.Mid(inside, outside) with { Y = inside.Y };
             var floor = probe.Floor(mid);
@@ -249,12 +258,12 @@ internal sealed class ConeGrid
             crossings.TryGetValue((a.Position, b.Position), out known)) return known;
         var key = (a.Position, b.Position);
         Point? left = null, right = null;
-        for (int i = 0; i < 7; ++i)
+        for (int i = 0; i < refinementSteps; ++i)
         {
             // Once the interval is narrower than the outline, a further
             // bisection buys less than half a stroke. Keep wall tracing exact.
             float dx = a.Position.X - b.Position.X, dz = a.Position.Z - b.Position.Z;
-            if (dx * dx + dz * dz <= .03f * .03f) break;
+            if (dx * dx + dz * dz <= boundaryTolerance * boundaryTolerance) break;
             var query = Point.Mid(a.Position, b.Position);
             Sample? hit = probe.Floor(query) is Point p ? probe.Classify(p) : null;
             if (hit is Sample mid && mid.Warning == a.Warning) { a = mid; left = query; }
@@ -315,11 +324,10 @@ internal sealed class ConeGrid
         // For a scanner the filled faces only establish the perimeter. Keep
         // their positions for tracing, but upload just the boundary strips.
         var surface = Vertices;
-        var inside = ringWidth > 0 ? Zone.InnerEdge : Zone.Edge;
         float insetScale = ringWidth > 0 ? 2 * ringWidth : .036f;
         if (ringWidth > 0)
         {
-            Vertices = new List<Sample>(perimeter.Count * 2);
+            Vertices = new List<Sample>(perimeter.Count * 3);
             indices.Clear();
             Triangles.Clear();
         }
@@ -332,11 +340,11 @@ internal sealed class ConeGrid
             normals[index].Z += z;
             normals[index].Used = true;
         }
-        Point Inset(int index)
+        Point Inset(int index, float fraction)
         {
             var p = surface[index].Position;
             var n = normals[index];
-            float scale = insetScale / MathF.Max(1, n.X * n.X + n.Z * n.Z);
+            float scale = fraction * insetScale / MathF.Max(1, n.X * n.X + n.Z * n.Z);
             return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
         }
         foreach (var (i, j) in perimeter)
@@ -349,15 +357,24 @@ internal sealed class ConeGrid
             Accumulate(i, dz / length, -dx / length);
             Accumulate(j, dz / length, -dx / length);
         }
+        void Strip(int a, int b, int c, int d)
+        {
+            Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
+            Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
+        }
         foreach (var (i, j) in perimeter)
         {
             if (!normals[i].Used || !normals[j].Used) continue;
             int a = Index(surface[i].Position, Zone.Edge);
             int b = Index(surface[j].Position, Zone.Edge);
-            int c = Index(Inset(j), inside);
-            int d = Index(Inset(i), inside);
-            Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
-            Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
+            if (ringWidth > 0)
+            {
+                int left = Index(Inset(i, .6f), Zone.Rim);
+                int right = Index(Inset(j, .6f), Zone.Rim);
+                Strip(a, b, right, left);
+                Strip(left, right, Index(Inset(j, 1), Zone.InnerEdge), Index(Inset(i, 1), Zone.InnerEdge));
+            }
+            else Strip(a, b, Index(Inset(j, 1), Zone.Edge), Index(Inset(i, 1), Zone.Edge));
         }
     }
 }

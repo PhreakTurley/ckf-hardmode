@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using GameUnity::UnityEngine;
+using GameUnity::UnityEngine.Rendering;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RPG.Combat;
@@ -288,12 +289,10 @@ internal static partial class WarningCones
             var colors = scanner.settings;
             // Keep the bright edge exactly on the measured limit. The softer
             // side extends inward so the visible range never grows.
-            ringWidth = Math.Clamp(scanner.circleProjection.thickness, .12f, .25f);
-            var inside = colors.ActiveGradientInnerColor;
-            var edge = colors.ActiveGradientOuterColor;
-            if (edge.r + edge.g + edge.b < .05f) edge = inside;
-            palette = new Palette(new Color(inside.r, inside.g, inside.b, .30f), default,
-                new Color(edge.r, edge.g, edge.b, 1f));
+            ringWidth = Math.Clamp(scanner.circleProjection.thickness, .16f, .28f);
+            var inside = colors.ActiveGradientOuterColor;
+            palette = new Palette(new Color(inside.r, inside.g, inside.b, .30f),
+                new Color(1f, .075f, .035f, .98f), new Color(1f, .42f, .22f, 1f));
         }
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
@@ -409,9 +408,15 @@ internal static partial class WarningCones
         internal Preview(FloorConeBase floor) => this.floor = floor;
         internal bool For(FloorConeBase projector) => floor.Pointer == projector.Pointer;
 
+        private GameObject surface;
+        private MeshRenderer renderer;
+        private bool reportedVisible, reportedFallback;
+        private int waiting;
+
         internal void Suppress()
         {
-            if (!ready || !(Active || suppressed)) return;
+            if (!ready || !(Active || suppressed) || !renderer || !renderer.enabled ||
+                !renderer.isVisible || renderer.forceRenderingOff || !ink || !mesh) return;
             floor.projectionArcsMaterial.SetInt(floor.arcsCount, 0);
             suppressed = true;
         }
@@ -419,6 +424,12 @@ internal static partial class WarningCones
         private void Restore(bool keepMesh = false)
         {
             if (!keepMesh) ready = false;
+            if (renderer && renderer.enabled) renderer.enabled = false;
+            RestoreOriginal();
+        }
+
+        private void RestoreOriginal()
+        {
             if (suppressed && floor && floor.projectionArcsMaterial)
                 floor.projectionArcsMaterial.SetInt(floor.arcsCount, floor.arcCount);
             suppressed = false;
@@ -457,6 +468,7 @@ internal static partial class WarningCones
         {
             Restore();
             CancelSweep();
+            if (surface) UObject.Destroy(surface);
             if (mesh) UObject.Destroy(mesh);
         }
 
@@ -764,7 +776,8 @@ internal static partial class WarningCones
         {
             if (!Prepare(player)) yield break;
             scene.Capture(view, source, player);
-            var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner);
+            var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner,
+                view.Type == Kind.Motion);
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
@@ -849,7 +862,11 @@ internal static partial class WarningCones
             }
             if (!Stable(player)) yield break;
             grid.Checks.Capture(grid);
-            Upload(grid);
+            if (!Upload(grid))
+            {
+                Retain("incomplete mesh upload");
+                yield break;
+            }
             snapshot = grid.Checks;
             meshTriangles = grid.Triangles.Count / 3;
             ready = true;
@@ -901,33 +918,127 @@ internal static partial class WarningCones
         internal void Draw(Camera camera)
         {
             if (!ready) return;
-            Graphics.DrawMesh(mesh, Matrix4x4.identity, ink, 0, camera, 0, null, false, false);
-            // FloorCircleProjection uploads its arc count directly.
-            if (!suppressed || view.Type == Kind.Motion) Suppress();
+            try
+            {
+                int mask = camera.cullingMask;
+                int layer = floor.gameObject.layer;
+                if ((mask & (1 << layer)) == 0) layer = 0;
+                if (!camera.isActiveAndEnabled || (mask & (1 << layer)) == 0 ||
+                    !mesh || !ink || !ink.shader || !ink.shader.isSupported || ink.passCount == 0)
+                {
+                    Restore(keepMesh: true);
+                    Fallback("unavailable camera layer, mesh or material");
+                    return;
+                }
+                if (!surface)
+                {
+                    surface = new GameObject("CKF Warning " + view.Type);
+                    surface.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    renderer = surface.AddComponent<MeshRenderer>();
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    renderer.allowOcclusionWhenDynamic = false;
+                    renderer.sharedMaterial = ink;
+                }
+                if (surface.layer != layer) surface.layer = layer;
+                renderer.enabled = true;
+                // A successful upload doesn't tell us whether Unity culled
+                // the object. Keep the original available until visibility
+                // is confirmed, and restore it if the renderer drops out.
+                if (!renderer.isVisible || renderer.forceRenderingOff)
+                {
+                    RestoreOriginal();
+                    if (++waiting == 30) Fallback("renderer not visible after 30 updates");
+                    return;
+                }
+                waiting = 0;
+                if (!reportedVisible)
+                {
+                    reportedVisible = true;
+                    Plugin.Log.LogInfo($"WarningCones {view.Type} renderer visible, layer {layer}, " +
+                        $"shader {ink.shader.name}, vertices {mesh.vertexCount}, triangles {mesh.GetIndexCount(0) / 3}.");
+                }
+                // FloorCircleProjection uploads its arc count directly.
+                if (!suppressed || view.Type == Kind.Motion) Suppress();
+            }
+            catch (Exception ex)
+            {
+                Restore();
+                if (surface) UObject.Destroy(surface);
+                surface = null;
+                renderer = null;
+                Fallback(ex.Message);
+                retryAt = Environment.TickCount64 + 900;
+            }
+        }
+
+        private void Fallback(string reason)
+        {
+            if (reportedFallback) return;
+            reportedFallback = true;
+            Plugin.Log.LogWarning($"WarningCones {view.Type} keeping original display. {reason}");
         }
 
         private Palette Colors() => cone
             ? new Palette(cone.GetArcColor(true), cone.GetArcColor(false), cone.GetEdgeColor())
             : palette;
 
-        private void Upload(ConeGrid grid)
+        private static Material CreateInk()
         {
-            if (!ink)
+            // Use unlit vertex colors, with depth testing and no depth writes.
+            // Explicitly initialize the sprite fallback's texture and tint.
+            var shader = Shader.Find("Hidden/Internal-Colored");
+            bool colored = shader && shader.isSupported;
+            if (!colored) shader = Shader.Find("Sprites/Default");
+            if (!shader || !shader.isSupported) throw new InvalidOperationException("No supported warning shader.");
+            var material = new Material(shader) { renderQueue = 3100 };
+            if (colored)
             {
-                var shader = Shader.Find("Sprites/Default");
-                if (!shader || !shader.isSupported) throw new InvalidOperationException("No supported sprite shader.");
-                ink = new Material(shader);
+                material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                material.SetInt("_Cull", (int)CullMode.Off);
+                material.SetInt("_ZWrite", 0);
+                if (material.HasProperty("_ZTest")) material.SetInt("_ZTest", (int)CompareFunction.LessEqual);
             }
+            else
+            {
+                material.mainTexture = Texture2D.whiteTexture;
+                if (material.HasProperty("_RendererColor")) material.SetColor("_RendererColor", Color.white);
+            }
+            if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+            return material;
+        }
+
+        private static Color Readable(Color color, Color fallback, float minimumAlpha)
+        {
+            if (!float.IsFinite(color.r + color.g + color.b + color.a) ||
+                MathF.Max(color.r, MathF.Max(color.g, color.b)) < .08f) return fallback;
+            return color.a >= minimumAlpha ? color : new Color(color.r, color.g, color.b, minimumAlpha);
+        }
+
+        private bool Upload(ConeGrid grid)
+        {
+            if (!ink) ink = CreateInk();
             if (!mesh) mesh = new Mesh();
             var vertices = new Vector3[grid.Vertices.Count];
             var colors = new Color[vertices.Length];
             uploadedColors = Colors();
             var (full, half, edge) = uploadedColors;
+            if (view.Type != Kind.Motion)
+            {
+                // Native projector gradients can use transparent endpoints.
+                // A transparent vertex color is literal on the mesh shader.
+                full = Readable(full, new Color(1f, .08f, .10f, .24f), .12f);
+                half = Readable(half, view.Type == Kind.Camera ? full : new Color(1f, .77f, .12f, .24f), .12f);
+                edge = Readable(edge, new Color(1f, .17f, .09f, .90f), .50f);
+            }
             for (int i = 0; i < vertices.Length; i++)
             {
                 var (p, zone) = grid.Vertices[i];
-                vertices[i] = new Vector3(p.X, p.Y + (zone is Zone.Edge or Zone.InnerEdge ? .065f : .06f), p.Z);
+                float lift = view.Type == Kind.Motion ? .085f : zone == Zone.Edge ? .065f : .06f;
+                vertices[i] = new Vector3(p.X, p.Y + lift, p.Z);
                 if (zone == Zone.Edge) colors[i] = edge;
+                else if (zone == Zone.Rim) colors[i] = half;
                 else if (zone == Zone.InnerEdge) colors[i] = full;
                 else if (device == null) colors[i] = zone == Zone.Half ? half : full;
                 else
@@ -942,6 +1053,9 @@ internal static partial class WarningCones
             mesh.vertices = vertices;
             mesh.colors = colors;
             mesh.triangles = grid.Triangles.ToArray();
+            mesh.RecalculateBounds();
+            return mesh.vertexCount == vertices.Length && mesh.GetIndexCount(0) == grid.Triangles.Count &&
+                mesh.HasVertexAttribute(VertexAttribute.Color);
         }
     }
 }
