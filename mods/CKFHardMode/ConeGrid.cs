@@ -34,15 +34,22 @@ internal sealed class ConeGrid
                     foreach (var hit in hits) samples.Add((i, hit));
         }
 
-        internal bool Matches(ConeGrid grid)
+        internal bool Matches(ConeGrid grid, out string reason)
         {
+            reason = null;
             int n = 0;
             for (int i = 0; i < grid.floors.Count; ++i)
             {
                 if (grid.floors[i] is not { } hits) continue;
                 foreach (var hit in hits)
-                    if (n >= samples.Count || samples[n++] != (i, hit)) return false;
+                {
+                    if (n == samples.Count) reason = $"extra site={i} hit={hit}";
+                    else if (samples[n] != (i, hit)) reason = $"site sample={n} old={samples[n]} new={(i, hit)}";
+                    if (reason != null) return false;
+                    ++n;
+                }
             }
+            if (n < samples.Count) reason = $"missing sample={n} old={samples[n]}";
             return n == samples.Count;
         }
     }
@@ -63,12 +70,10 @@ internal sealed class ConeGrid
 
     private readonly int refinementSteps;
     private readonly float boundaryTolerance;
-    private readonly bool security;
 
     internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0,
-        bool scanner = false, bool camera = false)
+        bool scanner = false)
     {
-        security = scanner || camera;
         if (!(range > 0 && range <= 100 && angleDegrees > 0 && angleDegrees <= 360) ||
             !float.IsFinite(yawRadians) || !(inner >= 0 && inner < range - .002f)) return;
 
@@ -126,15 +131,13 @@ internal sealed class ConeGrid
 
     internal void Add(int index, Sample hit) => (floors[index] ??= new()).Add(hit);
 
-    private bool Connected(Point a, Point b)
+    private static bool Connected(Point a, Point b)
     {
         float dx = a.X - b.X, dz = a.Z - b.Z;
-        // A short horizontal edge can straddle the entire rise of a tread.
-        float rise = security ? .34f : .14f;
-        return MathF.Abs(a.Y - b.Y) <= MathF.Min(.8f, rise + MathF.Sqrt(dx * dx + dz * dz));
+        return MathF.Abs(a.Y - b.Y) <= MathF.Min(.8f, .14f + MathF.Sqrt(dx * dx + dz * dz));
     }
 
-    private Sample? Nearest(List<Sample> hits, Point anchor)
+    private static Sample? Nearest(List<Sample> hits, Point anchor)
     {
         if (hits == null) return null;
         Sample? best = null;
@@ -323,59 +326,6 @@ internal sealed class ConeGrid
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
 
-    // Group edges by shared surface vertices, never by X/Z alone. A stair
-    // fragment can be directly below a perfectly usable upper landing.
-    private void SimplifyDeviceContours(bool keepFill)
-    {
-        var parent = new int[Vertices.Count];
-        for (int i = 0; i < parent.Length; i++) parent[i] = i;
-        int Root(int i)
-        {
-            while (parent[i] != i) i = parent[i] = parent[parent[i]];
-            return i;
-        }
-        foreach (var (a, b) in perimeter) parent[Root(a)] = Root(b);
-        var contours = new Dictionary<int, (double TwiceArea, float Length)>();
-        foreach (var (a, b) in perimeter)
-        {
-            int id = Root(a);
-            contours.TryGetValue(id, out var c);
-            var p = Vertices[a].Position;
-            var q = Vertices[b].Position;
-            float dx = q.X - p.X, dz = q.Z - p.Z;
-            c.TwiceArea += (double)p.X * q.Z - (double)q.X * p.Z;
-            c.Length += MathF.Sqrt(dx * dx + dz * dz);
-            contours[id] = c;
-        }
-        // Discard tiny loops and narrow slivers. Keep the largest outline
-        // even for a device with very little exposed floor.
-        int largest = -1;
-        double max = -1;
-        var small = new HashSet<int>();
-        foreach (var (id, c) in contours)
-        {
-            double area = Math.Abs(c.TwiceArea) / 2;
-            if (area > max) { max = area; largest = id; }
-            if (area < .45 || (area < 1.4 && 2 * area < .18 * c.Length)) small.Add(id);
-        }
-        small.Remove(largest);
-        if (small.Count == 0) return;
-        perimeter.RemoveWhere(edge => small.Contains(Root(edge.Item1)));
-        if (!keepFill) return;
-
-        // Remove disconnected camera flecks too. A tiny hole loses only
-        // its bright border; never paint a warning across a clear sample.
-        for (int i = 0; i < Triangles.Count; i += 3)
-        {
-            int a = Root(Triangles[i]);
-            parent[Root(Triangles[i + 1])] = a;
-            parent[Root(Triangles[i + 2])] = a;
-        }
-        var retained = new HashSet<int>();
-        foreach (var (a, _) in perimeter) retained.Add(Root(a));
-        Triangles.RemoveAll(i => !retained.Contains(Root(i)));
-    }
-
     internal void Outline(float ringWidth = 0)
     {
         foreach (var _ in Outline(ringWidth, null)) { }
@@ -383,7 +333,6 @@ internal sealed class ConeGrid
 
     internal IEnumerable<int> Outline(float ringWidth, Func<Point, Point?> floor)
     {
-        if (security) SimplifyDeviceContours(ringWidth == 0);
         // For a scanner the filled faces only establish the perimeter. Keep
         // their positions for tracing, but upload just the boundary strips.
         var surface = Vertices;

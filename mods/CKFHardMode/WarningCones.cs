@@ -58,6 +58,7 @@ internal static partial class WarningCones
         }
         harmony.Patch(show, postfix: new HarmonyMethod(typeof(WarningCones), nameof(AfterShow)));
         harmony.Patch(update, postfix: new HarmonyMethod(typeof(WarningCones), nameof(AfterUpdate)));
+        TraceButtons(harmony);
         Plugin.Log.LogInfo("WarningCones surface replacement installed. Waiting for visible enemy cones during movement planning.");
     }
 
@@ -93,6 +94,7 @@ internal static partial class WarningCones
     private static void AfterUpdate(GameManager __instance)
     {
         if (failed) return;
+        ++updateNumber;
         try
         {
             visible.Clear();
@@ -102,7 +104,8 @@ internal static partial class WarningCones
             var room = __instance.CurrentRoomState?.Pointer ?? IntPtr.Zero;
             if (room != warmRoom)
             {
-                warming?.Release();
+                CacheLog($"event=room next={room:X}");
+                warming?.Release("room changed");
                 warming = null;
                 attempted.Clear();
                 warmRoom = room;
@@ -121,7 +124,7 @@ internal static partial class WarningCones
             }
             if (warming != null && (candidate == null || !warming.For(candidate.Value.Floor)))
             {
-                warming.Release();
+                warming.Release(candidate == null ? "no background candidate" : "background candidate changed");
                 warming = null;
             }
             // Never compete with a requested scan, even on its last frame.
@@ -151,20 +154,31 @@ internal static partial class WarningCones
     private static Camera Collect(GameManager game, IntPtr room, out IntPtr owner)
     {
         owner = IntPtr.Zero;
-        if (!game.IsPlayerTurn() || game.PhotoMode) return null;
+        if (!game.IsPlayerTurn()) { Planning("between-turns"); return null; }
+        if (game.PhotoMode) { Planning("photo"); return null; }
         var player = game.CurrentCharacter;
-        if (!player) return null;
+        if (!player) { Planning("no-player"); return null; }
         if (!game.IsPlayerReady())
         {
+            Planning("not-ready", player);
             owner = player.Pointer;
             return null;
         }
         var enemies = game.EnemyList;
         var camera = game.MainCamera;
-        if (!camera || enemies == null || player.UnitMover == null) return null;
+        if (!camera || enemies == null || player.UnitMover == null)
+        {
+            Planning(!camera ? "no-camera" : enemies == null ? "no-enemies-list" : "no-mover", player);
+            return null;
+        }
         var order = player.UnitMover.UnitMoverOrder;
         var entity = order?.Entity;
-        if (entity == null || entity.Pointer != player.Pointer) return null;
+        if (entity == null || entity.Pointer != player.Pointer)
+        {
+            Planning(entity == null ? "no-order-entity" : "order-owner-mismatch", player);
+            return null;
+        }
+        Planning("ready", player);
         owner = player.Pointer;
         smoke = game.SmokeColliders;
         int obstacles = game.RayCastSightAttackMask.value | game.RayCastLayerMaskCover.value |
@@ -391,11 +405,11 @@ internal static partial class WarningCones
         // A failed hidden scan must not monopolize the queue or delay an
         // explicit hover. Foreground requests never consult this set.
         attempted.Add((view.Source, view.Type));
-        warming?.Release();
+        warming?.Release("background preparation ended");
         warming = null;
     }
 
-    private sealed class Preview
+    private sealed partial class Preview
     {
         internal bool Active, Background;
         private FloorConeBase floor;
@@ -437,6 +451,7 @@ internal static partial class WarningCones
         {
             if (Active || !ready || !scene.Known || sweep != null || view.Move.Room != next.Move.Room ||
                 view.Source != next.Source || view.Type != next.Type) return false;
+            Trace("rebind", $"nextFloor={projector.Pointer:X}");
             Restore(keepMesh: true);
             parked = true;
             floor = projector;
@@ -447,6 +462,14 @@ internal static partial class WarningCones
         private MeshRenderer renderer;
         private bool reportedVisible, reportedFallback;
         private int waiting;
+        private string display;
+
+        private void DisplayState(string next)
+        {
+            if (next == display) return;
+            display = next;
+            Trace("display", $"mode={next} waitingUpdates={waiting}");
+        }
 
         internal void Suppress()
         {
@@ -472,13 +495,26 @@ internal static partial class WarningCones
 
         internal bool Park(IntPtr owner, IntPtr room, bool planning)
         {
-            if (snapshot == null || (!floor && !scene.Known) || room != view.Move.Room ||
-                (planning && !sources.Contains(view.Source))) return false;
+            string drop = snapshot == null ? "no completed snapshot" :
+                !floor && !scene.Known ? "missing projector and unknown scene" :
+                room != view.Move.Room ? $"room changed {view.Move.Room:X}->{room:X}" :
+                planning && !sources.Contains(view.Source) ? "source absent from room lists" : null;
             // An incomplete physics query cannot establish continuity across
             // turns. A verified mesh can stay with its projector in this room.
-            if ((!scene.Known || room == IntPtr.Zero) &&
-                (owner == IntPtr.Zero || owner != selectedPlayer)) return false;
-            if (!parked) Restore(keepMesh: true);
+            if (drop == null && (!scene.Known || room == IntPtr.Zero) &&
+                (owner == IntPtr.Zero || owner != selectedPlayer))
+                drop = $"owner changed or missing, room={room:X} scene={scene.Unknown}";
+            if (drop != null)
+            {
+                Trace("evict", $"reason={drop} pending={Pending} nextOwner={owner:X}");
+                return false;
+            }
+            if (!parked)
+            {
+                Trace("park", $"planning={planning} sceneKnown={scene.Known} pending={Pending}");
+                display = null;
+                Restore(keepMesh: true);
+            }
             parked = true;
             if (sweep != null) CancelSweep();
             if ((!planning || Background) && !scene.Known)
@@ -499,8 +535,9 @@ internal static partial class WarningCones
             observer = target = null;
         }
 
-        internal void Release()
+        internal void Release(string reason = null)
         {
+            if (reason != null) Trace("release", $"reason={reason} pending={Pending}");
             Restore();
             CancelSweep();
             if (surface) UObject.Destroy(surface);
@@ -533,12 +570,15 @@ internal static partial class WarningCones
             cone = sector;
             device = security;
             palette = colors;
-            bool switched = selectedPlayer != player.Pointer;
+            var previous = selectedPlayer;
+            bool switched = previous != player.Pointer;
             selectedPlayer = player.Pointer;
             bool returning = parked || switched;
             parked = false;
             if (enemy && Misaligned(ref next, enemy))
             {
+                if (ready || Pending)
+                    Trace("invalidate", $"reason=misaligned observer={observerPosition} next={next}");
                 CancelSweep();
                 retryAt = 0;
                 view = next;
@@ -554,26 +594,21 @@ internal static partial class WarningCones
                     Invisible = view.Move.Invisible, InvisibleEffect = view.Move.InvisibleEffect,
                     Disguise = view.Move.Disguise, BioTheft = view.Move.BioTheft };
             // Compare jitter with the original pose so movement cannot accumulate.
-            bool sameView = inputs == view.Move && next.Source == view.Source && next.Type == view.Type &&
-                next.AngleDegrees == view.AngleDegrees && next.Range == view.Range && next.Inner == view.Inner &&
-                next.RingWidth == view.RingWidth &&
-                next.SightDistance == view.SightDistance && next.ObserverAngle == view.ObserverAngle &&
-                next.DetectDistance == view.DetectDistance && MathF.Abs(next.ObserverHeight - view.ObserverHeight) < .005f &&
-                MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
-                MathF.Abs(next.Origin.Y - view.Origin.Y) < .005f &&
-                MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
-                MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f;
+            string reason = view.Source == IntPtr.Zero ? "cold" : Changes(next, inputs);
             // Completed meshes can cross a delay. An unfinished detector
             // still holds its original entity and must never change owners.
-            if (sameView && (!switched || (ready && scene.Known && sweep == null)))
+            if (reason == null && (!switched || (ready && scene.Known && sweep == null)))
             {
                 if (sweep != null) return;
                 if (ready && scene.Known)
                 {
                     if (!returning && visible.Count != inspectIndex) return;
-                    if (scene.Matches(view, enemy, player))
+                    if (scene.Matches(view, enemy, player, out reason))
                     {
-                        if (Colors() != uploadedColors) Paint();
+                        bool repaint = Colors() != uploadedColors;
+                        if (repaint) Paint();
+                        if (returning || repaint)
+                            Trace("hit", $"previousOwner={previous:X} empty={scene.Empty} repaint={repaint} scanStarted=false");
                         if (precomputed)
                         {
                             Report("precomputed mesh reused", meshTriangles);
@@ -581,25 +616,32 @@ internal static partial class WarningCones
                         }
                         return;
                     }
+                    reason = reason.TrimStart();
                     Restore();
                 }
                 else if (Environment.TickCount64 < retryAt) return;
+                else reason = retryReason ?? $"unknown scene: {scene.Unknown}";
             }
             else
             {
+                reason ??= $"owner changed with pending={Pending} ready={ready} sceneKnown={scene.Known} {scene.Unknown}";
                 // A continuously rotating emitter would otherwise restart on
                 // every frame, starving every hidden cone later in the list.
                 if (Background && sweep != null && !switched)
                 {
+                    Trace("cancel", $"reason={reason}");
                     CancelSweep();
                     return;
                 }
                 Restore();
                 snapshot = null;
             }
+            if (Pending) Trace("cancel", $"reason={reason} completedCalls={detectorCalls}");
+            if (next.Source != view.Source) label = null;
             view = next;
             CancelSweep();
             ResetCounts();
+            retryReason = null;
             retryAt = 0;
             if (view.Move.FloorMask == 0 || view.Range <= 0 || view.AngleDegrees <= 0)
             {
@@ -609,6 +651,11 @@ internal static partial class WarningCones
             }
 
             queuedAt = Stopwatch.GetTimestamp();
+            long priorScan = scan;
+            scan = ++nextScan;
+            display = null;
+            Trace("queue", $"previousScan={priorScan} previousOwner={previous:X} " +
+                $"mode={(snapshot == null ? "build" : "recheck")} reason={reason}");
             sweep = Build(player).GetEnumerator();
         }
 
@@ -687,6 +734,8 @@ internal static partial class WarningCones
 
         private void Retain(string reason)
         {
+            if (Pending || ready || retryReason != reason) Trace("fallback", $"reason={reason}");
+            retryReason = reason;
             snapshot = null;
             Restore();
             Report("retained original: " + reason, 0);
@@ -829,10 +878,12 @@ internal static partial class WarningCones
 
         private IEnumerable<int> Build(ICombatEntity player)
         {
+            Trace("start", $"queuedMs={1000.0 * (Stopwatch.GetTimestamp() - queuedAt) / Stopwatch.Frequency:F2}");
             if (!Prepare(player)) yield break;
             scene.Capture(view, source, player);
+            if (!scene.Known) Trace("scene-unreadable", $"reason={scene.Unknown}");
             var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner,
-                view.Type == Kind.Motion, view.Type == Kind.Camera);
+                view.Type == Kind.Motion);
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
@@ -860,28 +911,30 @@ internal static partial class WarningCones
                 Retain(warningColumns == 0 ? "no warning samples" : "isolated warning sample");
                 yield break;
             }
-            if (snapshot != null && mesh && snapshot.Matches(grid) && Colors() == uploadedColors)
+            string mismatch = null;
+            if (snapshot != null && mesh && snapshot.Matches(grid, out mismatch) && Colors() == uploadedColors)
             {
-                bool same = true;
                 foreach (var (query, expected) in snapshot.Terrain)
                 {
-                    if (FindFloor(query) != expected) { same = false; break; }
+                    var actual = FindFloor(query);
+                    if (actual != expected) { mismatch = $"terrain at {query} old={expected} new={actual}"; break; }
                     yield return 0;
                 }
-                if (same)
+                if (mismatch == null)
                     foreach (var end in snapshot.Ends)
                     {
-                        if (Classify(end.Position) != end) { same = false; break; }
+                        var actual = Classify(end.Position);
+                        if (actual != end) { mismatch = $"endpoint old={end} new={actual}"; break; }
                         yield return 0;
                     }
-                if (same)
+                if (mismatch == null)
                     foreach (var (query, expected) in snapshot.Boundaries)
                     {
                         Sample? hit = FindFloor(query) is Point p ? Classify(p) : null;
-                        if (hit != expected) { same = false; break; }
+                        if (hit != expected) { mismatch = $"boundary at {query} old={expected} new={hit}"; break; }
                         yield return 0;
                     }
-                if (same)
+                if (mismatch == null)
                 {
                     if (!Stable(player)) yield break;
                     ready = true;
@@ -893,6 +946,7 @@ internal static partial class WarningCones
             // out-of-date preview while resolving changed boundaries.
             if (snapshot != null)
             {
+                Trace("rebuild", $"reason={mismatch ?? (!mesh ? "mesh missing" : "palette changed")}");
                 snapshot = null;
                 Restore();
             }
@@ -929,7 +983,8 @@ internal static partial class WarningCones
 
         private bool Stable(ICombatEntity player)
         {
-            if (!scene.Known || scene.Matches(view, source, player)) return true;
+            if (!scene.Known || scene.Matches(view, source, player, out var reason)) return true;
+            Trace("unstable", $"reason={reason}");
             Retain("scene changed during scan");
             return false;
         }
@@ -966,6 +1021,9 @@ internal static partial class WarningCones
                 elapsedTicks = Stopwatch.GetTimestamp() - queuedAt;
                 precomputed = Background && scene.Known;
                 attempted.Add((view.Source, view.Type));
+                Trace("complete", $"result={(reused ? "revalidated" : "rebuilt")} sceneKnown={scene.Known} " +
+                    $"empty={scene.Empty} floorCasts={floorCalls} detectorCalls={detectorCalls} triangles={meshTriangles} " +
+                    $"workMs={1000.0 * workTicks / Stopwatch.Frequency:F2} elapsedMs={1000.0 * elapsedTicks / Stopwatch.Frequency:F2}");
                 Report(reused ? "mesh revalidated" : "replacement ready", meshTriangles);
             }
         }
@@ -982,6 +1040,7 @@ internal static partial class WarningCones
                     !mesh || !ink || !ink.shader || !ink.shader.isSupported || ink.passCount == 0)
                 {
                     Restore(keepMesh: true);
+                    DisplayState("native-unavailable-renderer");
                     Fallback("unavailable camera layer, mesh or material");
                     return;
                 }
@@ -1003,9 +1062,11 @@ internal static partial class WarningCones
                 if (!renderer.isVisible || renderer.forceRenderingOff)
                 {
                     RestoreOriginal();
+                    DisplayState(renderer.forceRenderingOff ? "native-renderer-disabled" : "native-not-visible");
                     if (++waiting == 30) Fallback("renderer not visible after 30 updates");
                     return;
                 }
+                DisplayState("replacement-visible");
                 waiting = 0;
                 if (!reportedVisible)
                 {
@@ -1018,6 +1079,8 @@ internal static partial class WarningCones
             }
             catch (Exception ex)
             {
+                Trace("invalidate", $"reason=renderer error {ex.Message}");
+                retryReason = "renderer error";
                 Restore();
                 if (surface) UObject.Destroy(surface);
                 surface = null;

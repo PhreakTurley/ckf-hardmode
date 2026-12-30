@@ -79,29 +79,49 @@ internal static partial class WarningCones
         private bool blocked;
         internal bool Known { get; private set; }
         internal bool Empty { get; private set; }
+        internal string Unknown { get; private set; }
 
         internal void Capture(View view, AIController source, ICombatEntity player)
         {
             saved.Clear();
-            Known = Read(view, source, player, saved, out blocked, out bool empty);
+            Known = Read(view, source, player, saved, out blocked, out bool empty, out var failure);
+            Unknown = failure;
             Empty = Known && empty;
         }
 
-        internal bool Matches(View view, AIController source, ICombatEntity player)
+        internal bool Matches(View view, AIController source, ICombatEntity player, out string reason)
         {
             current.Clear();
-            if (!Read(view, source, player, current, out var nowBlocked, out bool empty) ||
-                Empty != empty || blocked != nowBlocked || current.Count != saved.Count) return false;
+            if (!Read(view, source, player, current, out var nowBlocked, out bool empty, out reason)) return false;
+            if (blocked != nowBlocked) reason = $"sightBlocked={blocked}->{nowBlocked}";
+            if (Empty != empty) reason += $" empty={Empty}->{empty}";
             foreach (var pair in current)
-                if (!saved.TryGetValue(pair.Key, out var old) || !old.Matches(pair.Value)) return false;
-            return true;
+            {
+                bool found = saved.TryGetValue(pair.Key, out var old);
+                if (found && old.Matches(pair.Value)) continue;
+                reason += $" {ObjectKind(pair.Value)}={pair.Key:X} " +
+                    (found ? $"changed from {old} to {pair.Value}" : $"entered {pair.Value}");
+                return false;
+            }
+            if (current.Count != saved.Count)
+                foreach (var pair in saved)
+                    if (!current.ContainsKey(pair.Key))
+                    {
+                        reason += $" {ObjectKind(pair.Value)}={pair.Key:X} left {pair.Value}";
+                        return false;
+                    }
+            return reason == null;
         }
 
+        private static string ObjectKind(Shape shape) =>
+            shape.Layer == -1 ? "unit" : shape.SmokeOwner.HasValue ? "smoke" : "collider";
+
         private static bool Read(View view, AIController source, ICombatEntity player,
-            Dictionary<IntPtr, Shape> result, out bool blocked, out bool empty)
+            Dictionary<IntPtr, Shape> result, out bool blocked, out bool empty, out string failure)
         {
             blocked = false;
             empty = false;
+            failure = null;
             try
             {
                 ReadUnits();
@@ -124,17 +144,17 @@ internal static partial class WarningCones
                 {
                     count = Physics.OverlapBoxNonAlloc(center, size, buffer, rotation, mask, QueryTriggerInteraction.Collide);
                     if (count < buffer.Length) break;
-                    if (buffer.Length >= 4096) return false;
+                    if (buffer.Length >= 4096) { failure = $"overlap buffer full count={count}"; return false; }
                     buffer = new Il2CppReferenceArray<Collider>(buffer.Length * 2);
                 }
                 for (int i = 0; i < count; ++i)
                 {
                     var collider = buffer[i];
-                    if (!collider) return false;
+                    if (!collider) { failure = $"unreadable collider index={i}/{count}"; return false; }
                     Record(collider, null, false);
                 }
                 // The mesh needs a floor. An empty query cannot certify it.
-                if (result.Count == 0) return false;
+                if (result.Count == 0) { failure = $"no sector geometry overlaps={count} mask={mask:X}"; return false; }
                 empty = characterMask != 0;
                 foreach (var (id, p) in units)
                 {
@@ -155,7 +175,7 @@ internal static partial class WarningCones
                 {
                     var cloud = clouds[i];
                     var collider = cloud?.Collider;
-                    if (!collider) return false;
+                    if (!collider) { failure = $"unreadable smoke index={i}/{n}"; return false; }
                     // PointInSmokeArea considers ownership of smoke screens.
                     // Only an overlapping screen can distinguish two movers.
                     long owner = cloud.EntityOwnerId;
@@ -186,6 +206,7 @@ internal static partial class WarningCones
             }
             catch (Exception ex)
             {
+                failure = $"scene read failed {ex.GetType().Name} {ex.Message}";
                 if (!warned) Plugin.Log.LogWarning($"WarningCones cannot track nearby geometry. Using full rechecks. {ex.Message}");
                 warned = true;
                 return false;
