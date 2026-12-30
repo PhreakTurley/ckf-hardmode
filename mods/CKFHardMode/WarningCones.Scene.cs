@@ -1,0 +1,138 @@
+extern alias GameUnity;
+
+using System;
+using System.Collections.Generic;
+using GameUnity::UnityEngine;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using RPG.Control;
+using RPG.Core;
+using static CKFHardMode.ConeGrid;
+
+namespace CKFHardMode;
+
+internal static partial class WarningCones
+{
+    // A change here requests a detector pass. The overlap itself never
+    // determines a warning, its color, or where the mesh should end.
+    private sealed class Surroundings
+    {
+        private readonly record struct Shape(Point Center, Point Extents, int Layer, bool Trigger,
+            float X, float Y, float Z, float W, long? SmokeOwner, bool Screen)
+        {
+            // Compare with the original scan, so small movements accumulate.
+            // Equivalent rotations can have opposite quaternion signs.
+            private static bool Near(Point a, Point b) => MathF.Abs(a.X - b.X) < .001f &&
+                MathF.Abs(a.Y - b.Y) < .001f && MathF.Abs(a.Z - b.Z) < .001f;
+
+            internal bool Matches(Shape next)
+            {
+                if (Layer != next.Layer || Trigger != next.Trigger || SmokeOwner != next.SmokeOwner ||
+                    Screen != next.Screen || !Near(Center, next.Center) || !Near(Extents, next.Extents)) return false;
+                float sign = X * next.X + Y * next.Y + Z * next.Z + W * next.W < 0 ? -1 : 1;
+                return MathF.Abs(X - sign * next.X) < .0001f && MathF.Abs(Y - sign * next.Y) < .0001f &&
+                    MathF.Abs(Z - sign * next.Z) < .0001f && MathF.Abs(W - sign * next.W) < .0001f;
+            }
+        }
+
+        // Unity queries run serially on the game thread. Save values only,
+        // without keeping references to colliders in previously loaded rooms.
+        private static Il2CppReferenceArray<Collider> buffer;
+        private static readonly Dictionary<IntPtr, Shape> current = new();
+        private static bool warned;
+        private readonly Dictionary<IntPtr, Shape> saved = new();
+        private bool blocked;
+        internal bool Known { get; private set; }
+
+        internal void Capture(View view, AIController source, ICombatEntity player)
+        {
+            saved.Clear();
+            Known = Read(view, source, player, saved, out blocked);
+        }
+
+        internal bool Matches(View view, AIController source, ICombatEntity player)
+        {
+            current.Clear();
+            if (!Read(view, source, player, current, out var nowBlocked) ||
+                blocked != nowBlocked || current.Count != saved.Count) return false;
+            foreach (var pair in current)
+                if (!saved.TryGetValue(pair.Key, out var old) || !old.Matches(pair.Value)) return false;
+            return true;
+        }
+
+        private static bool Read(View view, AIController source, ICombatEntity player,
+            Dictionary<IntPtr, Shape> result, out bool blocked)
+        {
+            blocked = false;
+            try
+            {
+                if (source) blocked = source.IsStatusBlockingSight(player);
+                var origin = view.Origin;
+                float half = view.AngleDegrees * (MathF.PI / 360);
+                float sin = MathF.Sin(view.YawRadians), cos = MathF.Cos(view.YawRadians);
+                float width = half >= MathF.PI / 2 ? view.Range : view.Range * MathF.Sin(half);
+                float back = MathF.Min(0, view.Range * MathF.Cos(half));
+                float mid = (view.Range + back) / 2;
+                // Include the apex even for cones with a blank inner arc.
+                // A blocker there can still obscure everything beyond it.
+                var center = new Vector3(origin.X + mid * sin, origin.Y, origin.Z + mid * cos);
+                var size = new Vector3(width + .1f, view.Range + 2, view.Range - mid + .1f);
+                var rotation = new Quaternion(0, MathF.Sin(view.YawRadians / 2), 0, MathF.Cos(view.YawRadians / 2));
+                int mask = view.Move.Obstacles | view.Move.SightMask | view.Move.FloorMask;
+                buffer ??= new Il2CppReferenceArray<Collider>(128);
+                int count;
+                while (true)
+                {
+                    count = Physics.OverlapBoxNonAlloc(center, size, buffer, rotation, mask, QueryTriggerInteraction.Collide);
+                    if (count < buffer.Length) break;
+                    if (buffer.Length >= 4096) return false;
+                    buffer = new Il2CppReferenceArray<Collider>(buffer.Length * 2);
+                }
+                for (int i = 0; i < count; ++i)
+                {
+                    var collider = buffer[i];
+                    if (!collider) return false;
+                    Record(collider, null, false);
+                }
+                // The mesh needs a floor. An empty query cannot certify it.
+                if (result.Count == 0) return false;
+                // Smoke can be on a separate layer selected per sight line.
+                var clouds = smoke?.SmokeGrenadeCollidersList;
+                int n = clouds?.Count ?? 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    var cloud = clouds[i];
+                    var collider = cloud?.Collider;
+                    if (!collider) return false;
+                    Record(collider, cloud.EntityOwnerId, cloud.SmokeScreenGrenade);
+                }
+                return true;
+
+                void Record(Collider collider, long? owner, bool screen)
+                {
+                    var bounds = collider.bounds;
+                    var p = bounds.center;
+                    var e = bounds.extents;
+                    if (MathF.Abs(p.y - origin.Y) > view.Range + 2 + e.y) return;
+                    float x = p.x - origin.X, z = p.z - origin.Z;
+                    float radius = MathF.Sqrt(e.x * e.x + e.z * e.z) + .1f;
+                    float distance = MathF.Sqrt(x * x + z * z);
+                    if (distance > view.Range + radius) return;
+                    // Use a conservative disk for the horizontal bounds so a
+                    // wall crossing an edge counts even if its center is outside.
+                    if (distance > radius && view.AngleDegrees < 360 &&
+                        MathF.Abs(MathF.Atan2(x * cos - z * sin, x * sin + z * cos)) >
+                        half + MathF.Asin(radius / distance)) return;
+                    var q = collider.transform.rotation;
+                    result[collider.Pointer] = new Shape(new Point(p.x, p.y, p.z), new Point(e.x, e.y, e.z),
+                        collider.gameObject.layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!warned) Plugin.Log.LogWarning($"WarningCones cannot track nearby geometry. Using full rechecks. {ex.Message}");
+                warned = true;
+                return false;
+            }
+        }
+    }
+}

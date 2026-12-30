@@ -21,9 +21,12 @@ using UObject = GameUnity::UnityEngine.Object;
 
 namespace CKFHardMode;
 
-internal static class WarningCones
+internal static partial class WarningCones
 {
     private static readonly Dictionary<IntPtr, Preview> previews = new();
+    private static readonly HashSet<IntPtr> sources = new();
+    private static int inspectIndex;
+    private static GameSmokeColliders smoke;
     private static readonly List<IntPtr> expired = new();
     private static readonly List<Preview> visible = new();
     private static readonly List<Preview> pending = new();
@@ -86,10 +89,15 @@ internal static class WarningCones
         {
             visible.Clear();
             pending.Clear();
-            var camera = Collect(__instance, out var owner);
+            sources.Clear();
+            var room = __instance.CurrentRoomState?.Pointer ?? IntPtr.Zero;
+            var camera = Collect(__instance, room, out var owner);
+            // Rotate the geometry check across visible cones. Hidden cones do
+            // no work and check their surroundings on the first frame back.
+            if (++inspectIndex >= Math.Max(6, visible.Count)) inspectIndex = 0;
             expired.Clear();
             foreach (var pair in previews)
-                if (!pair.Value.Active && !pair.Value.Park(owner, camera)) expired.Add(pair.Key);
+                if (!pair.Value.Active && !pair.Value.Park(owner, room, camera)) expired.Add(pair.Key);
             foreach (var key in expired)
             {
                 previews[key].Release();
@@ -114,9 +122,10 @@ internal static class WarningCones
             }
         }
         catch (Exception ex) { Stop(ex); }
+        finally { smoke = null; }
     }
 
-    private static Camera Collect(GameManager game, out IntPtr owner)
+    private static Camera Collect(GameManager game, IntPtr room, out IntPtr owner)
     {
         owner = IntPtr.Zero;
         if (!game.IsPlayerTurn() || game.PhotoMode) return null;
@@ -136,14 +145,19 @@ internal static class WarningCones
         owner = player.Pointer;
         // Both sight colors describe the same space in either stance.
         var mode = order.MoveMode == Constants.MovementMode.Crouch ? Constants.MovementMode.Walk : order.MoveMode;
-        var move = new Move(owner, game.CurrentRoomState?.Pointer ?? IntPtr.Zero, mode, order.MovementIsVisible,
+        smoke = game.SmokeColliders;
+        int obstacles = game.RayCastSightAttackMask.value | game.RayCastLayerMaskCover.value |
+            game.RayCastMovementFloorAndWalls.value | game.RayCastSecurityCameraPlayerAndImpassibleMask.value |
+            game.RayCastCharactersMask.value | game.RayCastBodiesMask.value;
+        var move = new Move(owner, room, mode, order.MovementIsVisible,
             order.MovementIgnoresOverwatch, game.RayCastMovementFloorOnly.value,
-            game.RayCastSightStealthMask.value, directPosture);
+            game.RayCastSightStealthMask.value, directPosture, obstacles, entity.IsUnitInvisible());
         int count = enemies.Count;
         for (int i = 0; i < count; i++)
         {
             var enemy = enemies[i];
             if (!enemy || !enemy.gameObject.activeInHierarchy) continue;
+            sources.Add(enemy.Pointer);
             Include(enemy, enemy.UnitSightCone, false, entity, move);
             var monitor = enemy.unitOverwatchMonitor;
             if (monitor != null && monitor.IsActive && monitor.gameTalentToken)
@@ -157,6 +171,7 @@ internal static class WarningCones
             {
                 var device = devices[i];
                 if (device == null) continue;
+                sources.Add(device.Pointer);
                 try { IncludeDevice(device, entity, move); }
                 catch (Exception ex) { DeviceError(device.Pointer, ex); }
             }
@@ -165,12 +180,13 @@ internal static class WarningCones
     }
 
     private readonly record struct Move(IntPtr Player, IntPtr Room, Constants.MovementMode Mode,
-        bool Visible, bool IgnoreWatch, int FloorMask, int SightMask, bool DirectPosture);
+        bool Visible, bool IgnoreWatch, int FloorMask, int SightMask, bool DirectPosture,
+        int Obstacles, bool Invisible);
 
     private enum Kind { Sight, Overwatch, Camera, Motion }
     private readonly record struct View(Move Move, IntPtr Source, Kind Type,
         Point Origin, float YawRadians, float AngleDegrees, float Range, float Inner,
-        float ObserverHeight = 0, float SightDistance = 0)
+        float ObserverHeight = 0, float SightDistance = 0, float ObserverAngle = 0, float DetectDistance = 0)
     {
         internal bool Watch => Type == Kind.Overwatch;
     }
@@ -272,8 +288,9 @@ internal static class WarningCones
         private long playerId;
         private Action clearPath, clearWarnings;
         private View view;
-        private long refreshAt;
-        private long discardAt;
+        private long retryAt;
+        private readonly Surroundings scene = new();
+        private bool parked;
         private Snapshot snapshot;
         private Palette uploadedColors;
         private int meshTriangles;
@@ -311,19 +328,21 @@ internal static class WarningCones
             suppressed = false;
         }
 
-        internal bool Park(IntPtr owner, bool planning)
+        internal bool Park(IntPtr owner, IntPtr room, bool planning)
         {
-            long now = Environment.TickCount64;
-            if (owner == IntPtr.Zero || owner != view.Move.Player || snapshot == null ||
-                !floor || now >= discardAt) return false;
-            // A busy player can open doors or move through smoke. Keep only
-            // the candidate mesh and its checks. Never resume a partial scan.
-            bool fresh = planning && ready && sweep == null && now < refreshAt;
-            Restore(keepMesh: fresh);
-            if (!fresh)
+            if (snapshot == null || !floor || room != view.Move.Room ||
+                (planning && !sources.Contains(view.Source))) return false;
+            // An incomplete physics query cannot establish continuity across
+            // turns. A verified mesh can stay with its projector in this room.
+            if ((!scene.Known || room == IntPtr.Zero) &&
+                (owner == IntPtr.Zero || owner != view.Move.Player)) return false;
+            if (!parked) Restore(keepMesh: true);
+            parked = true;
+            if (sweep != null) CancelSweep();
+            if (!planning && !scene.Known)
             {
-                CancelSweep();
-                refreshAt = 0;
+                ready = false;
+                retryAt = 0;
             }
             return true;
         }
@@ -352,11 +371,13 @@ internal static class WarningCones
             var basis = enemy.transform;
             var position = basis.position;
             observerPosition = position;
-            next = next with { ObserverHeight = position.y, SightDistance = next.Watch ? 0 : enemy.SightDistance };
             var forward = basis.forward;
             float heading = MathF.Atan2(forward.x, forward.z);
             float delta = MathF.Abs(MathF.IEEERemainder(next.YawRadians - heading, 2 * MathF.PI));
             float angle = next.Watch ? enemy.GetOverwatchAngle() : enemy.FieldOfView;
+            next = next with { ObserverHeight = position.y, ObserverAngle = angle,
+                SightDistance = next.Watch ? enemy.GetOverwatchMaxRange() : enemy.SightDistance,
+                DetectDistance = next.Watch ? 0 : enemy.DetectDistance };
             return MathF.Abs(position.x - next.Origin.X) > .05f ||
                 MathF.Abs(position.z - next.Origin.Z) > .05f ||
                 (angle < 360 && delta + (next.AngleDegrees - angle) * (MathF.PI / 360) > .001f);
@@ -369,10 +390,12 @@ internal static class WarningCones
             cone = sector;
             device = security;
             palette = colors;
+            bool returning = parked;
+            parked = false;
             if (enemy && Misaligned(ref next, enemy))
             {
                 CancelSweep();
-                refreshAt = 0;
+                retryAt = 0;
                 view = next;
                 ResetCounts();
                 Retain("detector and display misaligned");
@@ -382,15 +405,25 @@ internal static class WarningCones
             // Compare with the sweep's original pose so movement cannot accumulate.
             if (next.Move == view.Move && next.Source == view.Source && next.Type == view.Type &&
                 next.AngleDegrees == view.AngleDegrees && next.Range == view.Range && next.Inner == view.Inner &&
-                next.SightDistance == view.SightDistance && MathF.Abs(next.ObserverHeight - view.ObserverHeight) < .005f &&
+                next.SightDistance == view.SightDistance && next.ObserverAngle == view.ObserverAngle &&
+                next.DetectDistance == view.DetectDistance && MathF.Abs(next.ObserverHeight - view.ObserverHeight) < .005f &&
                 MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
                 MathF.Abs(next.Origin.Y - view.Origin.Y) < .005f &&
                 MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
                 MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f)
                 next = view;
-            if (next == view && (sweep != null || Environment.TickCount64 < refreshAt)) return;
-            // Keep a completed surface during a rescan only if its inputs match.
-            if (next != view)
+            if (next == view)
+            {
+                if (sweep != null) return;
+                if (ready && scene.Known)
+                {
+                    if (!returning && visible.Count != inspectIndex) return;
+                    if (Colors() == uploadedColors && scene.Matches(view, enemy, player)) return;
+                    Restore();
+                }
+                else if (Environment.TickCount64 < retryAt) return;
+            }
+            else
             {
                 Restore();
                 snapshot = null;
@@ -398,9 +431,10 @@ internal static class WarningCones
             view = next;
             CancelSweep();
             ResetCounts();
-            refreshAt = Environment.TickCount64 + 900;
+            retryAt = 0;
             if (view.Move.FloorMask == 0 || view.Range <= 0 || view.AngleDegrees <= 0)
             {
+                retryAt = Environment.TickCount64 + 900;
                 Retain("missing floor mask or sector");
                 return;
             }
@@ -609,6 +643,7 @@ internal static class WarningCones
         private IEnumerable<int> Build(ICombatEntity player)
         {
             if (!Prepare(player)) yield break;
+            scene.Capture(view, source, player);
             var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner);
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
@@ -660,6 +695,7 @@ internal static class WarningCones
                     }
                 if (same)
                 {
+                    if (!Stable(player)) yield break;
                     ready = true;
                     reused = true;
                     yield break;
@@ -686,11 +722,19 @@ internal static class WarningCones
                 yield break;
             }
             grid.Outline();
+            if (!Stable(player)) yield break;
             grid.Checks.Capture(grid);
             Upload(grid);
             snapshot = grid.Checks;
             meshTriangles = grid.Triangles.Count / 3;
             ready = true;
+        }
+
+        private bool Stable(ICombatEntity player)
+        {
+            if (!scene.Known || scene.Matches(view, source, player)) return true;
+            Retain("scene changed during scan");
+            return false;
         }
 
         internal void Advance(long deadline, ref int steps)
@@ -719,10 +763,9 @@ internal static class WarningCones
             }
             finally { workTicks += Stopwatch.GetTimestamp() - start; }
             CancelSweep();
-            refreshAt = Environment.TickCount64 + 900;
+            retryAt = ready && scene.Known ? 0 : Environment.TickCount64 + 900;
             if (ready)
             {
-                discardAt = Environment.TickCount64 + 15000;
                 Report(reused ? "mesh revalidated" : "replacement ready", meshTriangles);
             }
         }
