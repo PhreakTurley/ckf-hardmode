@@ -10,6 +10,10 @@ internal sealed class ConeGrid
     internal enum Zone { Clear, Half, Full, Edge, Rim, InnerEdge }
     internal readonly record struct Point(float X, float Y, float Z)
     {
+        // Solid floor under an obstacle can carry a scanner arc, but is
+        // never evidence of detection. Keep that distinction in snapshots.
+        internal bool ProjectionOnly { get; init; }
+
         internal static Point Mid(Point a, Point b) =>
             new((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
     }
@@ -153,10 +157,11 @@ internal sealed class ConeGrid
             while (i < column.Count && p.Y - column[i].Y < LayerSeparation)
             {
                 var lower = column[i++];
-                if (sample.Warning != Zone.Clear || lower.Y == previous) continue;
+                if (lower.ProjectionOnly) continue;
+                if (!sample.Position.ProjectionOnly && (sample.Warning != Zone.Clear || lower.Y == previous)) continue;
                 previous = lower.Y;
                 var candidate = classify(lower);
-                if (candidate.Warning != Zone.Clear) sample = candidate;
+                if (sample.Position.ProjectionOnly || candidate.Warning != Zone.Clear) sample = candidate;
             }
             Add(index, sample);
         }
@@ -444,6 +449,42 @@ internal sealed class ConeGrid
     private void Edge(int a, int b)
     {
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
+    }
+
+    // The scanner uploads only the perimeter. A blocked patch may extend a
+    // warning through scenery, but cannot create a ring on its own (e.g.
+    // another storey or an isolated prop in a blind area). Use the actual
+    // joined faces so these connections follow the same stairs and cliffs.
+    internal int RemoveUnconfirmedRings()
+    {
+        var parent = new int[Vertices.Count];
+        for (int i = 0; i < parent.Length; ++i) parent[i] = i;
+        int Root(int i)
+        {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        }
+        for (int i = 0; i < Triangles.Count; i += 3)
+        {
+            int root = Root(Triangles[i]);
+            parent[Root(Triangles[i + 1])] = root;
+            parent[Root(Triangles[i + 2])] = root;
+        }
+        var confirmed = new bool[parent.Length];
+        void Confirm(Sample sample)
+        {
+            if (sample.Warning == Zone.Full && !sample.Position.ProjectionOnly &&
+                indices.TryGetValue(sample, out int index)) confirmed[Root(index)] = true;
+        }
+        foreach (var column in floors)
+            if (column != null)
+                foreach (var hit in column) Confirm(hit);
+        foreach (var end in Checks.Ends) Confirm(end);
+        return perimeter.RemoveWhere(edge => !confirmed[Root(edge.Item1)]);
     }
 
     // In X/Z the filled faces wind clockwise. Only a counterclockwise

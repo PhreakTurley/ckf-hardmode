@@ -841,6 +841,9 @@ internal static partial class WarningCones
 
         private Sample Classify(Point p)
         {
+            // Keep the outline continuous under cover. Only real movement
+            // checks count toward warningColumns or confirm a scanner ring.
+            if (p.ProjectionOnly) return new Sample(p, Zone.Full);
             tested++;
             var pos = new Vector3(p.X, p.Y, p.Z);
             if (!Warns(pos)) return new Sample(p, Zone.Clear);
@@ -901,17 +904,20 @@ internal static partial class WarningCones
 
         private sealed class FloorOverflow : Exception { }
 
-        // Use each physical floor as a separate height hint. The scanner
-        // follows the movement surface over the treads, but a nearby point
-        // beside a wall or on another storey cannot stand in for this column.
-        private Point? Surface(Point p)
+        // Follow the movement surface over stairs. If navigation snaps to
+        // the side of a barricade, continue on the physical floor beneath
+        // it without borrowing a detection result from that nearby point.
+        private Point Surface(Point p)
         {
             if (view.Type != Kind.Motion) return p;
-            if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
-                .5f, view.Move.Agent, view.Move.Areas)) return null;
-            var q = hit.position;
-            float dx = q.x - p.X, dz = q.z - p.Z;
-            return dx * dx + dz * dz <= .002f * .002f ? p with { Y = q.y } : null;
+            if (NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
+                .5f, view.Move.Agent, view.Move.Areas))
+            {
+                var q = hit.position;
+                float dx = q.x - p.X, dz = q.z - p.Z;
+                if (dx * dx + dz * dz <= .002f * .002f) return new Point(p.X, q.y, p.Z);
+            }
+            return p with { ProjectionOnly = true };
         }
 
         private Point? FindFloor(Point p)
@@ -922,7 +928,7 @@ internal static partial class WarningCones
             Point? best = null;
             for (int i = 0; i < count; ++i)
             {
-                if (Surface(p with { Y = hits[i].point.y }) is not Point floor) continue;
+                var floor = Surface(p with { Y = hits[i].point.y });
                 float distance = MathF.Abs(floor.Y - p.Y);
                 if (distance > closest || (distance == closest && (device == null || floor.Y <= best.Value.Y))) continue;
                 closest = distance;
@@ -956,7 +962,7 @@ internal static partial class WarningCones
                 column?.Clear();
                 for (int j = 0; j < count; ++j)
                 {
-                    if (Surface(site with { Y = hits[j].point.y }) is not Point p) continue;
+                    var p = Surface(site with { Y = hits[j].point.y });
                     if (column != null) column.Add(p);
                     else if (grid.Accept(i, p)) grid.Add(i, Classify(p));
                 }
@@ -1026,6 +1032,8 @@ internal static partial class WarningCones
             if (view.Type is Kind.Camera or Kind.Motion)
             {
                 int gaps = grid.FillStairGaps(out string details);
+                if (view.Type == Kind.Motion)
+                    details += $" unconnectedEdges={grid.RemoveUnconfirmedRings()}";
                 Trace("stair-gaps", $"filled={gaps} {details}");
                 yield return 0;
             }
@@ -1242,6 +1250,12 @@ internal static partial class WarningCones
                 full = Readable(full, new Color(1f, .08f, .10f, .24f), .12f);
                 half = Readable(half, view.Type == Kind.Camera ? full : new Color(1f, .77f, .12f, .24f), .12f);
                 edge = Readable(edge, new Color(1f, .17f, .09f, .90f), .50f);
+                if (view.Type == Kind.Camera)
+                {
+                    const float fillOpacity = .88f;
+                    full = new Color(full.r, full.g, full.b, full.a * fillOpacity);
+                    half = new Color(half.r, half.g, half.b, half.a * fillOpacity);
+                }
             }
             for (int i = 0; i < colors.Length; i++)
             {
