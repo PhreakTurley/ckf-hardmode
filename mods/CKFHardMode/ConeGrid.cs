@@ -28,12 +28,13 @@ internal sealed class ConeGrid
     internal int Surfaces { get; private set; }
     internal float Pitch { get; }
 
-    internal ConeGrid(Point origin, float yaw, float angle, float range)
+    internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range)
     {
-        if (!(range > 0 && range <= 100 && angle > 0 && angle <= 360) ||
-            !float.IsFinite(yaw)) return;
+        if (!(range > 0 && range <= 100 && angleDegrees > 0 && angleDegrees <= 360) ||
+            !float.IsFinite(yawRadians)) return;
 
-        float arc = angle * (MathF.PI / 180);
+        // The heading comes from Atan2. Only the field of view needs conversion.
+        float arc = angleDegrees * (MathF.PI / 180);
         Pitch = MathF.Max(.32f, range * MathF.Sqrt(arc / 2300));
         int rings = Math.Max(2, (int)MathF.Ceiling(range / Pitch));
         int previous = 0, priorSteps = 0;
@@ -45,7 +46,7 @@ internal sealed class ConeGrid
             int current = Sites.Count;
             for (int i = 0; i <= steps; ++i)
             {
-                float a = yaw * (MathF.PI / 180) +
+                float a = yawRadians +
                     (i / (float)Math.Max(steps, 1) - .5f) * arc * .9999f;
                 Sites.Add(new Point(origin.X + radius * MathF.Sin(a), origin.Y,
                     origin.Z + radius * MathF.Cos(a)));

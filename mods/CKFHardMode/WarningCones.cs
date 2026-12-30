@@ -25,7 +25,9 @@ internal static class WarningCones
     private static Material ink;
     private static int cursor;
     private static bool failed;
-    private static int reports;
+    // Hovering repeatedly recreates previews. Keep those duplicates from
+    // using the entire diagnostic budget before other enemies are shown.
+    private static readonly HashSet<(IntPtr Enemy, bool Watch, float Heading, float Width, string Result)> reports = new();
 
     internal static void Init(Harmony harmony)
     {
@@ -136,7 +138,7 @@ internal static class WarningCones
         bool Visible, bool IgnoreWatch, int FloorMask);
 
     private readonly record struct View(Move Move, IntPtr Enemy, bool Watch,
-        Point Origin, float Yaw, float Angle, float Range);
+        Point Origin, float YawRadians, float AngleDegrees, float Range);
 
     private static void Include(AIController enemy, FloorConeLowCoverCheck cone, bool watch,
                                 ICombatEntity player, Move move)
@@ -174,7 +176,7 @@ internal static class WarningCones
         private Mesh mesh;
         private bool ready, suppressed, crouched;
         private int tested, positives, columns;
-        private string lastResult;
+        private AIController source;
         private readonly Il2CppStructArray<RaycastHit> hits = new(32);
 
         internal Preview(FloorConeBase floor, FloorConeLowCoverCheck cone)
@@ -207,17 +209,18 @@ internal static class WarningCones
 
         internal void Select(View next, ICombatEntity player, AIController enemy)
         {
+            source = enemy;
             // If the detector is aimed elsewhere, using only the overlap
             // would trim a side or reduce the entire sector to a sliver.
             var basis = enemy.transform;
             var position = basis.position;
             var forward = basis.forward;
             float heading = MathF.Atan2(forward.x, forward.z);
-            float delta = MathF.Abs(MathF.IEEERemainder(next.Yaw - heading, 2 * MathF.PI));
+            float delta = MathF.Abs(MathF.IEEERemainder(next.YawRadians - heading, 2 * MathF.PI));
             float angle = next.Watch ? enemy.GetOverwatchAngle() : enemy.FieldOfView;
             if (MathF.Abs(position.x - next.Origin.X) > .05f ||
                 MathF.Abs(position.z - next.Origin.Z) > .05f ||
-                (angle < 360 && delta + (next.Angle - angle) * (MathF.PI / 360) > .001f))
+                (angle < 360 && delta + (next.AngleDegrees - angle) * (MathF.PI / 360) > .001f))
             {
                 sweep?.Dispose();
                 sweep = null;
@@ -230,11 +233,11 @@ internal static class WarningCones
             // Tiny transform jitter should not restart a multi-frame sweep.
             // Compare with the sweep's original pose so movement cannot accumulate.
             if (next.Move == view.Move && next.Enemy == view.Enemy && next.Watch == view.Watch &&
-                next.Angle == view.Angle && next.Range == view.Range &&
+                next.AngleDegrees == view.AngleDegrees && next.Range == view.Range &&
                 MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
                 MathF.Abs(next.Origin.Y - view.Origin.Y) < .005f &&
                 MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
-                MathF.Abs(MathF.IEEERemainder(next.Yaw - view.Yaw, 2 * MathF.PI)) < .0005f)
+                MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f)
                 next = view;
             if (next == view && (sweep != null || Environment.TickCount64 < refreshAt)) return;
             // Keep a completed surface during a rescan only if its inputs match.
@@ -244,7 +247,7 @@ internal static class WarningCones
             sweep = null;
             tested = positives = columns = 0;
             refreshAt = Environment.TickCount64 + 900;
-            if (view.Move.FloorMask == 0 || view.Range <= 0 || view.Angle <= 0)
+            if (view.Move.FloorMask == 0 || view.Range <= 0 || view.AngleDegrees <= 0)
             {
                 Retain("missing floor mask or sector");
                 return;
@@ -287,11 +290,15 @@ internal static class WarningCones
 
         private void Report(string result, int triangles)
         {
-            if (result == lastResult || reports >= 80) return;
-            lastResult = result;
-            ++reports;
+            float heading = view.YawRadians * (180 / MathF.PI);
+            if (reports.Count >= 80 ||
+                !reports.Add((view.Enemy, view.Watch, MathF.Round(heading), view.AngleDegrees, result))) return;
+            string name;
+            try { name = source.UnitDisplayName(); }
+            catch (Exception) { name = "(name unavailable)"; }
             Plugin.Log.LogInfo($"WarningCones {(view.Watch ? "overwatch" : "sight")} {result}. " +
-                $"Origin {view.Origin}, angle {view.Angle}, range {view.Range}, arcs {floor.arcCount}, " +
+                $"Enemy {name}, origin {view.Origin}, heading {heading:F2} degrees, " +
+                $"angle {view.AngleDegrees}, range {view.Range}, arcs {floor.arcCount}, " +
                 $"floor columns {columns}, tested {tested}, positive {positives}, triangles {triangles}.");
         }
 
@@ -344,7 +351,8 @@ internal static class WarningCones
 
         private IEnumerable<int> Build()
         {
-            var grid = new ConeGrid(view.Origin, view.Yaw, view.Angle, view.Range);
+            var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range);
+            int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
                 var site = grid.Sites[i];
@@ -355,12 +363,21 @@ internal static class WarningCones
                     yield break;
                 }
                 if (count > 0) ++columns;
+                int before = positives;
                 for (int j = 0; j < count; ++j)
                 {
                     var p = site with { Y = hits[j].point.y };
                     if (grid.Accept(i, p)) grid.Add(i, Classify(p));
                 }
+                if (positives > before) ++warningColumns;
                 yield return 0;
+            }
+            // A lone hit at the apex can triangulate into a tiny speck. Count
+            // distinct floor columns before boundary refinement adds more hits.
+            if (warningColumns < 2)
+            {
+                Retain(warningColumns == 0 ? "no warning samples" : "isolated warning sample");
+                yield break;
             }
             Func<Point, Sample?> refine = Refine;
             foreach (var face in grid.Faces)
