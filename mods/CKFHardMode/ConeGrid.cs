@@ -61,6 +61,10 @@ internal sealed class ConeGrid
     private readonly Dictionary<Sample, int> indices = new();
     private readonly List<int> shared = new();
     private readonly HashSet<(int, int)> perimeter = new();
+    private readonly HashSet<(int, int)> coveredSeams = new();
+    private readonly HashSet<Point> clippedEnds = new();
+    private bool deviceLayers;
+    private const float LayerSeparation = .45f;
     internal readonly List<Point> Sites = new();
     internal readonly List<Face> Faces = new();
     internal List<Sample> Vertices { get; private set; } = new();
@@ -125,11 +129,36 @@ internal sealed class ConeGrid
         if (!float.IsFinite(p.Y)) return false;
         if (floors[index] != null)
             foreach (var hit in floors[index])
-                if (MathF.Abs(hit.Position.Y - p.Y) < .45f) return false;
+                if (MathF.Abs(hit.Position.Y - p.Y) < LayerSeparation) return false;
         return true;
     }
 
     internal void Add(int index, Sample hit) => (floors[index] ??= new()).Add(hit);
+
+    // A device can cover both the staircase and the slab under it. Physics
+    // returns the hits in arbitrary order. Resolve close returns from the
+    // top down, retaining a warning even if the upper sample was clear.
+    internal void AddDeviceColumn(int index, List<Point> column, Func<Point, Sample> classify)
+    {
+        deviceLayers = true;
+        if (column.Count > 1) column.Sort((a, b) => b.Y.CompareTo(a.Y));
+        for (int i = 0; i < column.Count;)
+        {
+            var p = column[i++];
+            if (!float.IsFinite(p.Y)) continue;
+            var sample = classify(p);
+            float previous = p.Y;
+            while (i < column.Count && p.Y - column[i].Y < LayerSeparation)
+            {
+                var lower = column[i++];
+                if (sample.Warning != Zone.Clear || lower.Y == previous) continue;
+                previous = lower.Y;
+                var candidate = classify(lower);
+                if (candidate.Warning != Zone.Clear) sample = candidate;
+            }
+            Add(index, sample);
+        }
+    }
 
     private static bool Connected(Point a, Point b)
     {
@@ -152,6 +181,15 @@ internal sealed class ConeGrid
         return best;
     }
 
+    // When two layers converge, two points can both choose the same
+    // neighbor. Only one can own that edge in both adjacent triangles.
+    private Sample? Neighbor(int from, int to, Point p)
+    {
+        var hit = Nearest(floors[to], p);
+        if (!deviceLayers || floors[from].Count == 1 || !hit.HasValue) return hit;
+        return Nearest(floors[from], hit.Value.Position)?.Position == p ? hit : null;
+    }
+
     internal void Join(Face f, Probe probe)
     {
         // Flat layers with matching heights have an exact nearest neighbor.
@@ -172,9 +210,53 @@ internal sealed class ConeGrid
         }
         // Start each floor from its first available corner, preserving winding.
         // A missing corner clips this face, not its entire row of triangles.
+        int start = Triangles.Count;
         JoinFrom(f.A, f.B, f.C, 0, probe);
         JoinFrom(f.B, f.C, f.A, 1, probe);
         JoinFrom(f.C, f.A, f.B, 2, probe);
+        if (deviceLayers && clippedEnds.Count != 0 && Triangles.Count > start + 3 &&
+            a != null && b != null && c != null)
+            CheckOverlap(start, a[0], b[0], c[0]);
+    }
+
+    // When the slab ends under a stair, clipping the slab can leave a
+    // second rim across the middle of a fully warned tread. Check only
+    // triangles emitted for this same cell. Never change the fill.
+    private void CheckOverlap(int start, Sample a, Sample b, Sample c)
+    {
+        if (a.Warning == Zone.Clear || b.Warning == Zone.Clear || c.Warning == Zone.Clear ||
+            Vertices[Triangles[start]] != a || Vertices[Triangles[start + 1]] != b ||
+            Vertices[Triangles[start + 2]] != c) return;
+        var p = a.Position;
+        var q = b.Position;
+        var r = c.Position;
+        double area = Cross(p, q, r);
+        if (area >= 0) return;
+        bool Under(Point v)
+        {
+            double x = Cross(q, r, v) / area, y = Cross(r, p, v) / area;
+            double depth = x * p.Y + y * q.Y + (1 - x - y) * r.Y - v.Y;
+            return depth >= 0 && depth <= .8;
+        }
+        for (int i = start + 3; i < Triangles.Count; i += 3)
+        {
+            for (int j = 0; j < 3; ++j)
+            {
+                int u = Triangles[i + j], v = Triangles[i + (j + 1) % 3];
+                if (!perimeter.Contains((u, v))) continue;
+                var left = Vertices[u].Position;
+                var right = Vertices[v].Position;
+                // Both endpoints must come from clipping a floor. A true
+                // change in detection on the lower level keeps its stroke.
+                if (!clippedEnds.Contains(left) || !clippedEnds.Contains(right)) continue;
+                // A midpoint strictly inside the upper triangle excludes
+                // the shared sides, including the outer cone boundary.
+                var mid = Point.Mid(left, right);
+                if (Cross(p, q, mid) / area <= .0001 || Cross(q, r, mid) / area <= .0001 ||
+                    Cross(r, p, mid) / area <= .0001) continue;
+                if (Under(left) && Under(right)) coveredSeams.Add((u, v));
+            }
+        }
     }
 
     private void JoinFrom(int ia, int ib, int ic, int earlier, Probe probe)
@@ -182,8 +264,8 @@ internal sealed class ConeGrid
         if (floors[ia] == null) return;
         foreach (var a in floors[ia])
         {
-            var left = Nearest(floors[ib], a.Position);
-            var right = Nearest(floors[ic], a.Position);
+            var left = Neighbor(ia, ib, a.Position);
+            var right = Neighbor(ia, ic, a.Position);
             if (earlier == 1 && right.HasValue || earlier == 2 && (left.HasValue || right.HasValue))
                 continue;
             if (left is Sample b && right is Sample c)
@@ -224,6 +306,7 @@ internal sealed class ConeGrid
         }
         if (inside == start.Position) return limits[key] = start;
         var end = probe.Classify(inside);
+        if (deviceLayers) clippedEnds.Add(end.Position);
         Checks.Ends.Add(end);
         return limits[key] = end;
     }
@@ -434,7 +517,9 @@ internal sealed class ConeGrid
             Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
             Edge(a, b); Edge(b, c); Edge(c, a);
         }
-        details = $"openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
+        int beforeSeams = perimeter.Count;
+        perimeter.ExceptWith(coveredSeams);
+        details = $"coveredSeams={beforeSeams - perimeter.Count} openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
         return filled;
     }
 

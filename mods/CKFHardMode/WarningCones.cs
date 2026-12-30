@@ -153,9 +153,12 @@ internal static partial class WarningCones
                 preview.Advance(end, ref steps);
                 if (steps >= 4500 || Stopwatch.GetTimestamp() >= end) break;
             }
+            var lens = camera.transform;
+            Vector3 eye = lens.position, forward = lens.forward;
+            bool orthographic = camera.orthographic;
             foreach (var preview in visible)
             {
-                preview.Draw(camera);
+                preview.Draw(camera, eye, forward, orthographic);
                 preview.Active = false;
             }
         }
@@ -490,6 +493,8 @@ internal static partial class WarningCones
         }
 
         private GameObject surface;
+        private float appliedScale;
+        private Vector3 appliedOffset;
         private MeshRenderer renderer;
         private bool reportedVisible, reportedFallback;
         private int waiting;
@@ -919,7 +924,7 @@ internal static partial class WarningCones
             {
                 if (Surface(p with { Y = hits[i].point.y }) is not Point floor) continue;
                 float distance = MathF.Abs(floor.Y - p.Y);
-                if (distance >= closest) continue;
+                if (distance > closest || (distance == closest && (device == null || floor.Y <= best.Value.Y))) continue;
                 closest = distance;
                 best = floor;
             }
@@ -934,6 +939,8 @@ internal static partial class WarningCones
             if (!scene.Known) Trace("scene-unreadable", $"reason={scene.Unknown}");
             var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner,
                 view.Type == Kind.Motion);
+            var column = device == null ? null : new List<Point>(4);
+            Func<Point, Sample> classify = Classify;
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
@@ -946,11 +953,14 @@ internal static partial class WarningCones
                 }
                 if (count > 0) ++columns;
                 int before = positives;
+                column?.Clear();
                 for (int j = 0; j < count; ++j)
                 {
                     if (Surface(site with { Y = hits[j].point.y }) is not Point p) continue;
-                    if (grid.Accept(i, p)) grid.Add(i, Classify(p));
+                    if (column != null) column.Add(p);
+                    else if (grid.Accept(i, p)) grid.Add(i, Classify(p));
                 }
+                if (column != null) grid.AddDeviceColumn(i, column, classify);
                 if (positives > before) ++warningColumns;
                 yield return 0;
             }
@@ -1084,7 +1094,35 @@ internal static partial class WarningCones
             }
         }
 
-        internal void Draw(Camera camera)
+        // Bias depth along the viewing ray. A vertical lift alone shifts
+        // boundaries across the screen as the camera tilts. Scaling about
+        // the eye preserves the projected footprint of every vertex.
+        private void BiasDepth(Vector3 eye, Vector3 forward, bool orthographic)
+        {
+            const float clearance = .14f;
+            float scale = 1;
+            Vector3 offset;
+            if (orthographic)
+            {
+                offset = new Vector3(-clearance * forward.x, -clearance * forward.y, -clearance * forward.z);
+            }
+            else
+            {
+                var origin = new Vector3(view.Origin.X, view.Origin.Y, view.Origin.Z);
+                float fraction = clearance / MathF.Max(7, Distance(eye, origin) + view.Range * .5f);
+                scale -= fraction;
+                offset = new Vector3(fraction * eye.x, fraction * eye.y, fraction * eye.z);
+            }
+            if (scale == appliedScale && offset.x == appliedOffset.x &&
+                offset.y == appliedOffset.y && offset.z == appliedOffset.z) return;
+            var t = surface.transform;
+            t.localScale = new Vector3(scale, scale, scale);
+            t.position = offset;
+            appliedScale = scale;
+            appliedOffset = offset;
+        }
+
+        internal void Draw(Camera camera, Vector3 eye, Vector3 forward, bool orthographic)
         {
             if (!ready) return;
             try
@@ -1103,6 +1141,7 @@ internal static partial class WarningCones
                 if (!surface)
                 {
                     surface = new GameObject("CKF Warning " + view.Type);
+                    appliedScale = 0;
                     surface.AddComponent<MeshFilter>().sharedMesh = mesh;
                     renderer = surface.AddComponent<MeshRenderer>();
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -1111,6 +1150,7 @@ internal static partial class WarningCones
                     renderer.sharedMaterial = ink;
                 }
                 if (surface.layer != layer) surface.layer = layer;
+                BiasDepth(eye, forward, orthographic);
                 renderer.enabled = true;
                 // A successful upload doesn't tell us whether Unity culled
                 // the object. Keep the original available until visibility
