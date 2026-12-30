@@ -326,6 +326,112 @@ internal sealed class ConeGrid
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
 
+    // In X/Z the filled faces wind clockwise. Only a counterclockwise
+    // perimeter can enclose a gap. Walk by surface vertex ID so a different
+    // floor cannot close a loop, even directly above the same coordinates.
+    internal int FillStairGaps()
+    {
+        var next = new Dictionary<int, int>(perimeter.Count);
+        var incoming = new HashSet<int>();
+        var ambiguous = new HashSet<int>();
+        foreach (var (a, b) in perimeter)
+        {
+            if (!next.TryAdd(a, b)) ambiguous.Add(a);
+            if (!incoming.Add(b)) ambiguous.Add(b);
+        }
+        var seen = new HashSet<int>();
+        var loop = new List<int>();
+        var caps = new List<Face>();
+        int filled = 0;
+        foreach (int first in next.Keys)
+        {
+            if (seen.Contains(first)) continue;
+            loop.Clear();
+            int i = first;
+            while (seen.Add(i) && !ambiguous.Contains(i) && next.TryGetValue(i, out int j))
+            {
+                loop.Add(i);
+                i = j;
+            }
+            if (i != first || loop.Count < 3 || loop.Count > 64) continue;
+            var origin = Vertices[first].Position;
+            float left = origin.X, right = left, low = origin.Y, high = low, back = origin.Z, front = back;
+            double area2 = 0;
+            foreach (int a in loop)
+            {
+                var p = Vertices[a].Position;
+                var q = Vertices[next[a]].Position;
+                area2 += Cross(origin, p, q);
+                left = MathF.Min(left, p.X); right = MathF.Max(right, p.X);
+                back = MathF.Min(back, p.Z); front = MathF.Max(front, p.Z);
+                low = MathF.Min(low, p.Y); high = MathF.Max(high, p.Y);
+            }
+            // Require a rise across the gap. Leave flat openings, long
+            // channels, large holes, and drops between storeys untouched.
+            if (!(area2 > 0 && area2 <= .60 && right - left <= .9f && front - back <= .9f &&
+                high - low >= .08f && high - low <= .75f)) continue;
+
+            // Don't cover an island or a second contour inside this gap.
+            bool nested = false;
+            foreach (var (a, _) in perimeter)
+            {
+                var p = Vertices[a].Position;
+                if (p.X < left || p.X > right || p.Z < back || p.Z > front ||
+                    p.Y < low - .4f || p.Y > high + .4f || loop.Contains(a)) continue;
+                nested = true;
+                break;
+            }
+            if (nested) continue;
+            caps.Clear();
+            if (!TriangulateGap(loop, caps)) continue;
+            // Commit only a complete cap. Reverse edges cancel the inside
+            // rim. No original warning triangles or outer edges are removed.
+            foreach (var (a, b, c) in caps)
+            {
+                Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
+                Edge(a, b); Edge(b, c); Edge(c, a);
+            }
+            ++filled;
+        }
+        return filled;
+    }
+
+    private static double Cross(Point a, Point b, Point c) =>
+        (double)(b.X - a.X) * (c.Z - a.Z) - (double)(b.Z - a.Z) * (c.X - a.X);
+
+    // Clip ears rather than fanning from a center which could lie outside
+    // a concave gap. Reject degenerate rings without changing the mesh.
+    private bool TriangulateGap(List<int> loop, List<Face> caps)
+    {
+        while (loop.Count >= 3)
+        {
+            int n = loop.Count;
+            for (int i = 0; i < n; ++i)
+            {
+                int a = loop[(i + n - 1) % n], b = loop[i], c = loop[(i + 1) % n];
+                var p = Vertices[a].Position;
+                var q = Vertices[b].Position;
+                var r = Vertices[c].Position;
+                if (Cross(p, q, r) <= 0) continue;
+                bool inside = false;
+                foreach (int k in loop)
+                {
+                    if (k == a || k == b || k == c) continue;
+                    var v = Vertices[k].Position;
+                    if (Cross(p, q, v) < 0 || Cross(q, r, v) < 0 || Cross(r, p, v) < 0) continue;
+                    inside = true;
+                    break;
+                }
+                if (inside) continue;
+                caps.Add(new Face(c, b, a));
+                loop.RemoveAt(i);
+                break;
+            }
+            if (loop.Count == n) return false;
+        }
+        return true;
+    }
+
     internal void Outline(float ringWidth = 0)
     {
         foreach (var _ in Outline(ringWidth, null)) { }

@@ -97,6 +97,7 @@ internal static partial class WarningCones
         ++updateNumber;
         try
         {
+            bool wasShowing = visible.Count != 0;
             visible.Clear();
             pending.Clear();
             sources.Clear();
@@ -111,12 +112,22 @@ internal static partial class WarningCones
                 warmRoom = room;
             }
             var camera = Collect(__instance, room, out var owner);
+            // Continue an existing highlight across gaps in control. Follow
+            // normal visibility and pose checks without sampling a new order.
+            bool planning = camera;
+            if (!planning && wasShowing && room != IntPtr.Zero && !__instance.PhotoMode)
+            {
+                camera = __instance.MainCamera;
+                var enemies = __instance.EnemyList;
+                if (camera && enemies != null)
+                    CollectSources(__instance, enemies, null, new Move { Room = room }, null);
+            }
             // Rotate geometry checks across visible cones. Completed hidden
             // cones check their surroundings only on the first frame back.
             if (++inspectIndex >= Math.Max(6, visible.Count)) inspectIndex = 0;
             expired.Clear();
             foreach (var pair in previews)
-                if (!pair.Value.Active && !pair.Value.Park(owner, room, camera)) expired.Add(pair.Key);
+                if (!pair.Value.Active && !pair.Value.Park(owner, room, planning)) expired.Add(pair.Key);
             foreach (var key in expired)
             {
                 previews[key].Release();
@@ -192,6 +203,13 @@ internal static partial class WarningCones
             game.RayCastSightStealthMask.value, directPosture, obstacles, entity.IsUnitInvisible(),
             (effect?.Invisible ?? 0) != 0, effect?.HasSpecialCode(Constants.EffectSpecialCode.BioMimic) == true,
             effect?.HasSpecialCode(Constants.EffectSpecialCode.BioTheft) == true);
+        CollectSources(game, enemies, entity, move, order);
+        return camera;
+    }
+
+    private static void CollectSources(GameManager game, EnemyList enemies, ICombatEntity entity,
+        Move move, MoverOrder order)
+    {
         int count = enemies.Count;
         for (int i = 0; i < count; i++)
         {
@@ -217,7 +235,6 @@ internal static partial class WarningCones
                 catch (Exception ex) { DeviceError(device.Pointer, ex); }
             }
         }
-        return camera;
     }
 
     private readonly record struct Move(IntPtr Room, bool Visible, bool IgnoreWatch,
@@ -239,7 +256,7 @@ internal static partial class WarningCones
         if (!cone) return;
         var type = watch ? Kind.Overwatch : Kind.Sight;
         bool show = (cone.IsActive || cone.IsHover) && cone.isActiveAndEnabled;
-        if (!show && !CanWarm(enemy.Pointer, type)) return;
+        if (!show && (player == null || !CanWarm(enemy.Pointer, type))) return;
         var floor = cone.floorCone;
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
@@ -276,7 +293,7 @@ internal static partial class WarningCones
         var kind = camera ? Kind.Camera : Kind.Motion;
         bool show = highlight.gameObject.activeInHierarchy &&
             highlight.lastState == RangeHighlight.SecurityDeviceRangeState.ActiveRange;
-        if (!show && !CanWarm(device.Pointer, kind)) return;
+        if (!show && (player == null || !CanWarm(device.Pointer, kind))) return;
         if (!device.IsActive || device.IsJammed || device.IsPlayerFriendly) return;
 
         FloorConeBase floor;
@@ -304,10 +321,13 @@ internal static partial class WarningCones
             floor = scanner.circleProjection.floorBase;
             pos = device.GetDevicePosition();
             var colors = scanner.settings;
-            var filter = order.NavMeshFindPathFilter;
-            if (filter == null) return;
-            move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
-            if (move.Areas == 0) return;
+            if (order != null)
+            {
+                var filter = order.NavMeshFindPathFilter;
+                if (filter == null) return;
+                move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
+                if (move.Areas == 0) return;
+            }
             // Use the scanner's active gradient. A literal vertex color on
             // this shader needs less opacity than the projected ring.
             ringWidth = Math.Clamp(scanner.circleProjection.thickness * .5f, .08f, .12f);
@@ -336,6 +356,16 @@ internal static partial class WarningCones
     private static void IncludeFloor(FloorConeBase floor, View view, ICombatEntity player,
         AIController enemy, FloorConeLowCoverCheck cone, ISecurityComponent device, Palette palette, bool show)
     {
+        if (player == null)
+        {
+            if (show && previews.TryGetValue(floor.Pointer, out var cached) && !cached.Active &&
+                cached.Hold(view, enemy))
+            {
+                cached.Active = true;
+                visible.Add(cached);
+            }
+            return;
+        }
         if (!show)
         {
             if (view.Range > view.Inner && view.AngleDegrees > 0 && view.Move.FloorMask != 0)
@@ -422,7 +452,7 @@ internal static partial class WarningCones
         private IntPtr selectedPlayer;
         private long retryAt;
         private readonly Surroundings scene = new();
-        private bool parked, precomputed;
+        private bool parked, precomputed, held;
         private Snapshot snapshot;
         private Palette uploadedColors;
         private List<Sample> painted;
@@ -493,6 +523,24 @@ internal static partial class WarningCones
             suppressed = false;
         }
 
+        // Only continue an already displayed mesh in this room. Never
+        // start a detector with the previous merc's order during a handoff.
+        internal bool Hold(View next, AIController enemy)
+        {
+            if (parked || !ready || !scene.Known || Pending || !mesh ||
+                next.Move.Room != view.Move.Room || next.Source != view.Source || next.Type != view.Type) return false;
+            if (enemy && Misaligned(ref next, enemy)) return false;
+            string change = Changes(next, view.Move);
+            if (change != null)
+            {
+                Trace("end-hold", $"reason={change}");
+                return false;
+            }
+            if (!held) Trace("hold", "scanStarted=false");
+            held = true;
+            return true;
+        }
+
         internal bool Park(IntPtr owner, IntPtr room, bool planning)
         {
             string drop = snapshot == null ? "no completed snapshot" :
@@ -516,6 +564,7 @@ internal static partial class WarningCones
                 Restore(keepMesh: true);
             }
             parked = true;
+            held = false;
             if (sweep != null) CancelSweep();
             if ((!planning || Background) && !scene.Known)
             {
@@ -573,8 +622,8 @@ internal static partial class WarningCones
             var previous = selectedPlayer;
             bool switched = previous != player.Pointer;
             selectedPlayer = player.Pointer;
-            bool returning = parked || switched;
-            parked = false;
+            bool returning = parked || held || switched;
+            parked = held = false;
             if (enemy && Misaligned(ref next, enemy))
             {
                 if (ready || Pending)
@@ -963,6 +1012,12 @@ internal static partial class WarningCones
                 Retain(grid.Surfaces == 0 ? "no connected floor" : "no replacement fill");
                 yield break;
             }
+            if (view.Type is Kind.Camera or Kind.Motion)
+            {
+                int gaps = grid.FillStairGaps();
+                Trace("stair-gaps", $"filled={gaps}");
+                yield return 0;
+            }
             foreach (var step in grid.Outline(view.RingWidth, FindFloor)) yield return step;
             if (grid.Triangles.Count == 0)
             {
@@ -1075,7 +1130,7 @@ internal static partial class WarningCones
                         $"shader {ink.shader.name}, vertices {mesh.vertexCount}, triangles {mesh.GetIndexCount(0) / 3}.");
                 }
                 // FloorCircleProjection uploads its arc count directly.
-                if (!suppressed || view.Type == Kind.Motion) Suppress();
+                if (!suppressed || held || view.Type == Kind.Motion) Suppress();
             }
             catch (Exception ex)
             {
