@@ -1,14 +1,14 @@
 {
-  "summary": "Redraw enemy sight and overwatch cones across the floor at each elevation.",
+  "summary": "Redraw enemy sight, overwatch, camera and motion detector ranges at each elevation.",
   "subsystem": "WarningCones",
   "title": "Enemy Warning Cones",
   "targets": { "cfg": "ckf.hardmode.cfg" },
   "enable": { "cfg": "Slices.WarningCones" },
   "doc": [
-    "During movement planning, use sight and overwatch checks to redraw the colored area up to walls and cover, including floor too close to obstacles to stand on. The original cone stays visible while the first check runs or if the floor cannot be read. Edges are approximate. Check the movement preview before committing."
+    "Redraw visible warnings up to walls and cover, including floor too close to obstacles to stand on. Enemy sight keeps both colors while you crouch. Active hostile cameras and motion detectors show the area checked for running. The original display stays visible during the first scan and when a scan cannot produce a usable area. Edges are approximate. Check the movement preview before committing."
   ],
   "uiDoc": [
-    "Redraw the colored areas for the selected character and movement mode. The display can take several frames to refresh."
+    "Keep red and yellow sight areas visible while crouching. Cameras and motion detectors show the risk of running. The first scan can take several frames."
   ],
   "fields": [
     {
@@ -18,7 +18,7 @@
       "default": false,
       "ui": "form",
       "label": "Redraw enemy warning cones",
-      "doc": "Use the movement warning checks to shape the sight and overwatch cones on each floor."
+      "doc": "Use movement warning checks for sight, overwatch, cameras and motion detectors on each floor."
     }
   ]
 }

@@ -20,7 +20,7 @@ internal sealed class ConeGrid
     private readonly Dictionary<(Point, Point), Point> crossings = new();
     private readonly Dictionary<(Point, int), Sample> limits = new();
     private readonly Dictionary<Sample, int> indices = new();
-    private readonly HashSet<(int, int)> perimeter = new();
+    private readonly HashSet<(Point, Point)> perimeter = new();
     internal readonly List<Point> Sites = new();
     internal readonly List<Face> Faces = new();
     internal readonly List<Sample> Vertices = new();
@@ -28,38 +28,43 @@ internal sealed class ConeGrid
     internal int Surfaces { get; private set; }
     internal float Pitch { get; }
 
-    internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range)
+    internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0)
     {
         if (!(range > 0 && range <= 100 && angleDegrees > 0 && angleDegrees <= 360) ||
-            !float.IsFinite(yawRadians)) return;
+            !float.IsFinite(yawRadians) || !(inner >= 0 && inner < range - .002f)) return;
 
         // The heading comes from Atan2. Only the field of view needs conversion.
         float arc = angleDegrees * (MathF.PI / 180);
         Pitch = MathF.Max(.32f, range * MathF.Sqrt(arc / 2300));
-        int rings = Math.Max(2, (int)MathF.Ceiling(range / Pitch));
+        bool circle = angleDegrees == 360;
+        int rings = Math.Max(2, (int)MathF.Ceiling((range - inner) / Pitch));
         int previous = 0, priorSteps = 0;
         for (int r = 0; r <= rings; r++)
         {
             // Probe just inside the strict angle and distance limits.
-            float radius = (range - .002f) * r / rings;
-            int steps = r == 0 ? 0 : Math.Max(2, (int)MathF.Ceiling(radius * arc / Pitch));
+            float radius = inner + (range - .002f - inner) * r / rings;
+            int steps = radius == 0 ? 0 : Math.Max(circle ? 8 : 2, (int)MathF.Ceiling(radius * arc / Pitch));
+            if (inner > 0) steps = Math.Max(steps, (int)MathF.Ceiling(angleDegrees / 10));
             int current = Sites.Count;
-            for (int i = 0; i <= steps; ++i)
+            for (int i = 0; i <= steps && !(circle && steps > 0 && i == steps); ++i)
             {
                 float a = yawRadians +
-                    (i / (float)Math.Max(steps, 1) - .5f) * arc * .9999f;
+                    (i / (float)Math.Max(steps, 1) - .5f) * arc * (circle ? 1 : .9999f);
                 Sites.Add(new Point(origin.X + radius * MathF.Sin(a), origin.Y,
                     origin.Z + radius * MathF.Cos(a)));
                 floors.Add(null);
             }
             // Merge the two angular sequences to join rings without cracks.
-            int inner = 0, outer = 0;
-            while (inner < priorSteps || outer < steps)
+            // A scanner circle wraps back onto the same vertices. A cone
+            // with a short radius begins with a ring instead of a center fan.
+            int Site(int start, int i, int n) => start + (circle && i == n ? 0 : i);
+            int inside = 0, outer = 0;
+            while (r > 0 && (inside < priorSteps || outer < steps))
             {
-                if (outer == steps || (inner + 1) * steps < (outer + 1) * priorSteps)
-                    Faces.Add(new Face(previous + inner, current + outer, previous + ++inner));
-                else
-                    Faces.Add(new Face(previous + inner, current + outer, current + ++outer));
+                int a = Site(previous, inside, priorSteps), b = Site(current, outer, steps);
+                int c = outer == steps || (inside + 1) * steps < (outer + 1) * priorSteps
+                    ? Site(previous, ++inside, priorSteps) : Site(current, ++outer, steps);
+                Faces.Add(new Face(a, b, c));
             }
             previous = current;
             priorSteps = steps;
@@ -191,7 +196,11 @@ internal sealed class ConeGrid
         var key = (a.Position, b.Position);
         for (int i = 0; i < 7; ++i)
         {
-            if (probe(Point.Mid(a.Position, b.Position)) is not Sample mid) break;
+            // Once the interval is narrower than the outline, a further
+            // bisection buys less than half a stroke. Keep wall tracing exact.
+            float dx = a.Position.X - b.Position.X, dz = a.Position.Z - b.Position.Z;
+            if (dx * dx + dz * dz <= .03f * .03f ||
+                probe(Point.Mid(a.Position, b.Position)) is not Sample mid) break;
             if (mid.Warning == a.Warning) a = mid;
             else if (mid.Warning == b.Warning) b = mid;
             else break;
@@ -222,12 +231,14 @@ internal sealed class ConeGrid
         Triangles.Add(v);
         Triangles.Add(w);
         if (zone == Zone.Edge) return;
-        Edge(u, v);
-        Edge(v, w);
-        Edge(w, u);
+        // Color transitions duplicate render vertices. Cancel by position so
+        // the red and yellow faces share a single unoutlined boundary.
+        Edge(a, b);
+        Edge(b, c);
+        Edge(c, a);
     }
 
-    private void Edge(int a, int b)
+    private void Edge(Point a, Point b)
     {
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
@@ -236,31 +247,28 @@ internal sealed class ConeGrid
     {
         // Share inset corners. Independent rectangular strips leave notches
         // and overlapping bright tips wherever a contour turns.
-        var normals = new Dictionary<int, (float X, float Z)>();
-        void Accumulate(int index, float x, float z)
+        var normals = new Dictionary<Point, (float X, float Z)>();
+        void Accumulate(Point index, float x, float z)
         {
             normals.TryGetValue(index, out var n);
             normals[index] = (n.X + x, n.Z + z);
         }
-        Point Inset(int index)
+        Point Inset(Point p)
         {
-            var p = Vertices[index].Position;
-            var n = normals[index];
+            var n = normals[p];
             float scale = .036f / MathF.Max(1, n.X * n.X + n.Z * n.Z);
             return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
         }
-        foreach (var (i, j) in perimeter)
+        foreach (var (a, b) in perimeter)
         {
-            var a = Vertices[i].Position;
-            var b = Vertices[j].Position;
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float length = MathF.Sqrt(dx * dx + dz * dz);
             if (length < .00001f) continue;
-            Accumulate(i, dz / length, -dx / length);
-            Accumulate(j, dz / length, -dx / length);
+            Accumulate(a, dz / length, -dx / length);
+            Accumulate(b, dz / length, -dx / length);
         }
         foreach (var (i, j) in perimeter)
             if (normals.ContainsKey(i) && normals.ContainsKey(j))
-                Quad(Vertices[i].Position, Vertices[j].Position, Inset(j), Inset(i), Zone.Edge);
+                Quad(i, j, Inset(j), Inset(i), Zone.Edge);
     }
 }

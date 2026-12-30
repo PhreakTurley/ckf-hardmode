@@ -10,7 +10,10 @@ using RPG.Control;
 using RPG.Core;
 using RPG.Core.Actions;
 using RPG.Map.NavMeshTools;
+using RPG.Map.Security;
 using RPG.UI.VFX.Projectors;
+using DeviceList = Il2CppSystem.Collections.Generic.List<RPG.Map.Security.ISecurityComponent>;
+using RangeHighlight = Assets.Scripts.Map.Security.Highlight.BaseSecurityDeviceRangeHighlight;
 using EnemyList = Il2CppSystem.Collections.Generic.List<RPG.Control.AIController>;
 using static CKFHardMode.ConeGrid;
 using UObject = GameUnity::UnityEngine.Object;
@@ -22,12 +25,13 @@ internal static class WarningCones
     private static readonly Dictionary<IntPtr, Preview> previews = new();
     private static readonly List<IntPtr> expired = new();
     private static readonly List<Preview> visible = new();
+    private static readonly List<Preview> pending = new();
+    private static readonly HashSet<IntPtr> deviceErrors = new();
     private static Material ink;
-    private static int cursor;
     private static bool failed;
-    // Hovering repeatedly recreates previews. Keep those duplicates from
+    // Repeated hovers can recreate previews. Keep those duplicates from
     // using the entire diagnostic budget before other enemies are shown.
-    private static readonly HashSet<(IntPtr Enemy, bool Watch, float Heading, float Width, string Result)> reports = new();
+    private static readonly HashSet<(IntPtr Source, Kind Type, float Heading, float Width, string Result)> reports = new();
 
     internal static void Init(Harmony harmony)
     {
@@ -69,6 +73,7 @@ internal static class WarningCones
         }
         previews.Clear();
         visible.Clear();
+        pending.Clear();
         if (ink) UObject.Destroy(ink);
     }
 
@@ -78,10 +83,11 @@ internal static class WarningCones
         try
         {
             visible.Clear();
+            pending.Clear();
             var camera = Collect(__instance);
             expired.Clear();
             foreach (var pair in previews)
-                if (!pair.Value.Active) expired.Add(pair.Key);
+                if (!pair.Value.Active && !(camera && pair.Value.Park())) expired.Add(pair.Key);
             foreach (var key in expired)
             {
                 previews[key].Release();
@@ -89,20 +95,20 @@ internal static class WarningCones
             }
             if (visible.Count == 0) return;
 
-            // One shared budget, including when "view all" is on. DrawMesh
-            // submits for just this frame, so hidden cones cannot linger.
+            // Finish new cones one by one instead of making every enemy wait
+            // for the whole group. Refreshes share the remaining frame time.
+            pending.Sort(static (a, b) => a.Priority.CompareTo(b.Priority));
             long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 600;
-            int idle = 0;
-            for (int i = 0; i < 1500 && idle < visible.Count; ++i)
+            int steps = 0;
+            foreach (var preview in pending)
             {
-                if (cursor >= visible.Count) cursor = 0;
-                idle = visible[cursor++].Step() ? 0 : idle + 1;
-                if (Stopwatch.GetTimestamp() >= end) break;
+                while (steps < 4500 && Stopwatch.GetTimestamp() < end && preview.Step()) ++steps;
+                if (steps >= 4500 || Stopwatch.GetTimestamp() >= end) break;
             }
             foreach (var preview in visible)
             {
-                preview.Active = false;
                 preview.Draw(camera);
+                preview.Active = false;
             }
         }
         catch (Exception ex) { Stop(ex); }
@@ -119,7 +125,9 @@ internal static class WarningCones
         var entity = order?.Entity;
         if (entity == null || entity.Pointer != player.Pointer) return null;
         int floorMask = game.RayCastMovementFloorOnly.value;
-        var move = new Move(player.Pointer, order.MoveMode, order.MovementIsVisible,
+        // Both sight colors describe the same space in either stance.
+        var mode = order.MoveMode == Constants.MovementMode.Crouch ? Constants.MovementMode.Walk : order.MoveMode;
+        var move = new Move(player.Pointer, mode, order.MovementIsVisible,
             order.MovementIgnoresOverwatch, floorMask);
         int count = enemies.Count;
         for (int i = 0; i < count; i++)
@@ -131,14 +139,30 @@ internal static class WarningCones
             if (monitor != null && monitor.IsActive && monitor.gameTalentToken)
                 Include(enemy, monitor.gameTalentToken.monitorAreaVisual, true, entity, move);
         }
+        var devices = game.securityDevices;
+        if (devices != null)
+        {
+            int total = devices.Count;
+            for (int i = 0; i < total; ++i)
+            {
+                var device = devices[i];
+                if (device == null) continue;
+                try { IncludeDevice(device, entity, move); }
+                catch (Exception ex) { DeviceError(device.Pointer, ex); }
+            }
+        }
         return camera;
     }
 
     private readonly record struct Move(IntPtr Player, Constants.MovementMode Mode,
         bool Visible, bool IgnoreWatch, int FloorMask);
 
-    private readonly record struct View(Move Move, IntPtr Enemy, bool Watch,
-        Point Origin, float YawRadians, float AngleDegrees, float Range);
+    private enum Kind { Sight, Overwatch, Camera, Motion }
+    private readonly record struct View(Move Move, IntPtr Source, Kind Type,
+        Point Origin, float YawRadians, float AngleDegrees, float Range, float Inner)
+    {
+        internal bool Watch => Type == Kind.Overwatch;
+    }
 
     private static void Include(AIController enemy, FloorConeLowCoverCheck cone, bool watch,
                                 ICombatEntity player, Move move)
@@ -152,52 +176,126 @@ internal static class WarningCones
         var transform = cone.transform;
         var pos = transform.position;
         var forward = transform.forward;
-        var view = new View(move, enemy.Pointer, watch, new Point(pos.x, pos.y, pos.z),
-            MathF.Atan2(forward.x, forward.z),
-            cone.FieldOfView, cone.FieldOfViewDistance);
+        var view = new View(move, enemy.Pointer, watch ? Kind.Overwatch : Kind.Sight,
+            new Point(pos.x, pos.y, pos.z), MathF.Atan2(forward.x, forward.z),
+            cone.FieldOfView, cone.FieldOfViewDistance, MathF.Max(0, cone.shortRadius));
+        IncludeFloor(floor, view, player, enemy, cone, null, default);
+    }
+
+    private readonly record struct Palette(Color Inner, Color Outer, Color Edge);
+
+    private static void DeviceError(IntPtr source, Exception error)
+    {
+        if (deviceErrors.Count < 20 && deviceErrors.Add(source))
+            Plugin.Log.LogWarning($"WarningCones could not read a security device. Keeping its original display. {error}");
+    }
+
+    private static void IncludeDevice(ISecurityComponent device, ICombatEntity player, Move move)
+    {
+        var type = device.DeviceType;
+        if (type != SecurityDeviceType.Camera && type != SecurityDeviceType.MotionDetector) return;
+        bool camera = type == SecurityDeviceType.Camera;
+        var radar = camera ? device.TryCast<SecurityCamera>()?.RadarRangeHighlight : null;
+        var scanner = camera ? null : device.TryCast<MotionScanner>()?.ScanerRangeHighlight;
+        RangeHighlight highlight = camera ? radar : scanner;
+        if (!highlight || !highlight.gameObject.activeInHierarchy ||
+            highlight.lastState != RangeHighlight.SecurityDeviceRangeState.ActiveRange ||
+            !device.IsActive || device.IsJammed || device.IsPlayerFriendly) return;
+
+        FloorConeBase floor;
+        Palette palette;
+        Vector3 pos;
+        float heading = 0, angle = 360, inner = 0;
+        if (camera)
+        {
+            var sector = radar.floorConeCameraCheck;
+            var eye = device.GetEyeCameraTransform();
+            if (!sector || !eye || !radar.settings) return;
+            floor = sector.floorBase;
+            pos = eye.position;
+            var forward = eye.forward;
+            heading = MathF.Atan2(forward.x, forward.z);
+            angle = device.GetFieldOfView();
+            inner = MathF.Max(0, sector.shortRadius);
+            var colors = radar.settings;
+            palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor,
+                colors.ActiveBoundaryColor);
+        }
+        else
+        {
+            if (!scanner.circleProjection || !scanner.settings) return;
+            floor = scanner.circleProjection.floorBase;
+            pos = device.GetDevicePosition();
+            var colors = scanner.settings;
+            palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor,
+                colors.ActiveGradientInnerColor);
+        }
+        if (!floor || !floor.gameObject.activeInHierarchy || !floor.projectionArcsMaterial) return;
+        // Motion scanners enter PrepareDetectorList for Run. Show that risk
+        // envelope even when the selected merc is walking or crouching.
+        var view = new View(move with { Mode = Constants.MovementMode.Run }, device.Pointer,
+            camera ? Kind.Camera : Kind.Motion, new Point(pos.x, pos.y, pos.z),
+            heading, angle, device.GetSightDistance(), inner);
+        IncludeFloor(floor, view, player, null, null, device, palette);
+    }
+
+    private static void IncludeFloor(FloorConeBase floor, View view, ICombatEntity player,
+        AIController enemy, FloorConeLowCoverCheck cone, ISecurityComponent device, Palette palette)
+    {
         if (!previews.TryGetValue(floor.Pointer, out var preview))
-            previews.Add(floor.Pointer, preview = new Preview(floor, cone));
+            previews.Add(floor.Pointer, preview = new Preview(floor));
         if (preview.Active) return;
+        preview.Select(view, player, enemy, cone, device, palette);
         preview.Active = true;
-        preview.Select(view, player, enemy);
         visible.Add(preview);
+        if (preview.Pending) pending.Add(preview);
     }
 
     private sealed class Preview
     {
         internal bool Active;
         private readonly FloorConeBase floor;
-        private readonly FloorConeLowCoverCheck cone;
+        private FloorConeLowCoverCheck cone;
+        private Palette palette;
+        private ISecurityComponent device;
+        private long playerId;
+        private Action clearPath, clearWarnings;
         private View view;
         private long refreshAt;
         private IEnumerator<int> sweep;
         private AIDetectorCheck check;
         private AIDetectorCheck.EnemyDetectorState state;
         private Mesh mesh;
-        private bool ready, suppressed, crouched;
+        private bool ready, suppressed;
+        private long queuedAt;
+        internal bool Pending => sweep != null;
+        internal (bool Refresh, long QueuedAt) Priority => (ready, queuedAt);
         private int tested, positives, columns;
         private AIController source;
         private readonly Il2CppStructArray<RaycastHit> hits = new(32);
 
-        internal Preview(FloorConeBase floor, FloorConeLowCoverCheck cone)
-        {
-            this.floor = floor;
-            this.cone = cone;
-        }
+        internal Preview(FloorConeBase floor) => this.floor = floor;
 
         internal void Suppress()
         {
-            if (!ready) return;
+            if (!ready || !(Active || suppressed)) return;
             floor.projectionArcsMaterial.SetInt(floor.arcsCount, 0);
             suppressed = true;
         }
 
-        private void Restore()
+        private void Restore(bool keepMesh = false)
         {
-            ready = false;
+            if (!keepMesh) ready = false;
             if (suppressed && floor && floor.projectionArcsMaterial)
                 floor.projectionArcsMaterial.SetInt(floor.arcsCount, floor.arcCount);
             suppressed = false;
+        }
+
+        internal bool Park()
+        {
+            if (!ready || sweep != null || !floor || Environment.TickCount64 >= refreshAt) return false;
+            Restore(keepMesh: true);
+            return true;
         }
 
         internal void Release()
@@ -207,9 +305,8 @@ internal static class WarningCones
             if (mesh) UObject.Destroy(mesh);
         }
 
-        internal void Select(View next, ICombatEntity player, AIController enemy)
+        private static bool Misaligned(View next, AIController enemy)
         {
-            source = enemy;
             // If the detector is aimed elsewhere, using only the overlap
             // would trim a side or reduce the entire sector to a sliver.
             var basis = enemy.transform;
@@ -218,9 +315,19 @@ internal static class WarningCones
             float heading = MathF.Atan2(forward.x, forward.z);
             float delta = MathF.Abs(MathF.IEEERemainder(next.YawRadians - heading, 2 * MathF.PI));
             float angle = next.Watch ? enemy.GetOverwatchAngle() : enemy.FieldOfView;
-            if (MathF.Abs(position.x - next.Origin.X) > .05f ||
+            return MathF.Abs(position.x - next.Origin.X) > .05f ||
                 MathF.Abs(position.z - next.Origin.Z) > .05f ||
-                (angle < 360 && delta + (next.AngleDegrees - angle) * (MathF.PI / 360) > .001f))
+                (angle < 360 && delta + (next.AngleDegrees - angle) * (MathF.PI / 360) > .001f);
+        }
+
+        internal void Select(View next, ICombatEntity player, AIController enemy,
+            FloorConeLowCoverCheck sector, ISecurityComponent security, Palette colors)
+        {
+            source = enemy;
+            cone = sector;
+            device = security;
+            palette = colors;
+            if (enemy && Misaligned(next, enemy))
             {
                 sweep?.Dispose();
                 sweep = null;
@@ -232,8 +339,8 @@ internal static class WarningCones
             }
             // Tiny transform jitter should not restart a multi-frame sweep.
             // Compare with the sweep's original pose so movement cannot accumulate.
-            if (next.Move == view.Move && next.Enemy == view.Enemy && next.Watch == view.Watch &&
-                next.AngleDegrees == view.AngleDegrees && next.Range == view.Range &&
+            if (next.Move == view.Move && next.Source == view.Source && next.Type == view.Type &&
+                next.AngleDegrees == view.AngleDegrees && next.Range == view.Range && next.Inner == view.Inner &&
                 MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
                 MathF.Abs(next.Origin.Y - view.Origin.Y) < .005f &&
                 MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
@@ -253,8 +360,14 @@ internal static class WarningCones
                 return;
             }
 
-            // CheckEnemiesForPoint appends to the order and caches detections.
-            // Give it a private order, warning list and detector state.
+            queuedAt = Stopwatch.GetTimestamp();
+            sweep = Build(player).GetEnumerator();
+        }
+
+        // Prepare the private order only when the queue reaches this cone.
+        // A highlight-all request shouldn't allocate every detector in one frame.
+        private bool Prepare(ICombatEntity player)
+        {
             var order = new MoverOrder
             {
                 Entity = player, MoveMode = view.Move.Mode,
@@ -262,24 +375,49 @@ internal static class WarningCones
                 MovementIgnoresOverwatch = view.Move.IgnoreWatch
             };
             check = new AIDetectorCheck(order, order.ProcessedPath);
+            if (device != null) return PrepareDevice(player, order);
+            // Resolve the interop list wrappers once per sweep.
+            clearPath = check.cachedDeltaPath.Clear;
+            clearWarnings = order.EnemyWarnings.Clear;
             var one = new EnemyList();
-            one.Add(enemy);
+            one.Add(source);
             check.PrepareEnemyList(player, one);
             if (check.enemyList.Count != 1)
             {
                 Retain("detector skipped enemy");
-                return;
+                return false;
             }
-            state = check.enemyStates[enemy.GetEntityId()];
+            state = check.enemyStates[source.GetEntityId()];
             if (view.Watch ? !state.AllowOverwatch || check.ignoreOverwatchMode : !check.visibleMoveMode)
             {
                 Retain("movement check unavailable");
-                return;
+                return false;
             }
-            crouched = check.crouchMoveMode;
+            check.crouchMoveMode = false;
             if (view.Watch) check.visibleMoveMode = false;
             else check.ignoreOverwatchMode = true;
-            sweep = Build().GetEnumerator();
+            return true;
+        }
+
+        private bool PrepareDevice(ICombatEntity player, MoverOrder order)
+        {
+            var one = new DeviceList();
+            one.Add(device);
+            playerId = player.GetEntityId();
+            bool camera = view.Type == Kind.Camera;
+            if (camera) check.PrepareCameraList(one, playerId);
+            else check.PrepareDetectorList(one, playerId);
+            var devices = camera ? check.cameraDevices : check.detectorDevices;
+            var states = camera ? check.cameraStates : check.detectorStates;
+            long id = device.GetSecurityDeviceId();
+            if (!check.visibleMoveMode || devices.Count != 1 || !states.ContainsKey(id))
+            {
+                Retain("device check unavailable");
+                return false;
+            }
+            state = states[id];
+            clearWarnings = order.SecurityDeviceWarnings.Clear;
+            return true;
         }
 
         private void Retain(string reason)
@@ -292,22 +430,28 @@ internal static class WarningCones
         {
             float heading = view.YawRadians * (180 / MathF.PI);
             if (reports.Count >= 80 ||
-                !reports.Add((view.Enemy, view.Watch, MathF.Round(heading), view.AngleDegrees, result))) return;
+                !reports.Add((view.Source, view.Type, MathF.Round(heading), view.AngleDegrees, result))) return;
             string name;
-            try { name = source.UnitDisplayName(); }
+            try { name = device == null ? source.UnitDisplayName() : device.GetDeviceName(); }
             catch (Exception) { name = "(name unavailable)"; }
-            Plugin.Log.LogInfo($"WarningCones {(view.Watch ? "overwatch" : "sight")} {result}. " +
-                $"Enemy {name}, origin {view.Origin}, heading {heading:F2} degrees, " +
+            Plugin.Log.LogInfo($"WarningCones {view.Type} {result}. " +
+                $"Source {name}, origin {view.Origin}, heading {heading:F2} degrees, " +
                 $"angle {view.AngleDegrees}, range {view.Range}, arcs {floor.arcCount}, " +
                 $"floor columns {columns}, tested {tested}, positive {positives}, triangles {triangles}.");
         }
 
         private bool Warns(Vector3 point)
         {
-            check.cachedDeltaPath.Clear();
-            check.unitMover.EnemyWarnings.Clear();
-            state.VisualDetected = state.OverwatchDetected = false;
-            check.CheckEnemiesForPoint(point);
+            clearWarnings();
+            if (view.Watch) state.OverwatchDetected = false;
+            else state.VisualDetected = false;
+            if (view.Type == Kind.Camera) check.CheckCamerasForPoint(playerId, point);
+            else if (view.Type == Kind.Motion) check.CheckDeviceDetectorsForPoint(point);
+            else
+            {
+                clearPath();
+                check.CheckEnemiesForPoint(point);
+            }
             return view.Watch ? state.OverwatchDetected : state.VisualDetected;
         }
 
@@ -319,7 +463,7 @@ internal static class WarningCones
             ++positives;
             // Only classify a positive warning. The extra posture test chooses
             // between the cone's two native colors without adding danger.
-            if (view.Watch || crouched) return new Sample(p, Zone.Full);
+            if (view.Type != Kind.Sight) return new Sample(p, Zone.Full);
             check.crouchMoveMode = true;
             bool both = Warns(pos);
             check.crouchMoveMode = false;
@@ -349,9 +493,10 @@ internal static class WarningCones
             return closest <= .65f ? Classify(p with { Y = y }) : null;
         }
 
-        private IEnumerable<int> Build()
+        private IEnumerable<int> Build(ICombatEntity player)
         {
-            var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range);
+            if (!Prepare(player)) yield break;
+            var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner);
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
@@ -401,7 +546,15 @@ internal static class WarningCones
         internal bool Step()
         {
             if (sweep == null) return false;
-            if (sweep.MoveNext()) return true;
+            try
+            {
+                if (sweep.MoveNext()) return true;
+            }
+            catch (Exception ex) when (device != null)
+            {
+                DeviceError(view.Source, ex);
+                Restore();
+            }
             sweep.Dispose();
             sweep = null;
             refreshAt = Environment.TickCount64 + 900;
@@ -412,7 +565,8 @@ internal static class WarningCones
         {
             if (!ready) return;
             Graphics.DrawMesh(mesh, Matrix4x4.identity, ink, 0, camera, 0, null, false, false);
-            if (!suppressed) Suppress();
+            // FloorCircleProjection uploads its arc count directly.
+            if (!suppressed || view.Type == Kind.Motion) Suppress();
         }
 
         private void Upload(ConeGrid grid)
@@ -426,14 +580,20 @@ internal static class WarningCones
             if (!mesh) mesh = new Mesh();
             var vertices = new Vector3[grid.Vertices.Count];
             var colors = new Color[vertices.Length];
-            var full = cone.GetArcColor(true);
-            var half = cone.GetArcColor(false);
-            var edge = cone.GetEdgeColor();
+            var full = cone ? cone.GetArcColor(true) : palette.Inner;
+            var half = cone ? cone.GetArcColor(false) : palette.Outer;
+            var edge = cone ? cone.GetEdgeColor() : palette.Edge;
             for (int i = 0; i < vertices.Length; i++)
             {
                 var (p, zone) = grid.Vertices[i];
                 vertices[i] = new Vector3(p.X, p.Y + (zone == Zone.Edge ? .065f : .06f), p.Z);
-                colors[i] = zone == Zone.Edge ? edge : zone == Zone.Half ? half : full;
+                if (zone == Zone.Edge) colors[i] = edge;
+                else if (device == null) colors[i] = zone == Zone.Half ? half : full;
+                else
+                {
+                    float dx = p.X - view.Origin.X, dz = p.Z - view.Origin.Z;
+                    colors[i] = Color.Lerp(full, half, MathF.Sqrt(dx * dx + dz * dz) / view.Range);
+                }
             }
             mesh.Clear();
             if (vertices.Length > ushort.MaxValue)
