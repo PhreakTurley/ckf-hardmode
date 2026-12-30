@@ -98,6 +98,7 @@ internal static partial class WarningCones
             visible.Clear();
             pending.Clear();
             sources.Clear();
+            Surroundings.BeginFrame(__instance);
             var room = __instance.CurrentRoomState?.Pointer ?? IntPtr.Zero;
             if (room != warmRoom)
             {
@@ -144,7 +145,7 @@ internal static partial class WarningCones
             }
         }
         catch (Exception ex) { Stop(ex); }
-        finally { smoke = null; candidate = null; }
+        finally { smoke = null; candidate = null; Surroundings.BeginFrame(null); }
     }
 
     private static Camera Collect(GameManager game, IntPtr room, out IntPtr owner)
@@ -181,8 +182,9 @@ internal static partial class WarningCones
         for (int i = 0; i < count; i++)
         {
             var enemy = enemies[i];
-            if (!enemy || !enemy.gameObject.activeInHierarchy) continue;
+            if (!enemy) continue;
             sources.Add(enemy.Pointer);
+            if (!enemy.gameObject.activeInHierarchy) continue;
             Include(enemy, enemy.UnitSightCone, false, entity, move);
             var monitor = enemy.unitOverwatchMonitor;
             if (monitor != null && monitor.IsActive && monitor.gameTalentToken)
@@ -292,11 +294,15 @@ internal static partial class WarningCones
             if (filter == null) return;
             move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
             if (move.Areas == 0) return;
-            // Mark the outside limit in red and fade towards the interior.
+            // Use the scanner's active gradient. A literal vertex color on
+            // this shader needs less opacity than the projected ring.
             ringWidth = Math.Clamp(scanner.circleProjection.thickness * .5f, .08f, .12f);
-            var inside = colors.ActiveGradientOuterColor;
-            palette = new Palette(new Color(inside.r, inside.g, inside.b, .06f),
-                new Color(.92f, .045f, .08f, .48f), new Color(1f, .09f, .12f, .78f));
+            var inside = colors.ActiveGradientInnerColor;
+            var outside = colors.ActiveGradientOuterColor;
+            var line = inside.a > outside.a ? inside : outside;
+            float alpha = Math.Clamp(line.a, .38f, .54f);
+            palette = new Palette(new Color(inside.r, inside.g, inside.b, .035f),
+                new Color(line.r, line.g, line.b, alpha * .55f), new Color(line.r, line.g, line.b, alpha));
         }
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
@@ -333,7 +339,21 @@ internal static partial class WarningCones
                 warming = null;
                 preview.Background = false;
             }
-            else preview = new Preview(floor);
+            else
+            {
+                // A different projector can still show the same source.
+                // Hand off only a completed mesh. Select validates it below.
+                IntPtr old = IntPtr.Zero;
+                foreach (var pair in previews)
+                    if (pair.Value.Rebind(floor, view))
+                    {
+                        preview = pair.Value;
+                        old = pair.Key;
+                        break;
+                    }
+                if (preview != null) previews.Remove(old);
+                else preview = new Preview(floor);
+            }
             previews.Add(floor.Pointer, preview);
         }
         if (preview.Active) return;
@@ -378,7 +398,7 @@ internal static partial class WarningCones
     private sealed class Preview
     {
         internal bool Active, Background;
-        private readonly FloorConeBase floor;
+        private FloorConeBase floor;
         private FloorConeLowCoverCheck cone;
         private Palette palette;
         private ISecurityComponent device;
@@ -391,6 +411,7 @@ internal static partial class WarningCones
         private bool parked, precomputed;
         private Snapshot snapshot;
         private Palette uploadedColors;
+        private List<Sample> painted;
         private int meshTriangles;
         private ICombatEntity observer, target;
         private Vector3 observerPosition;
@@ -411,6 +432,16 @@ internal static partial class WarningCones
 
         internal Preview(FloorConeBase floor) => this.floor = floor;
         internal bool For(FloorConeBase projector) => floor.Pointer == projector.Pointer;
+
+        internal bool Rebind(FloorConeBase projector, View next)
+        {
+            if (Active || !ready || !scene.Known || sweep != null || view.Move.Room != next.Move.Room ||
+                view.Source != next.Source || view.Type != next.Type) return false;
+            Restore(keepMesh: true);
+            parked = true;
+            floor = projector;
+            return true;
+        }
 
         private GameObject surface;
         private MeshRenderer renderer;
@@ -441,7 +472,7 @@ internal static partial class WarningCones
 
         internal bool Park(IntPtr owner, IntPtr room, bool planning)
         {
-            if (snapshot == null || !floor || room != view.Move.Room ||
+            if (snapshot == null || (!floor && !scene.Known) || room != view.Move.Room ||
                 (planning && !sources.Contains(view.Source))) return false;
             // An incomplete physics query cannot establish continuity across
             // turns. A verified mesh can stay with its projector in this room.
@@ -515,9 +546,15 @@ internal static partial class WarningCones
                 Retain("detector and display misaligned");
                 return;
             }
-            // Tiny transform jitter should not restart a multi-frame sweep.
-            // Compare with the sweep's original pose so movement cannot accumulate.
-            if (next.Move == view.Move && next.Source == view.Source && next.Type == view.Type &&
+            // Per-merc visibility and immunity flags do not change an empty
+            // sector. Keep the real inputs for the first scan after entry.
+            var inputs = next.Move;
+            if (ready && scene.Empty)
+                inputs = inputs with { Visible = view.Move.Visible, IgnoreWatch = view.Move.IgnoreWatch,
+                    Invisible = view.Move.Invisible, InvisibleEffect = view.Move.InvisibleEffect,
+                    Disguise = view.Move.Disguise, BioTheft = view.Move.BioTheft };
+            // Compare jitter with the original pose so movement cannot accumulate.
+            bool sameView = inputs == view.Move && next.Source == view.Source && next.Type == view.Type &&
                 next.AngleDegrees == view.AngleDegrees && next.Range == view.Range && next.Inner == view.Inner &&
                 next.RingWidth == view.RingWidth &&
                 next.SightDistance == view.SightDistance && next.ObserverAngle == view.ObserverAngle &&
@@ -525,18 +562,18 @@ internal static partial class WarningCones
                 MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
                 MathF.Abs(next.Origin.Y - view.Origin.Y) < .005f &&
                 MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
-                MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f)
-                next = view;
+                MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f;
             // Completed meshes can cross a delay. An unfinished detector
             // still holds its original entity and must never change owners.
-            if (next == view && (!switched || (ready && scene.Known && sweep == null)))
+            if (sameView && (!switched || (ready && scene.Known && sweep == null)))
             {
                 if (sweep != null) return;
                 if (ready && scene.Known)
                 {
                     if (!returning && visible.Count != inspectIndex) return;
-                    if (Colors() == uploadedColors && scene.Matches(view, enemy, player))
+                    if (scene.Matches(view, enemy, player))
                     {
+                        if (Colors() != uploadedColors) Paint();
                         if (precomputed)
                         {
                             Report("precomputed mesh reused", meshTriangles);
@@ -795,7 +832,7 @@ internal static partial class WarningCones
             if (!Prepare(player)) yield break;
             scene.Capture(view, source, player);
             var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner,
-                view.Type == Kind.Motion);
+                view.Type == Kind.Motion, view.Type == Kind.Camera);
             int warningColumns = 0;
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
@@ -1034,12 +1071,9 @@ internal static partial class WarningCones
             return color.a >= minimumAlpha ? color : new Color(color.r, color.g, color.b, minimumAlpha);
         }
 
-        private bool Upload(ConeGrid grid)
+        private void Paint()
         {
-            if (!ink) ink = CreateInk();
-            if (!mesh) mesh = new Mesh();
-            var vertices = new Vector3[grid.Vertices.Count];
-            var colors = new Color[vertices.Length];
+            var colors = new Color[painted.Count];
             uploadedColors = Colors();
             var (full, half, edge) = uploadedColors;
             if (view.Type != Kind.Motion)
@@ -1050,11 +1084,9 @@ internal static partial class WarningCones
                 half = Readable(half, view.Type == Kind.Camera ? full : new Color(1f, .77f, .12f, .24f), .12f);
                 edge = Readable(edge, new Color(1f, .17f, .09f, .90f), .50f);
             }
-            for (int i = 0; i < vertices.Length; i++)
+            for (int i = 0; i < colors.Length; i++)
             {
-                var (p, zone) = grid.Vertices[i];
-                float lift = view.Type == Kind.Motion ? .085f : zone == Zone.Edge ? .065f : .06f;
-                vertices[i] = new Vector3(p.X, p.Y + lift, p.Z);
+                var (p, zone) = painted[i];
                 if (zone == Zone.Edge) colors[i] = edge;
                 else if (zone == Zone.Rim) colors[i] = half;
                 else if (zone == Zone.InnerEdge) colors[i] = full;
@@ -1065,11 +1097,26 @@ internal static partial class WarningCones
                     colors[i] = Color.Lerp(full, half, MathF.Sqrt(dx * dx + dz * dz) / view.Range);
                 }
             }
+            mesh.colors = colors;
+        }
+
+        private bool Upload(ConeGrid grid)
+        {
+            if (!ink) ink = CreateInk();
+            if (!mesh) mesh = new Mesh();
+            painted = grid.Vertices;
+            var vertices = new Vector3[painted.Count];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var (p, zone) = painted[i];
+                float lift = view.Type == Kind.Motion ? .085f : zone == Zone.Edge ? .065f : .06f;
+                vertices[i] = new Vector3(p.X, p.Y + lift, p.Z);
+            }
             mesh.Clear();
             if (vertices.Length > ushort.MaxValue)
                 mesh.indexFormat = GameUnity::UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.vertices = vertices;
-            mesh.colors = colors;
+            Paint();
             mesh.triangles = grid.Triangles.ToArray();
             mesh.RecalculateBounds();
             return mesh.vertexCount == vertices.Length && mesh.GetIndexCount(0) == grid.Triangles.Count &&

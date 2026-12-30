@@ -39,33 +39,72 @@ internal static partial class WarningCones
         // without keeping references to colliders in previously loaded rooms.
         private static Il2CppReferenceArray<Collider> buffer;
         private static readonly Dictionary<IntPtr, Shape> current = new();
+        private static readonly List<(IntPtr Id, Vector3 Position)> units = new();
+        private static int characterMask;
+        private static GameManager frame;
+
+        internal static void BeginFrame(GameManager game)
+        {
+            frame = game;
+            units.Clear();
+            characterMask = 0;
+        }
+
+        // Selection can change hit colliders without moving a unit. Compare
+        // roots instead, once per update and only when a scene is inspected.
+        private static void ReadUnits()
+        {
+            var game = frame;
+            if (game == null) return;
+            var players = game.PlayerList;
+            var enemies = game.EnemyList;
+            if (players == null || players.Count == 0 || enemies == null) return;
+            int n = players.Count;
+            for (int i = 0; i < n; ++i)
+            {
+                var unit = players[i];
+                if (unit) units.Add((unit.Pointer, unit.RootPosition));
+            }
+            n = enemies.Count;
+            for (int i = 0; i < n; ++i)
+            {
+                var unit = enemies[i];
+                if (unit && unit.gameObject.activeInHierarchy) units.Add((unit.Pointer, unit.RootPosition));
+            }
+            characterMask = game.RayCastLayerMaskOnlyCharacters.value;
+            frame = null;
+        }
         private static bool warned;
         private readonly Dictionary<IntPtr, Shape> saved = new();
         private bool blocked;
         internal bool Known { get; private set; }
+        internal bool Empty { get; private set; }
 
         internal void Capture(View view, AIController source, ICombatEntity player)
         {
             saved.Clear();
-            Known = Read(view, source, player, saved, out blocked);
+            Known = Read(view, source, player, saved, out blocked, out bool empty);
+            Empty = Known && empty;
         }
 
         internal bool Matches(View view, AIController source, ICombatEntity player)
         {
             current.Clear();
-            if (!Read(view, source, player, current, out var nowBlocked) ||
-                blocked != nowBlocked || current.Count != saved.Count) return false;
+            if (!Read(view, source, player, current, out var nowBlocked, out bool empty) ||
+                Empty != empty || blocked != nowBlocked || current.Count != saved.Count) return false;
             foreach (var pair in current)
                 if (!saved.TryGetValue(pair.Key, out var old) || !old.Matches(pair.Value)) return false;
             return true;
         }
 
         private static bool Read(View view, AIController source, ICombatEntity player,
-            Dictionary<IntPtr, Shape> result, out bool blocked)
+            Dictionary<IntPtr, Shape> result, out bool blocked, out bool empty)
         {
             blocked = false;
+            empty = false;
             try
             {
+                ReadUnits();
                 if (source) blocked = source.IsStatusBlockingSight(player);
                 var origin = view.Origin;
                 float half = view.AngleDegrees * (MathF.PI / 360);
@@ -78,7 +117,7 @@ internal static partial class WarningCones
                 var center = new Vector3(origin.X + mid * sin, origin.Y, origin.Z + mid * cos);
                 var size = new Vector3(width + .1f, view.Range + 2, view.Range - mid + .1f);
                 var rotation = new Quaternion(0, MathF.Sin(view.YawRadians / 2), 0, MathF.Cos(view.YawRadians / 2));
-                int mask = view.Move.Obstacles | view.Move.SightMask | view.Move.FloorMask;
+                int mask = ((view.Move.Obstacles | view.Move.SightMask) & ~characterMask) | view.Move.FloorMask;
                 buffer ??= new Il2CppReferenceArray<Collider>(128);
                 int count;
                 while (true)
@@ -96,6 +135,19 @@ internal static partial class WarningCones
                 }
                 // The mesh needs a floor. An empty query cannot certify it.
                 if (result.Count == 0) return false;
+                empty = characterMask != 0;
+                foreach (var (id, p) in units)
+                {
+                    if (id == view.Source) continue;
+                    float x = p.x - origin.X, z = p.z - origin.Z;
+                    if (x * x + z * z > view.Range * view.Range ||
+                        MathF.Abs(p.y - origin.Y) > view.Range + 2) continue;
+                    if (view.AngleDegrees < 360 &&
+                        MathF.Abs(MathF.Atan2(x * cos - z * sin, x * sin + z * cos)) > half) continue;
+                    empty = false;
+                    result[id] = new Shape(new Point(p.x, p.y, p.z), default, -1, false,
+                        0, 0, 0, 1, null, false, false);
+                }
                 // Smoke can be on a separate layer selected per sight line.
                 var clouds = smoke?.SmokeGrenadeCollidersList;
                 int n = clouds?.Count ?? 0;
