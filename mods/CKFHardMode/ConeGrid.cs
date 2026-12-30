@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace CKFHardMode;
 
-// The same horizontal position can have several walkable surfaces. Keep each
+// The same horizontal position can have several floor surfaces. Keep each
 // return separate through triangulation, including returns with no warning.
 internal sealed class ConeGrid
 {
@@ -18,6 +18,7 @@ internal sealed class ConeGrid
     internal readonly record struct Face(int A, int B, int C);
     private readonly List<List<Sample>> floors = new();
     private readonly Dictionary<(Point, Point), Point> crossings = new();
+    private readonly Dictionary<(Point, int), Sample> limits = new();
     private readonly Dictionary<Sample, int> indices = new();
     private readonly HashSet<(int, int)> perimeter = new();
     internal readonly List<Point> Sites = new();
@@ -64,23 +65,9 @@ internal sealed class ConeGrid
         }
     }
 
-    // Probe the whole vertical span even after hitting the first floor.
-    internal const float SearchRadius = 1.1f;
-    internal static IEnumerable<float> Levels(float height)
-    {
-        yield return 0;
-        for (float y = 2; y - 1 < height; y += 2)
-        {
-            yield return y;
-            yield return -y;
-        }
-    }
-
     internal bool Accept(int index, Point p)
     {
-        var site = Sites[index];
-        float dx = p.X - site.X, dz = p.Z - site.Z;
-        if (!float.IsFinite(p.Y) || !(dx * dx + dz * dz <= .16f * Pitch * Pitch)) return false;
+        if (!float.IsFinite(p.Y)) return false;
         if (floors[index] != null)
             foreach (var hit in floors[index])
                 if (MathF.Abs(hit.Position.Y - p.Y) < .45f) return false;
@@ -97,6 +84,7 @@ internal sealed class ConeGrid
 
     private static Sample? Nearest(List<Sample> hits, Point anchor)
     {
+        if (hits == null) return null;
         Sample? best = null;
         float distance = float.MaxValue;
         foreach (var hit in hits)
@@ -111,40 +99,87 @@ internal sealed class ConeGrid
 
     internal void Join(Face f, Func<Point, Sample?> probe)
     {
-        if (floors[f.A] == null || floors[f.B] == null || floors[f.C] == null) return;
-        foreach (var hit in floors[f.A])
+        // Start each floor from its first available corner, preserving winding.
+        // A missing corner clips this face, not its entire row of triangles.
+        JoinFrom(f.A, f.B, f.C, 0, probe);
+        JoinFrom(f.B, f.C, f.A, 1, probe);
+        JoinFrom(f.C, f.A, f.B, 2, probe);
+    }
+
+    private void JoinFrom(int ia, int ib, int ic, int earlier, Func<Point, Sample?> probe)
+    {
+        if (floors[ia] == null) return;
+        foreach (var a in floors[ia])
         {
-            var a = hit;
-            if (Nearest(floors[f.B], a.Position) is not Sample b ||
-                Nearest(floors[f.C], a.Position) is not Sample c ||
-                !Connected(b.Position, c.Position)) continue;
-            ++Surfaces;
-            if (a.Warning == b.Warning && b.Warning == c.Warning)
+            var left = Nearest(floors[ib], a.Position);
+            var right = Nearest(floors[ic], a.Position);
+            if (earlier == 1 && right.HasValue || earlier == 2 && (left.HasValue || right.HasValue))
+                continue;
+            if (left is Sample b && right is Sample c)
             {
-                Triangle(a.Position, b.Position, c.Position, a.Warning);
+                if (Connected(b.Position, c.Position)) Fill(a, b, c, probe);
                 continue;
             }
+            if (left is Sample l) ClipPair(a, l, ic, probe);
+            else if (right is Sample r) ClipPair(r, a, ib, probe);
+            else if (a.Warning != Zone.Clear)
+                Fill(a, Limit(a, ib, probe), Limit(a, ic, probe), probe);
+        }
+    }
 
-            // Clip the triangle at changes of warning. Adjacent triangles
-            // share each refined crossing, including on a sloping floor.
-            if (a.Warning == b.Warning) (a, b, c) = (c, a, b);
-            else if (a.Warning == c.Warning) (a, b, c) = (b, c, a);
-            var ab = Boundary(a, b, probe);
-            var ca = Boundary(c, a, probe);
-            if (b.Warning == c.Warning)
-            {
-                Triangle(a.Position, ab, ca, a.Warning);
-                Quad(ab, b.Position, c.Position, ca, b.Warning);
-            }
-            else
-            {
-                var bc = Boundary(b, c, probe);
-                var center = new Point((ab.X + bc.X + ca.X) / 3, (ab.Y + bc.Y + ca.Y) / 3,
-                    (ab.Z + bc.Z + ca.Z) / 3);
-                Quad(a.Position, ab, center, ca, a.Warning);
-                Quad(b.Position, bc, center, ab, b.Warning);
-                Quad(c.Position, ca, center, bc, c.Warning);
-            }
+    private void ClipPair(Sample a, Sample b, int missing, Func<Point, Sample?> probe)
+    {
+        var ca = Limit(a, missing, probe);
+        var cb = Limit(b, missing, probe);
+        Fill(a, b, cb, probe);
+        Fill(a, cb, ca, probe);
+    }
+
+    // Search from a known floor towards empty space. The last supported
+    // position is shared by both adjacent faces, even at a vertical drop.
+    private Sample Limit(Sample start, int missing, Func<Point, Sample?> probe)
+    {
+        var key = (start.Position, missing);
+        if (limits.TryGetValue(key, out var known)) return known;
+        var inside = start;
+        var outside = Sites[missing];
+        for (int i = 0; i < 7; ++i)
+        {
+            var mid = Point.Mid(inside.Position, outside) with { Y = inside.Position.Y };
+            if (probe(mid) is Sample hit && Connected(start.Position, hit.Position)) inside = hit;
+            else outside = mid;
+        }
+        return limits[key] = inside;
+    }
+
+    private void Fill(Sample a, Sample b, Sample c, Func<Point, Sample?> probe)
+    {
+        if (a.Position == b.Position || a.Position == c.Position || b.Position == c.Position) return;
+        ++Surfaces;
+        if (a.Warning == b.Warning && b.Warning == c.Warning)
+        {
+            Triangle(a.Position, b.Position, c.Position, a.Warning);
+            return;
+        }
+        // Clip the triangle at changes of warning. Adjacent triangles
+        // share each refined crossing, including on a sloping floor.
+        if (a.Warning == b.Warning) (a, b, c) = (c, a, b);
+        else if (a.Warning == c.Warning) (a, b, c) = (b, c, a);
+        var ab = Boundary(a, b, probe);
+        var ca = Boundary(c, a, probe);
+        if (b.Warning == c.Warning)
+        {
+            Triangle(a.Position, ab, ca, a.Warning);
+            Quad(ab, b.Position, c.Position, ca, b.Warning);
+        }
+        else
+        {
+            var bc = Boundary(b, c, probe);
+            var center = new Point((ab.X + bc.X + ca.X) / 3, (ab.Y + bc.Y + ca.Y) / 3,
+                (ab.Z + bc.Z + ca.Z) / 3);
+            Quad(a.Position, ab, center, ca, a.Warning);
+            Quad(b.Position, bc, center, ab, b.Warning);
+            Quad(c.Position, ca, center, bc, c.Warning);
         }
     }
 
@@ -153,7 +188,7 @@ internal sealed class ConeGrid
         if (crossings.TryGetValue((b.Position, a.Position), out var known) ||
             crossings.TryGetValue((a.Position, b.Position), out known)) return known;
         var key = (a.Position, b.Position);
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < 7; ++i)
         {
             if (probe(Point.Mid(a.Position, b.Position)) is not Sample mid) break;
             if (mid.Warning == a.Warning) a = mid;
@@ -198,16 +233,33 @@ internal sealed class ConeGrid
 
     internal void Outline()
     {
+        // Share inset corners. Independent rectangular strips leave notches
+        // and overlapping bright tips wherever a contour turns.
+        var normals = new Dictionary<int, (float X, float Z)>();
+        void Accumulate(int index, float x, float z)
+        {
+            normals.TryGetValue(index, out var n);
+            normals[index] = (n.X + x, n.Z + z);
+        }
+        Point Inset(int index)
+        {
+            var p = Vertices[index].Position;
+            var n = normals[index];
+            float scale = .036f / MathF.Max(1, n.X * n.X + n.Z * n.Z);
+            return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
+        }
         foreach (var (i, j) in perimeter)
         {
             var a = Vertices[i].Position;
             var b = Vertices[j].Position;
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float length = MathF.Sqrt(dx * dx + dz * dz);
-            if (length < .001f) continue;
-            float x = dz * .024f / length, z = -dx * .024f / length;
-            Quad(a, b, new Point(b.X + x, b.Y, b.Z + z),
-                new Point(a.X + x, a.Y, a.Z + z), Zone.Edge);
+            if (length < .00001f) continue;
+            Accumulate(i, dz / length, -dx / length);
+            Accumulate(j, dz / length, -dx / length);
         }
+        foreach (var (i, j) in perimeter)
+            if (normals.ContainsKey(i) && normals.ContainsKey(j))
+                Quad(Vertices[i].Position, Vertices[j].Position, Inset(j), Inset(i), Zone.Edge);
     }
 }

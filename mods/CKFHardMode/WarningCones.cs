@@ -5,12 +5,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using GameUnity::UnityEngine;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using RPG.Control;
 using RPG.Core;
 using RPG.Core.Actions;
 using RPG.Map.NavMeshTools;
 using RPG.UI.VFX.Projectors;
-using UnityEngine.AI;
 using EnemyList = Il2CppSystem.Collections.Generic.List<RPG.Control.AIController>;
 using static CKFHardMode.ConeGrid;
 using UObject = GameUnity::UnityEngine.Object;
@@ -24,7 +24,8 @@ internal static class WarningCones
     private static readonly List<Preview> visible = new();
     private static Material ink;
     private static int cursor;
-    private static bool failed, reportedSight, reportedWatch;
+    private static bool failed;
+    private static int reports;
 
     internal static void Init(Harmony harmony)
     {
@@ -115,10 +116,9 @@ internal static class WarningCones
         var order = player.UnitMover.UnitMoverOrder;
         var entity = order?.Entity;
         if (entity == null || entity.Pointer != player.Pointer) return null;
-        var filter = order.NavMeshFindPathFilter;
-        if (filter == null || filter.areaMask == 0) return null;
+        int floorMask = game.RayCastMovementFloorOnly.value;
         var move = new Move(player.Pointer, order.MoveMode, order.MovementIsVisible,
-            order.MovementIgnoresOverwatch, filter.agentTypeID, filter.areaMask);
+            order.MovementIgnoresOverwatch, floorMask);
         int count = enemies.Count;
         for (int i = 0; i < count; i++)
         {
@@ -133,7 +133,7 @@ internal static class WarningCones
     }
 
     private readonly record struct Move(IntPtr Player, Constants.MovementMode Mode,
-        bool Visible, bool IgnoreWatch, int Agent, int Mask);
+        bool Visible, bool IgnoreWatch, int FloorMask);
 
     private readonly record struct View(Move Move, IntPtr Enemy, bool Watch,
         Point Origin, float Yaw, float Angle, float Range);
@@ -145,15 +145,14 @@ internal static class WarningCones
         var floor = cone.floorCone;
         if (!floor || !floor.gameObject.activeInHierarchy || !floor.projectionArcsMaterial) return;
 
-        // Use the same frame as AIDetectorCheck.PrepareEnemyList. An empty
-        // stock arc array is still eligible for a replacement.
-        var transform = enemy.transform;
+        // Start from the actual displayed sector, including the token's pose.
+        // Never reduce its footprint to the character's available destinations.
+        var transform = cone.transform;
         var pos = transform.position;
         var forward = transform.forward;
         var view = new View(move, enemy.Pointer, watch, new Point(pos.x, pos.y, pos.z),
             MathF.Atan2(forward.x, forward.z),
-            watch ? enemy.GetOverwatchAngle() : enemy.FieldOfView,
-            watch ? enemy.GetOverwatchMaxRange() : enemy.SightDistance);
+            cone.FieldOfView, cone.FieldOfViewDistance);
         if (!previews.TryGetValue(floor.Pointer, out var preview))
             previews.Add(floor.Pointer, preview = new Preview(floor, cone));
         if (preview.Active) return;
@@ -173,9 +172,10 @@ internal static class WarningCones
         private AIDetectorCheck check;
         private AIDetectorCheck.EnemyDetectorState state;
         private Mesh mesh;
-        private bool ready, filled, suppressed, crouched;
-        private int tested;
-        private static bool reportedMissing;
+        private bool ready, suppressed, crouched;
+        private int tested, positives, columns;
+        private string lastResult;
+        private readonly Il2CppStructArray<RaycastHit> hits = new(32);
 
         internal Preview(FloorConeBase floor, FloorConeLowCoverCheck cone)
         {
@@ -207,6 +207,26 @@ internal static class WarningCones
 
         internal void Select(View next, ICombatEntity player, AIController enemy)
         {
+            // If the detector is aimed elsewhere, using only the overlap
+            // would trim a side or reduce the entire sector to a sliver.
+            var basis = enemy.transform;
+            var position = basis.position;
+            var forward = basis.forward;
+            float heading = MathF.Atan2(forward.x, forward.z);
+            float delta = MathF.Abs(MathF.IEEERemainder(next.Yaw - heading, 2 * MathF.PI));
+            float angle = next.Watch ? enemy.GetOverwatchAngle() : enemy.FieldOfView;
+            if (MathF.Abs(position.x - next.Origin.X) > .05f ||
+                MathF.Abs(position.z - next.Origin.Z) > .05f ||
+                (angle < 360 && delta + (next.Angle - angle) * (MathF.PI / 360) > .001f))
+            {
+                sweep?.Dispose();
+                sweep = null;
+                refreshAt = 0;
+                view = next;
+                tested = positives = columns = 0;
+                Retain("detector and display misaligned");
+                return;
+            }
             // Tiny transform jitter should not restart a multi-frame sweep.
             // Compare with the sweep's original pose so movement cannot accumulate.
             if (next.Move == view.Move && next.Enemy == view.Enemy && next.Watch == view.Watch &&
@@ -222,8 +242,13 @@ internal static class WarningCones
             view = next;
             sweep?.Dispose();
             sweep = null;
-            tested = 0;
+            tested = positives = columns = 0;
             refreshAt = Environment.TickCount64 + 900;
+            if (view.Move.FloorMask == 0 || view.Range <= 0 || view.Angle <= 0)
+            {
+                Retain("missing floor mask or sector");
+                return;
+            }
 
             // CheckEnemiesForPoint appends to the order and caches detections.
             // Give it a private order, warning list and detector state.
@@ -237,16 +262,15 @@ internal static class WarningCones
             var one = new EnemyList();
             one.Add(enemy);
             check.PrepareEnemyList(player, one);
-            if (check.enemyList.Count == 0 || view.Range == 0)
+            if (check.enemyList.Count != 1)
             {
-                // The game explicitly filtered this enemy or gave it zero range.
-                CompleteEmpty();
+                Retain("detector skipped enemy");
                 return;
             }
             state = check.enemyStates[enemy.GetEntityId()];
             if (view.Watch ? !state.AllowOverwatch || check.ignoreOverwatchMode : !check.visibleMoveMode)
             {
-                CompleteEmpty();
+                Retain("movement check unavailable");
                 return;
             }
             crouched = check.crouchMoveMode;
@@ -255,10 +279,20 @@ internal static class WarningCones
             sweep = Build().GetEnumerator();
         }
 
-        private void CompleteEmpty()
+        private void Retain(string reason)
         {
-            filled = false;
-            ready = true;
+            Restore();
+            Report("retained original: " + reason, 0);
+        }
+
+        private void Report(string result, int triangles)
+        {
+            if (result == lastResult || reports >= 80) return;
+            lastResult = result;
+            ++reports;
+            Plugin.Log.LogInfo($"WarningCones {(view.Watch ? "overwatch" : "sight")} {result}. " +
+                $"Origin {view.Origin}, angle {view.Angle}, range {view.Range}, arcs {floor.arcCount}, " +
+                $"floor columns {columns}, tested {tested}, positive {positives}, triangles {triangles}.");
         }
 
         private bool Warns(Vector3 point)
@@ -275,6 +309,7 @@ internal static class WarningCones
             tested++;
             var pos = new Vector3(p.X, p.Y, p.Z);
             if (!Warns(pos)) return new Sample(p, Zone.Clear);
+            ++positives;
             // Only classify a positive warning. The extra posture test chooses
             // between the cone's two native colors without adding danger.
             if (view.Watch || crouched) return new Sample(p, Zone.Full);
@@ -284,20 +319,27 @@ internal static class WarningCones
             return new Sample(p, both ? Zone.Full : Zone.Half);
         }
 
-        private Point? Snap(Point p, float radius)
+        // Query floor geometry at the exact X/Z, including the clearance strip
+        // around props and walls. Keep every level returned by the vertical ray.
+        private int Floors(Point p, float extent)
         {
-            if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
-                radius, view.Move.Agent, view.Move.Mask)) return null;
-            var q = hit.position;
-            return new Point(q.x, q.y, q.z);
+            return Physics.RaycastNonAlloc(new Vector3(p.X, p.Y + extent, p.Z),
+                Vector3.down, hits, extent * 2, view.Move.FloorMask);
         }
 
         private Sample? Refine(Point p)
         {
-            if (Snap(p, .23f) is not Point q) return null;
-            float dx = q.X - p.X, dz = q.Z - p.Z;
-            if (dx * dx + dz * dz > .0025f) return null;
-            return Classify(q);
+            int count = Floors(p, .65f);
+            float closest = float.PositiveInfinity, y = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                float h = hits[i].point.y;
+                float distance = MathF.Abs(h - p.Y);
+                if (distance >= closest) continue;
+                closest = distance;
+                y = h;
+            }
+            return closest <= .65f ? Classify(p with { Y = y }) : null;
         }
 
         private IEnumerable<int> Build()
@@ -306,24 +348,19 @@ internal static class WarningCones
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
                 var site = grid.Sites[i];
-                float dx = site.X - view.Origin.X, dz = site.Z - view.Origin.Z;
-                // Include a clear neighbor beyond the 3D range boundary so an
-                // elevated floor can be clipped there instead of ending a ring early.
-                float inner = MathF.Max(0, MathF.Sqrt(dx * dx + dz * dz) - grid.Pitch);
-                float height = MathF.Sqrt(MathF.Max(0, view.Range * view.Range - inner * inner));
-                foreach (float level in Levels(height))
+                int count = Floors(site, view.Range + 1);
+                if (count == hits.Length)
                 {
-                    var source = site with { Y = site.Y + level };
-                    if (Snap(source, SearchRadius) is Point p)
-                    {
-                        // On a slope the closest surface may lie off the vertical
-                        // line. Reproject from its height before accepting a hit.
-                        if (MathF.Abs(p.X - site.X) + MathF.Abs(p.Z - site.Z) > .04f)
-                            p = Snap(site with { Y = p.Y }, SearchRadius) ?? p;
-                        if (grid.Accept(i, p)) grid.Add(i, Classify(p));
-                    }
-                    yield return 0;
+                    Retain("floor buffer full");
+                    yield break;
                 }
+                if (count > 0) ++columns;
+                for (int j = 0; j < count; ++j)
+                {
+                    var p = site with { Y = hits[j].point.y };
+                    if (grid.Accept(i, p)) grid.Add(i, Classify(p));
+                }
+                yield return 0;
             }
             Func<Point, Sample?> refine = Refine;
             foreach (var face in grid.Faces)
@@ -332,29 +369,16 @@ internal static class WarningCones
                 yield return 0;
             }
 
-            // No readable surface is different from a readable, clear floor.
-            if (grid.Surfaces == 0)
+            // A transient empty sweep must not erase a displayed warning.
+            if (grid.Surfaces == 0 || grid.Triangles.Count == 0)
             {
-                Restore();
-                if (!reportedMissing)
-                    Plugin.Log.LogWarning($"WarningCones retained the original cone. No connected floor among {tested} points.");
-                reportedMissing = true;
+                Retain(grid.Surfaces == 0 ? "no connected floor" : "no replacement fill");
                 yield break;
             }
-            if (grid.Triangles.Count == 0) CompleteEmpty();
-            else
-            {
-                grid.Outline();
-                Upload(grid);
-                filled = ready = true;
-            }
-            if (view.Watch ? !reportedWatch : !reportedSight)
-            {
-                Plugin.Log.LogInfo($"WarningCones {(view.Watch ? "overwatch" : "sight")} replacement ready. " +
-                    $"Tested {tested} positions, built {grid.Triangles.Count / 3} triangles.");
-                if (view.Watch) reportedWatch = true;
-                else reportedSight = true;
-            }
+            grid.Outline();
+            Upload(grid);
+            ready = true;
+            Report("replacement ready", grid.Triangles.Count / 3);
         }
 
         internal bool Step()
@@ -370,8 +394,8 @@ internal static class WarningCones
         internal void Draw(Camera camera)
         {
             if (!ready) return;
+            Graphics.DrawMesh(mesh, Matrix4x4.identity, ink, 0, camera, 0, null, false, false);
             if (!suppressed) Suppress();
-            if (filled) Graphics.DrawMesh(mesh, Matrix4x4.identity, ink, 0, camera, 0, null, false, false);
         }
 
         private void Upload(ConeGrid grid)

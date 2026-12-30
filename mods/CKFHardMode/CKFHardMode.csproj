@@ -53,8 +53,9 @@
       <Aliases>GameUnity</Aliases>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.AIModule">
-      <HintPath>$(InteropDir)\UnityEngine.AIModule.dll</HintPath>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(InteropDir)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Aliases>GameUnity</Aliases>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UI">

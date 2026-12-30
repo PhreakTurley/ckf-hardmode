@@ -1,11 +1,11 @@
 {
-  "summary": "Redraw enemy sight and overwatch cones on walkable surfaces at each elevation.",
+  "summary": "Redraw enemy sight and overwatch cones across the floor at each elevation.",
   "subsystem": "WarningCones",
   "title": "Enemy Warning Cones",
   "targets": { "cfg": "ckf.hardmode.cfg" },
   "enable": { "cfg": "Slices.WarningCones" },
   "doc": [
-    "During movement planning, replace the visible enemy cone fill with the area where the selected character would get a point warning. The original cone stays visible while the first check runs. Edges are approximate, especially on narrow ledges. Check the movement preview before committing."
+    "During movement planning, use sight and overwatch checks to redraw the colored area up to walls and cover, including floor too close to obstacles to stand on. The original cone stays visible while the first check runs or if the floor cannot be read. Edges are approximate. Check the movement preview before committing."
   ],
   "uiDoc": [
     "Redraw the colored areas for the selected character and movement mode. The display can take several frames to refresh."
