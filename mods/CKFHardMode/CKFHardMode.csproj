@@ -40,6 +40,10 @@
       <HintPath>$(CoreDir)\Il2CppInterop.Runtime.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="ShapesRuntime">
+      <HintPath>$(InteropDir)\ShapesRuntime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="CoreRPG_v1">
       <HintPath>$(InteropDir)\CoreRPG_v1.dll</HintPath>
       <Private>false</Private>

@@ -329,47 +329,76 @@ internal sealed class ConeGrid
     // In X/Z the filled faces wind clockwise. Only a counterclockwise
     // perimeter can enclose a gap. Walk by surface vertex ID so a different
     // floor cannot close a loop, even directly above the same coordinates.
-    internal int FillStairGaps()
+    internal int FillStairGaps() => FillStairGaps(out _);
+
+    internal int FillStairGaps(out string details)
     {
-        var next = new Dictionary<int, int>(perimeter.Count);
-        var incoming = new HashSet<int>();
-        var ambiguous = new HashSet<int>();
+        var next = new Dictionary<int, List<int>>(perimeter.Count);
         foreach (var (a, b) in perimeter)
         {
-            if (!next.TryAdd(a, b)) ambiguous.Add(a);
-            if (!incoming.Add(b)) ambiguous.Add(b);
+            if (!next.TryGetValue(a, out var exits)) next.Add(a, exits = new(1));
+            exits.Add(b);
         }
-        var seen = new HashSet<int>();
+        // A tread can have a level rim even when the adjoining faces rise.
+        var rises = new HashSet<int>();
+        for (int i = 0; i < Triangles.Count; i += 3)
+        {
+            int a = shared[Triangles[i]], b = shared[Triangles[i+1]], c = shared[Triangles[i+2]];
+            float x = Vertices[a].Position.Y, y = Vertices[b].Position.Y, z = Vertices[c].Position.Y;
+            if (MathF.Max(x, MathF.Max(y,z)) - MathF.Min(x, MathF.Min(y,z)) < .08f) continue;
+            rises.Add(a); rises.Add(b); rises.Add(c);
+        }
+        var seen = new HashSet<(int, int)>();
+        var rim = new HashSet<int>();
         var loop = new List<int>();
         var caps = new List<Face>();
-        int filled = 0;
-        foreach (int first in next.Keys)
+        int filled = 0, open = 0, large = 0, flat = 0, islands = 0, failed = 0;
+        foreach (var start in perimeter)
         {
-            if (seen.Contains(first)) continue;
+            if (seen.Contains(start)) continue;
             loop.Clear();
-            int i = first;
-            while (seen.Add(i) && !ambiguous.Contains(i) && next.TryGetValue(i, out int j))
+            rim.Clear();
+            var edge = start;
+            while (seen.Add(edge))
             {
-                loop.Add(i);
-                i = j;
+                var (from, to) = edge;
+                loop.Add(from);
+                rim.Add(from);
+                if (!next.TryGetValue(to, out var exits)) break;
+                // Keep the empty face on the left at a shared corner. Two
+                // gaps touching at one sample still have independent rims.
+                int best = exits[0];
+                if (exits.Count > 1)
+                {
+                    var p = Vertices[from].Position;
+                    var q = Vertices[to].Position;
+                    double turn = double.NegativeInfinity;
+                    foreach (int k in exits)
+                    {
+                        var r = Vertices[k].Position;
+                        double angle = Math.Atan2(Cross(p,q,r), (q.X-p.X)*(r.X-q.X) + (q.Z-p.Z)*(r.Z-q.Z));
+                        if (angle > turn) { turn = angle; best = k; }
+                    }
+                }
+                edge = (to, best);
             }
-            if (i != first || loop.Count < 3 || loop.Count > 64) continue;
-            var origin = Vertices[first].Position;
+            if (edge != start || loop.Count < 3 || loop.Count != rim.Count) { ++open; continue; }
+            var origin = Vertices[loop[0]].Position;
             float left = origin.X, right = left, low = origin.Y, high = low, back = origin.Z, front = back;
             double area2 = 0;
-            foreach (int a in loop)
+            for (int i = 0; i < loop.Count; ++i)
             {
-                var p = Vertices[a].Position;
-                var q = Vertices[next[a]].Position;
+                var p = Vertices[loop[i]].Position;
+                var q = Vertices[loop[(i + 1) % loop.Count]].Position;
                 area2 += Cross(origin, p, q);
                 left = MathF.Min(left, p.X); right = MathF.Max(right, p.X);
                 back = MathF.Min(back, p.Z); front = MathF.Max(front, p.Z);
                 low = MathF.Min(low, p.Y); high = MathF.Max(high, p.Y);
             }
-            // Require a rise across the gap. Leave flat openings, long
-            // channels, large holes, and drops between storeys untouched.
-            if (!(area2 > 0 && area2 <= .60 && right - left <= .9f && front - back <= .9f &&
-                high - low >= .08f && high - low <= .75f)) continue;
+            if (area2 <= 0) continue;
+            if (area2 > 2.5 || right - left > 4.5f || front - back > 4.5f ||
+                high - low > 1.35f || loop.Count > 160) { ++large; continue; }
+            if (high - low < .08f && !rim.Overlaps(rises)) { ++flat; continue; }
 
             // Don't cover an island or a second contour inside this gap.
             bool nested = false;
@@ -377,22 +406,35 @@ internal sealed class ConeGrid
             {
                 var p = Vertices[a].Position;
                 if (p.X < left || p.X > right || p.Z < back || p.Z > front ||
-                    p.Y < low - .4f || p.Y > high + .4f || loop.Contains(a)) continue;
-                nested = true;
-                break;
+                    p.Y < low - .4f || p.Y > high + .4f || rim.Contains(a)) continue;
+                // Adjacent stair gaps often have overlapping bounding boxes.
+                var u = origin;
+                for (int i = 1; i <= loop.Count; ++i)
+                {
+                    var v = Vertices[loop[i % loop.Count]].Position;
+                    if ((u.Z > p.Z) != (v.Z > p.Z) &&
+                        (Cross(u,v,p) > 0) == (v.Z > u.Z)) nested = !nested;
+                    u = v;
+                }
+                if (nested) break;
             }
-            if (nested) continue;
-            caps.Clear();
-            if (!TriangulateGap(loop, caps)) continue;
-            // Commit only a complete cap. Reverse edges cancel the inside
-            // rim. No original warning triangles or outer edges are removed.
-            foreach (var (a, b, c) in caps)
+            if (nested) { ++islands; continue; }
+            int before = caps.Count;
+            if (!TriangulateGap(loop, caps))
             {
-                Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
-                Edge(a, b); Edge(b, c); Edge(c, a);
+                caps.RemoveRange(before, caps.Count - before);
+                ++failed;
+                continue;
             }
             ++filled;
         }
+        // Only complete caps, after traversing the original perimeter.
+        foreach (var (a, b, c) in caps)
+        {
+            Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
+            Edge(a, b); Edge(b, c); Edge(c, a);
+        }
+        details = $"openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
         return filled;
     }
 

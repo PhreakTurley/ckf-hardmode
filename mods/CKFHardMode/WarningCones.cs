@@ -59,6 +59,7 @@ internal static partial class WarningCones
         harmony.Patch(show, postfix: new HarmonyMethod(typeof(WarningCones), nameof(AfterShow)));
         harmony.Patch(update, postfix: new HarmonyMethod(typeof(WarningCones), nameof(AfterUpdate)));
         TraceButtons(harmony);
+        PatchCameraPath(harmony);
         Plugin.Log.LogInfo("WarningCones surface replacement installed. Waiting for visible enemy cones during movement planning.");
     }
 
@@ -1014,8 +1015,8 @@ internal static partial class WarningCones
             }
             if (view.Type is Kind.Camera or Kind.Motion)
             {
-                int gaps = grid.FillStairGaps();
-                Trace("stair-gaps", $"filled={gaps}");
+                int gaps = grid.FillStairGaps(out string details);
+                Trace("stair-gaps", $"filled={gaps} {details}");
                 yield return 0;
             }
             foreach (var step in grid.Outline(view.RingWidth, FindFloor)) yield return step;

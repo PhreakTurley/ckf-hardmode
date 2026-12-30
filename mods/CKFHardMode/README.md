@@ -45,7 +45,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `Pindrop` | `Pindrop.cs` | `ckf.hardmode.cfg` only | Also exclude Terminal Nodes and Network Endpoints from the Wireghost’s upgraded Pindrop. |
 | `WitnessReports` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Check who survived turn-end damage before guards report sightings. |
 | `PetRecovery` | `CombatVisibility.cs` | `ckf.hardmode.cfg` only | Let deployed pets recover from being spotted on later turns. |
-| `WarningCones` | `WarningCones.cs`, `WarningCones.Scene.cs`, `ConeGrid.cs` | `ckf.hardmode.cfg` only | Redraw sight, overwatch and camera ranges and outline motion detector boundaries using isolated movement checks. Prepare hidden cones during movement planning, giving visible requests priority. Mercs share completed meshes when warning conditions and surroundings match. |
+| `WarningCones` | `WarningCones.cs`, `WarningCones.Scene.cs`, `WarningCones.Camera.cs`, `ConeGrid.cs` | `ckf.hardmode.cfg` only | Redraw sight, overwatch and camera ranges and outline motion detector boundaries using isolated movement checks. Prepare hidden cones during movement planning, giving visible requests priority. Mercs share completed meshes when warning conditions and surroundings match. Sample ordinary movement paths for each camera's first sighting. Jumps and special moves keep the game's markers. |
 
 `Fatigue` and `Elapse` are opt-in and write to the save. Back up your saves before enabling either.
 
