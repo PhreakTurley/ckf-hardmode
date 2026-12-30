@@ -30,6 +30,10 @@ internal static partial class WarningCones
     private static readonly List<IntPtr> expired = new();
     private static readonly List<Preview> visible = new();
     private static readonly List<Preview> pending = new();
+    private static readonly HashSet<(IntPtr Source, Kind Type)> attempted = new();
+    private static IntPtr warmRoom;
+    private static WarmRequest? candidate;
+    private static Preview warming;
     private static readonly HashSet<IntPtr> deviceErrors = new();
     private static Material ink;
     private static bool failed;
@@ -77,6 +81,8 @@ internal static partial class WarningCones
             catch (Exception cleanup) { Plugin.Log.LogWarning($"WarningCones cleanup failed. {cleanup}"); }
         }
         previews.Clear();
+        warming?.Release();
+        warming = null;
         visible.Clear();
         pending.Clear();
         if (ink) UObject.Destroy(ink);
@@ -91,9 +97,16 @@ internal static partial class WarningCones
             pending.Clear();
             sources.Clear();
             var room = __instance.CurrentRoomState?.Pointer ?? IntPtr.Zero;
+            if (room != warmRoom)
+            {
+                warming?.Release();
+                warming = null;
+                attempted.Clear();
+                warmRoom = room;
+            }
             var camera = Collect(__instance, room, out var owner);
-            // Rotate the geometry check across visible cones. Hidden cones do
-            // no work and check their surroundings on the first frame back.
+            // Rotate geometry checks across visible cones. Completed hidden
+            // cones check their surroundings only on the first frame back.
             if (++inspectIndex >= Math.Max(6, visible.Count)) inspectIndex = 0;
             expired.Clear();
             foreach (var pair in previews)
@@ -103,6 +116,13 @@ internal static partial class WarningCones
                 previews[key].Release();
                 previews.Remove(key);
             }
+            if (warming != null && (candidate == null || !warming.For(candidate.Value.Floor)))
+            {
+                warming.Release();
+                warming = null;
+            }
+            // Never compete with a requested scan, even on its last frame.
+            if (pending.Count == 0 && candidate is WarmRequest request) Warm(request);
             if (visible.Count == 0) return;
 
             // Finish new cones one by one instead of making every enemy wait
@@ -122,7 +142,7 @@ internal static partial class WarningCones
             }
         }
         catch (Exception ex) { Stop(ex); }
-        finally { smoke = null; }
+        finally { smoke = null; candidate = null; }
     }
 
     private static Camera Collect(GameManager game, IntPtr room, out IntPtr owner)
@@ -194,19 +214,24 @@ internal static partial class WarningCones
     private static void Include(AIController enemy, FloorConeLowCoverCheck cone, bool watch,
                                 ICombatEntity player, Move move)
     {
-        if (!cone || !(cone.IsActive || cone.IsHover) || !cone.isActiveAndEnabled) return;
+        if (!cone) return;
+        var type = watch ? Kind.Overwatch : Kind.Sight;
+        bool show = (cone.IsActive || cone.IsHover) && cone.isActiveAndEnabled;
+        if (!show && !CanWarm(enemy.Pointer, type)) return;
         var floor = cone.floorCone;
-        if (!floor || !floor.gameObject.activeInHierarchy || !floor.projectionArcsMaterial) return;
+        if (!floor) return;
+        show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
+        if (!show && (!CanWarm(enemy.Pointer, type) || previews.ContainsKey(floor.Pointer))) return;
 
         // Start from the actual displayed sector, including the token's pose.
         // Never reduce its footprint to the character's available destinations.
         var transform = cone.transform;
         var pos = transform.position;
         var forward = transform.forward;
-        var view = new View(move, enemy.Pointer, watch ? Kind.Overwatch : Kind.Sight,
+        var view = new View(move, enemy.Pointer, type,
             new Point(pos.x, pos.y, pos.z), MathF.Atan2(forward.x, forward.z),
             cone.FieldOfView, cone.FieldOfViewDistance, MathF.Max(0, cone.shortRadius));
-        IncludeFloor(floor, view, player, enemy, cone, null, default);
+        IncludeFloor(floor, view, player, enemy, cone, null, default, show);
     }
 
     private readonly record struct Palette(Color Inner, Color Outer, Color Edge);
@@ -225,9 +250,12 @@ internal static partial class WarningCones
         var radar = camera ? device.TryCast<SecurityCamera>()?.RadarRangeHighlight : null;
         var scanner = camera ? null : device.TryCast<MotionScanner>()?.ScanerRangeHighlight;
         RangeHighlight highlight = camera ? radar : scanner;
-        if (!highlight || !highlight.gameObject.activeInHierarchy ||
-            highlight.lastState != RangeHighlight.SecurityDeviceRangeState.ActiveRange ||
-            !device.IsActive || device.IsJammed || device.IsPlayerFriendly) return;
+        if (!highlight) return;
+        var kind = camera ? Kind.Camera : Kind.Motion;
+        bool show = highlight.gameObject.activeInHierarchy &&
+            highlight.lastState == RangeHighlight.SecurityDeviceRangeState.ActiveRange;
+        if (!show && !CanWarm(device.Pointer, kind)) return;
+        if (!device.IsActive || device.IsJammed || device.IsPlayerFriendly) return;
 
         FloorConeBase floor;
         Palette palette;
@@ -257,20 +285,46 @@ internal static partial class WarningCones
             palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor,
                 colors.ActiveGradientInnerColor);
         }
-        if (!floor || !floor.gameObject.activeInHierarchy || !floor.projectionArcsMaterial) return;
+        if (!floor) return;
+        show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
+        if (!show && (!CanWarm(device.Pointer, kind) || previews.ContainsKey(floor.Pointer))) return;
         // Motion scanners enter PrepareDetectorList for Run. Show that risk
         // envelope even when the selected merc is walking or crouching.
         var view = new View(move with { Mode = Constants.MovementMode.Run }, device.Pointer,
-            camera ? Kind.Camera : Kind.Motion, new Point(pos.x, pos.y, pos.z),
+            kind, new Point(pos.x, pos.y, pos.z),
             heading, angle, device.GetSightDistance(), inner);
-        IncludeFloor(floor, view, player, null, null, device, palette);
+        IncludeFloor(floor, view, player, null, null, device, palette, show);
     }
 
+    private readonly record struct WarmRequest(FloorConeBase Floor, View View, ICombatEntity Player,
+        AIController Enemy, FloorConeLowCoverCheck Cone, ISecurityComponent Device, Palette Colors);
+
+    private static bool CanWarm(IntPtr source, Kind type) =>
+        warmRoom != IntPtr.Zero && candidate == null && !attempted.Contains((source, type));
+
     private static void IncludeFloor(FloorConeBase floor, View view, ICombatEntity player,
-        AIController enemy, FloorConeLowCoverCheck cone, ISecurityComponent device, Palette palette)
+        AIController enemy, FloorConeLowCoverCheck cone, ISecurityComponent device, Palette palette, bool show)
     {
+        if (!show)
+        {
+            if (view.Range > view.Inner && view.AngleDegrees > 0 && view.Move.FloorMask != 0)
+                candidate = new WarmRequest(floor, view, player, enemy, cone, device, palette);
+            return;
+        }
+        if (candidate is WarmRequest request && request.Floor.Pointer == floor.Pointer) candidate = null;
         if (!previews.TryGetValue(floor.Pointer, out var preview))
-            previews.Add(floor.Pointer, preview = new Preview(floor));
+        {
+            // Promote an unfinished scan immediately. Select checks the actual
+            // displayed pose and movement inputs before continuing its iterator.
+            if (warming != null && warming.For(floor))
+            {
+                preview = warming;
+                warming = null;
+                preview.Background = false;
+            }
+            else preview = new Preview(floor);
+            previews.Add(floor.Pointer, preview);
+        }
         if (preview.Active) return;
         preview.Select(view, player, enemy, cone, device, palette);
         preview.Active = true;
@@ -278,9 +332,41 @@ internal static partial class WarningCones
         if (preview.Pending) pending.Add(preview);
     }
 
+    // Unity physics and the game's private movement checks run on the game
+    // thread. Prepare one hidden projector at a time, with a smaller budget
+    // than a requested preview. Never invoke Show, Draw or Suppress here.
+    private static void Warm(WarmRequest request)
+    {
+        long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 1500;
+        var view = request.View;
+        try
+        {
+            warming ??= new Preview(request.Floor) { Background = true };
+            warming.Select(view, request.Player, request.Enemy, request.Cone, request.Device, request.Colors);
+            int steps = 0;
+            if (warming.Pending) warming.Advance(end, ref steps);
+            if (warming.Pending) return;
+            if (warming.Park(view.Move.Player, view.Move.Room, true))
+            {
+                warming.Background = false;
+                previews.Add(request.Floor.Pointer, warming);
+                warming = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning($"WarningCones skipped background {view.Type} preparation. {ex.Message}");
+        }
+        // A failed hidden scan must not monopolize the queue or delay an
+        // explicit hover. Foreground requests never consult this set.
+        attempted.Add((view.Source, view.Type));
+        warming?.Release();
+        warming = null;
+    }
+
     private sealed class Preview
     {
-        internal bool Active;
+        internal bool Active, Background;
         private readonly FloorConeBase floor;
         private FloorConeLowCoverCheck cone;
         private Palette palette;
@@ -290,7 +376,7 @@ internal static partial class WarningCones
         private View view;
         private long retryAt;
         private readonly Surroundings scene = new();
-        private bool parked;
+        private bool parked, precomputed;
         private Snapshot snapshot;
         private Palette uploadedColors;
         private int meshTriangles;
@@ -298,7 +384,7 @@ internal static partial class WarningCones
         private Vector3 observerPosition;
         private bool verifiedFull, verifiedHalf;
         private int detectorCalls, postureCalls, floorCalls;
-        private long workTicks;
+        private long workTicks, elapsedTicks;
         private IEnumerator<int> sweep;
         private AIDetectorCheck check;
         private AIDetectorCheck.EnemyDetectorState state;
@@ -312,6 +398,7 @@ internal static partial class WarningCones
         private readonly Il2CppStructArray<RaycastHit> hits = new(32);
 
         internal Preview(FloorConeBase floor) => this.floor = floor;
+        internal bool For(FloorConeBase projector) => floor.Pointer == projector.Pointer;
 
         internal void Suppress()
         {
@@ -339,7 +426,7 @@ internal static partial class WarningCones
             if (!parked) Restore(keepMesh: true);
             parked = true;
             if (sweep != null) CancelSweep();
-            if (!planning && !scene.Known)
+            if ((!planning || Background) && !scene.Known)
             {
                 ready = false;
                 retryAt = 0;
@@ -418,13 +505,28 @@ internal static partial class WarningCones
                 if (ready && scene.Known)
                 {
                     if (!returning && visible.Count != inspectIndex) return;
-                    if (Colors() == uploadedColors && scene.Matches(view, enemy, player)) return;
+                    if (Colors() == uploadedColors && scene.Matches(view, enemy, player))
+                    {
+                        if (precomputed)
+                        {
+                            Report("precomputed mesh reused", meshTriangles);
+                            precomputed = false;
+                        }
+                        return;
+                    }
                     Restore();
                 }
                 else if (Environment.TickCount64 < retryAt) return;
             }
             else
             {
+                // A continuously rotating emitter would otherwise restart on
+                // every frame, starving every hidden cone later in the list.
+                if (Background && sweep != null)
+                {
+                    CancelSweep();
+                    return;
+                }
                 Restore();
                 snapshot = null;
             }
@@ -445,6 +547,7 @@ internal static partial class WarningCones
 
         private void ResetCounts()
         {
+            precomputed = false;
             tested = positives = columns = detectorCalls = postureCalls = floorCalls = 0;
             verifiedFull = verifiedHalf = false;
             workTicks = 0;
@@ -522,6 +625,7 @@ internal static partial class WarningCones
 
         private void Report(string result, int triangles)
         {
+            if (Background) return;
             float heading = view.YawRadians * (180 / MathF.PI);
             if (reports.Count >= 80 ||
                 !reports.Add((view.Source, view.Type, MathF.Round(heading), view.AngleDegrees, result))) return;
@@ -530,7 +634,7 @@ internal static partial class WarningCones
             catch (Exception) { name = "(name unavailable)"; }
             string timing = triangles == 0 ? "" :
                 $", scan work {1000.0 * workTicks / Stopwatch.Frequency:F2} ms, " +
-                $"elapsed {1000.0 * (Stopwatch.GetTimestamp() - queuedAt) / Stopwatch.Frequency:F2} ms";
+                $"elapsed {1000.0 * elapsedTicks / Stopwatch.Frequency:F2} ms";
             Plugin.Log.LogInfo($"WarningCones {view.Type} {result}. " +
                 $"Source {name}, origin {view.Origin}, heading {heading:F2} degrees, " +
                 $"angle {view.AngleDegrees}, range {view.Range}, arcs {floor.arcCount}, " +
@@ -766,6 +870,9 @@ internal static partial class WarningCones
             retryAt = ready && scene.Known ? 0 : Environment.TickCount64 + 900;
             if (ready)
             {
+                elapsedTicks = Stopwatch.GetTimestamp() - queuedAt;
+                precomputed = Background && scene.Known;
+                attempted.Add((view.Source, view.Type));
                 Report(reused ? "mesh revalidated" : "replacement ready", meshTriangles);
             }
         }
