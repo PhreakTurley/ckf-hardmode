@@ -63,6 +63,8 @@ internal sealed class ConeGrid
     private readonly HashSet<(int, int)> perimeter = new();
     private readonly HashSet<(int, int)> coveredSeams = new();
     private readonly HashSet<Point> clippedEnds = new();
+    private readonly Dictionary<(int, int), bool> stairLinks = new();
+    private int confirmedLinks;
     private bool deviceLayers;
     private const float LayerSeparation = .45f;
     internal readonly List<Point> Sites = new();
@@ -181,13 +183,46 @@ internal sealed class ConeGrid
         return best;
     }
 
-    // When two layers converge, two points can both choose the same
-    // neighbor. Only one can own that edge in both adjacent triangles.
-    private Sample? Neighbor(int from, int to, Point p)
+    // A single edge can cross two risers. Check for the intermediate
+    // tread before treating the height change as a break in the floor.
+    private bool StairLink(int from, int to, Probe probe)
+    {
+        var a = floors[from][0];
+        var b = floors[to][0];
+        float rise = MathF.Abs(a.Position.Y - b.Position.Y);
+        if (rise < .2f || rise > .8f) return false;
+        var key = from < to ? (from, to) : (to, from);
+        if (stairLinks.TryGetValue(key, out bool known)) return known;
+        var mid = Point.Mid(a.Position, b.Position);
+        var support = probe.Floor(mid);
+        Checks.Terrain.Add((mid, support));
+        if (support is not Point step || MathF.Abs(step.Y - mid.Y) > .35f * rise)
+            return stairLinks[key] = false;
+        if (a.Warning != Zone.Clear && b.Warning != Zone.Clear)
+        {
+            var hit = probe.Classify(step);
+            Checks.Ends.Add(hit);
+            if (hit.Warning == Zone.Clear) return stairLinks[key] = false;
+        }
+        ++confirmedLinks;
+        return stairLinks[key] = true;
+    }
+
+    // A verified stair takes precedence over the slab below it, even if
+    // the slab is nearer in height. Make the same decision in both faces.
+    private Sample? Neighbor(int from, int to, Point p, Probe probe)
     {
         var hit = Nearest(floors[to], p);
-        if (!deviceLayers || floors[from].Count == 1 || !hit.HasValue) return hit;
-        return Nearest(floors[from], hit.Value.Position)?.Position == p ? hit : null;
+        if (!deviceLayers || floors[to] == null) return hit;
+        var a = floors[from];
+        var b = floors[to];
+        if (hit.HasValue && a.Count > 1 && Nearest(a, hit.Value.Position)?.Position != p) hit = null;
+        if (p == a[0].Position)
+        {
+            if (hit?.Position != b[0].Position && StairLink(from, to, probe)) return b[0];
+        }
+        else if (hit?.Position == b[0].Position && StairLink(from, to, probe)) return null;
+        return hit;
     }
 
     internal void Join(Face f, Probe probe)
@@ -264,13 +299,15 @@ internal sealed class ConeGrid
         if (floors[ia] == null) return;
         foreach (var a in floors[ia])
         {
-            var left = Neighbor(ia, ib, a.Position);
-            var right = Neighbor(ia, ic, a.Position);
+            var left = Neighbor(ia, ib, a.Position, probe);
+            var right = Neighbor(ia, ic, a.Position, probe);
             if (earlier == 1 && right.HasValue || earlier == 2 && (left.HasValue || right.HasValue))
                 continue;
             if (left is Sample b && right is Sample c)
             {
-                if (Connected(b.Position, c.Position)) Fill(a, b, c, probe);
+                if (Connected(b.Position, c.Position) ||
+                    (deviceLayers && b == floors[ib][0] && c == floors[ic][0] && StairLink(ib, ic, probe)))
+                    Fill(a, b, c, probe);
                 continue;
             }
             if (left is Sample l) ClipPair(a, l, ic, probe);
@@ -519,7 +556,7 @@ internal sealed class ConeGrid
         }
         int beforeSeams = perimeter.Count;
         perimeter.ExceptWith(coveredSeams);
-        details = $"coveredSeams={beforeSeams - perimeter.Count} openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
+        details = $"stairLinks={confirmedLinks}/{stairLinks.Count} coveredSeams={beforeSeams - perimeter.Count} openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
         return filled;
     }
 
