@@ -17,7 +17,7 @@ internal static partial class WarningCones
     private sealed class Surroundings
     {
         private readonly record struct Shape(Point Center, Point Extents, int Layer, bool Trigger,
-            float X, float Y, float Z, float W, long? SmokeOwner, bool Screen)
+            float X, float Y, float Z, float W, long? SmokeOwner, bool Screen, bool OwnScreen)
         {
             // Compare with the original scan, so small movements accumulate.
             // Equivalent rotations can have opposite quaternion signs.
@@ -27,7 +27,8 @@ internal static partial class WarningCones
             internal bool Matches(Shape next)
             {
                 if (Layer != next.Layer || Trigger != next.Trigger || SmokeOwner != next.SmokeOwner ||
-                    Screen != next.Screen || !Near(Center, next.Center) || !Near(Extents, next.Extents)) return false;
+                    Screen != next.Screen || OwnScreen != next.OwnScreen ||
+                    !Near(Center, next.Center) || !Near(Extents, next.Extents)) return false;
                 float sign = X * next.X + Y * next.Y + Z * next.Z + W * next.W < 0 ? -1 : 1;
                 return MathF.Abs(X - sign * next.X) < .0001f && MathF.Abs(Y - sign * next.Y) < .0001f &&
                     MathF.Abs(Z - sign * next.Z) < .0001f && MathF.Abs(W - sign * next.W) < .0001f;
@@ -103,11 +104,15 @@ internal static partial class WarningCones
                     var cloud = clouds[i];
                     var collider = cloud?.Collider;
                     if (!collider) return false;
-                    Record(collider, cloud.EntityOwnerId, cloud.SmokeScreenGrenade);
+                    // PointInSmokeArea considers ownership of smoke screens.
+                    // Only an overlapping screen can distinguish two movers.
+                    long owner = cloud.EntityOwnerId;
+                    bool screen = cloud.SmokeScreenGrenade;
+                    Record(collider, owner, screen, screen && cloud.IsPlayer && owner == player.GetEntityId());
                 }
                 return true;
 
-                void Record(Collider collider, long? owner, bool screen)
+                void Record(Collider collider, long? owner, bool screen, bool ownScreen = false)
                 {
                     var bounds = collider.bounds;
                     var p = bounds.center;
@@ -124,7 +129,7 @@ internal static partial class WarningCones
                         half + MathF.Asin(radius / distance)) return;
                     var q = collider.transform.rotation;
                     result[collider.Pointer] = new Shape(new Point(p.x, p.y, p.z), new Point(e.x, e.y, e.z),
-                        collider.gameObject.layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen);
+                        collider.gameObject.layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen, ownScreen);
                 }
             }
             catch (Exception ex)

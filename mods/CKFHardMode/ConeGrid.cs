@@ -7,7 +7,7 @@ namespace CKFHardMode;
 // return separate through triangulation, including returns with no warning.
 internal sealed class ConeGrid
 {
-    internal enum Zone { Clear, Half, Full, Edge }
+    internal enum Zone { Clear, Half, Full, Edge, InnerEdge }
     internal readonly record struct Point(float X, float Y, float Z)
     {
         internal static Point Mid(Point a, Point b) =>
@@ -56,7 +56,7 @@ internal sealed class ConeGrid
     private readonly HashSet<(int, int)> perimeter = new();
     internal readonly List<Point> Sites = new();
     internal readonly List<Face> Faces = new();
-    internal readonly List<Sample> Vertices = new();
+    internal List<Sample> Vertices { get; private set; } = new();
     internal readonly List<int> Triangles = new();
     internal int Surfaces { get; private set; }
     internal float Pitch { get; }
@@ -275,7 +275,7 @@ internal sealed class ConeGrid
     {
         var v = new Sample(p, zone);
         if (indices.TryGetValue(v, out int i)) return i;
-        if (zone != Zone.Edge)
+        if (zone is Zone.Full or Zone.Half)
         {
             // Two fill colors need separate render vertices at one position.
             // Share their first index for edge cancellation and outline joins.
@@ -300,7 +300,6 @@ internal sealed class ConeGrid
         Triangles.Add(u);
         Triangles.Add(v);
         Triangles.Add(w);
-        if (zone == Zone.Edge) return;
         Edge(shared[u], shared[v]);
         Edge(shared[v], shared[w]);
         Edge(shared[w], shared[u]);
@@ -311,11 +310,22 @@ internal sealed class ConeGrid
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
 
-    internal void Outline()
+    internal void Outline(float ringWidth = 0)
     {
+        // For a scanner the filled faces only establish the perimeter. Keep
+        // their positions for tracing, but upload just the boundary strips.
+        var surface = Vertices;
+        var inside = ringWidth > 0 ? Zone.InnerEdge : Zone.Edge;
+        float insetScale = ringWidth > 0 ? 2 * ringWidth : .036f;
+        if (ringWidth > 0)
+        {
+            Vertices = new List<Sample>(perimeter.Count * 2);
+            indices.Clear();
+            Triangles.Clear();
+        }
         // Share inset corners. Independent rectangular strips leave notches
         // and overlapping bright tips wherever a contour turns.
-        var normals = new (float X, float Z, bool Used)[Vertices.Count];
+        var normals = new (float X, float Z, bool Used)[surface.Count];
         void Accumulate(int index, float x, float z)
         {
             normals[index].X += x;
@@ -324,15 +334,15 @@ internal sealed class ConeGrid
         }
         Point Inset(int index)
         {
-            var p = Vertices[index].Position;
+            var p = surface[index].Position;
             var n = normals[index];
-            float scale = .036f / MathF.Max(1, n.X * n.X + n.Z * n.Z);
+            float scale = insetScale / MathF.Max(1, n.X * n.X + n.Z * n.Z);
             return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
         }
         foreach (var (i, j) in perimeter)
         {
-            var a = Vertices[i].Position;
-            var b = Vertices[j].Position;
+            var a = surface[i].Position;
+            var b = surface[j].Position;
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float length = MathF.Sqrt(dx * dx + dz * dz);
             if (length < .00001f) continue;
@@ -340,7 +350,14 @@ internal sealed class ConeGrid
             Accumulate(j, dz / length, -dx / length);
         }
         foreach (var (i, j) in perimeter)
-            if (normals[i].Used && normals[j].Used)
-                Quad(Vertices[i].Position, Vertices[j].Position, Inset(j), Inset(i), Zone.Edge);
+        {
+            if (!normals[i].Used || !normals[j].Used) continue;
+            int a = Index(surface[i].Position, Zone.Edge);
+            int b = Index(surface[j].Position, Zone.Edge);
+            int c = Index(Inset(j), inside);
+            int d = Index(Inset(i), inside);
+            Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
+            Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
+        }
     }
 }

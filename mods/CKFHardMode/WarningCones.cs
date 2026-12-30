@@ -163,15 +163,18 @@ internal static partial class WarningCones
         var entity = order?.Entity;
         if (entity == null || entity.Pointer != player.Pointer) return null;
         owner = player.Pointer;
-        // Both sight colors describe the same space in either stance.
-        var mode = order.MoveMode == Constants.MovementMode.Crouch ? Constants.MovementMode.Walk : order.MoveMode;
         smoke = game.SmokeColliders;
         int obstacles = game.RayCastSightAttackMask.value | game.RayCastLayerMaskCover.value |
             game.RayCastMovementFloorAndWalls.value | game.RayCastSecurityCameraPlayerAndImpassibleMask.value |
             game.RayCastCharactersMask.value | game.RayCastBodiesMask.value;
-        var move = new Move(owner, room, mode, order.MovementIsVisible,
+        // The detector reads the mover's effects as well as the order flags.
+        // Keep those inputs in the cache key independently of merc identity.
+        var effect = entity.ActiveEffect;
+        var move = new Move(room, order.MovementIsVisible,
             order.MovementIgnoresOverwatch, game.RayCastMovementFloorOnly.value,
-            game.RayCastSightStealthMask.value, directPosture, obstacles, entity.IsUnitInvisible());
+            game.RayCastSightStealthMask.value, directPosture, obstacles, entity.IsUnitInvisible(),
+            (effect?.Invisible ?? 0) != 0, effect?.HasSpecialCode(Constants.EffectSpecialCode.BioMimic) == true,
+            effect?.HasSpecialCode(Constants.EffectSpecialCode.BioTheft) == true);
         int count = enemies.Count;
         for (int i = 0; i < count; i++)
         {
@@ -199,14 +202,15 @@ internal static partial class WarningCones
         return camera;
     }
 
-    private readonly record struct Move(IntPtr Player, IntPtr Room, Constants.MovementMode Mode,
-        bool Visible, bool IgnoreWatch, int FloorMask, int SightMask, bool DirectPosture,
-        int Obstacles, bool Invisible);
+    private readonly record struct Move(IntPtr Room, bool Visible, bool IgnoreWatch,
+        int FloorMask, int SightMask, bool DirectPosture, int Obstacles, bool Invisible,
+        bool InvisibleEffect, bool Disguise, bool BioTheft);
 
     private enum Kind { Sight, Overwatch, Camera, Motion }
     private readonly record struct View(Move Move, IntPtr Source, Kind Type,
         Point Origin, float YawRadians, float AngleDegrees, float Range, float Inner,
-        float ObserverHeight = 0, float SightDistance = 0, float ObserverAngle = 0, float DetectDistance = 0)
+        float ObserverHeight = 0, float SightDistance = 0, float ObserverAngle = 0, float DetectDistance = 0,
+        float RingWidth = 0)
     {
         internal bool Watch => Type == Kind.Overwatch;
     }
@@ -228,7 +232,7 @@ internal static partial class WarningCones
         var transform = cone.transform;
         var pos = transform.position;
         var forward = transform.forward;
-        var view = new View(move, enemy.Pointer, type,
+        var view = new View(move with { IgnoreWatch = watch && move.IgnoreWatch }, enemy.Pointer, type,
             new Point(pos.x, pos.y, pos.z), MathF.Atan2(forward.x, forward.z),
             cone.FieldOfView, cone.FieldOfViewDistance, MathF.Max(0, cone.shortRadius));
         IncludeFloor(floor, view, player, enemy, cone, null, default, show);
@@ -260,7 +264,7 @@ internal static partial class WarningCones
         FloorConeBase floor;
         Palette palette;
         Vector3 pos;
-        float heading = 0, angle = 360, inner = 0;
+        float heading = 0, angle = 360, inner = 0, ringWidth = 0;
         if (camera)
         {
             var sector = radar.floorConeCameraCheck;
@@ -282,17 +286,21 @@ internal static partial class WarningCones
             floor = scanner.circleProjection.floorBase;
             pos = device.GetDevicePosition();
             var colors = scanner.settings;
-            palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor,
-                colors.ActiveGradientInnerColor);
+            // Keep the bright edge exactly on the measured limit. The softer
+            // side extends inward so the visible range never grows.
+            ringWidth = Math.Clamp(scanner.circleProjection.thickness, .12f, .25f);
+            var inside = colors.ActiveGradientInnerColor;
+            var edge = colors.ActiveGradientOuterColor;
+            if (edge.r + edge.g + edge.b < .05f) edge = inside;
+            palette = new Palette(new Color(inside.r, inside.g, inside.b, .30f), default,
+                new Color(edge.r, edge.g, edge.b, 1f));
         }
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
         if (!show && (!CanWarm(device.Pointer, kind) || previews.ContainsKey(floor.Pointer))) return;
-        // Motion scanners enter PrepareDetectorList for Run. Show that risk
-        // envelope even when the selected merc is walking or crouching.
-        var view = new View(move with { Mode = Constants.MovementMode.Run }, device.Pointer,
+        var view = new View(move with { IgnoreWatch = false }, device.Pointer,
             kind, new Point(pos.x, pos.y, pos.z),
-            heading, angle, device.GetSightDistance(), inner);
+            heading, angle, device.GetSightDistance(), inner, RingWidth: ringWidth);
         IncludeFloor(floor, view, player, null, null, device, palette, show);
     }
 
@@ -346,7 +354,7 @@ internal static partial class WarningCones
             int steps = 0;
             if (warming.Pending) warming.Advance(end, ref steps);
             if (warming.Pending) return;
-            if (warming.Park(view.Move.Player, view.Move.Room, true))
+            if (warming.Park(request.Player.Pointer, view.Move.Room, true))
             {
                 warming.Background = false;
                 previews.Add(request.Floor.Pointer, warming);
@@ -374,6 +382,7 @@ internal static partial class WarningCones
         private long playerId;
         private Action clearPath, clearWarnings;
         private View view;
+        private IntPtr selectedPlayer;
         private long retryAt;
         private readonly Surroundings scene = new();
         private bool parked, precomputed;
@@ -422,7 +431,7 @@ internal static partial class WarningCones
             // An incomplete physics query cannot establish continuity across
             // turns. A verified mesh can stay with its projector in this room.
             if ((!scene.Known || room == IntPtr.Zero) &&
-                (owner == IntPtr.Zero || owner != view.Move.Player)) return false;
+                (owner == IntPtr.Zero || owner != selectedPlayer)) return false;
             if (!parked) Restore(keepMesh: true);
             parked = true;
             if (sweep != null) CancelSweep();
@@ -477,7 +486,9 @@ internal static partial class WarningCones
             cone = sector;
             device = security;
             palette = colors;
-            bool returning = parked;
+            bool switched = selectedPlayer != player.Pointer;
+            selectedPlayer = player.Pointer;
+            bool returning = parked || switched;
             parked = false;
             if (enemy && Misaligned(ref next, enemy))
             {
@@ -492,6 +503,7 @@ internal static partial class WarningCones
             // Compare with the sweep's original pose so movement cannot accumulate.
             if (next.Move == view.Move && next.Source == view.Source && next.Type == view.Type &&
                 next.AngleDegrees == view.AngleDegrees && next.Range == view.Range && next.Inner == view.Inner &&
+                next.RingWidth == view.RingWidth &&
                 next.SightDistance == view.SightDistance && next.ObserverAngle == view.ObserverAngle &&
                 next.DetectDistance == view.DetectDistance && MathF.Abs(next.ObserverHeight - view.ObserverHeight) < .005f &&
                 MathF.Abs(next.Origin.X - view.Origin.X) < .005f &&
@@ -499,7 +511,9 @@ internal static partial class WarningCones
                 MathF.Abs(next.Origin.Z - view.Origin.Z) < .005f &&
                 MathF.Abs(MathF.IEEERemainder(next.YawRadians - view.YawRadians, 2 * MathF.PI)) < .0005f)
                 next = view;
-            if (next == view)
+            // Completed meshes can cross a delay. An unfinished detector
+            // still holds its original entity and must never change owners.
+            if (next == view && (!switched || (ready && scene.Known && sweep == null)))
             {
                 if (sweep != null) return;
                 if (ready && scene.Known)
@@ -522,7 +536,7 @@ internal static partial class WarningCones
             {
                 // A continuously rotating emitter would otherwise restart on
                 // every frame, starving every hidden cone later in the list.
-                if (Background && sweep != null)
+                if (Background && sweep != null && !switched)
                 {
                     CancelSweep();
                     return;
@@ -559,7 +573,9 @@ internal static partial class WarningCones
         {
             var order = new MoverOrder
             {
-                Entity = player, MoveMode = view.Move.Mode,
+                // Both sight colors use the standing preview. For devices
+                // preserve the running envelope regardless of selected stance.
+                Entity = player, MoveMode = device == null ? Constants.MovementMode.Walk : Constants.MovementMode.Run,
                 MovementIsVisible = view.Move.Visible, MovementIsAudible = false,
                 MovementIgnoresOverwatch = view.Move.IgnoreWatch
             };
@@ -825,7 +841,12 @@ internal static partial class WarningCones
                 Retain(grid.Surfaces == 0 ? "no connected floor" : "no replacement fill");
                 yield break;
             }
-            grid.Outline();
+            grid.Outline(view.RingWidth);
+            if (grid.Triangles.Count == 0)
+            {
+                Retain("no boundary");
+                yield break;
+            }
             if (!Stable(player)) yield break;
             grid.Checks.Capture(grid);
             Upload(grid);
@@ -905,8 +926,9 @@ internal static partial class WarningCones
             for (int i = 0; i < vertices.Length; i++)
             {
                 var (p, zone) = grid.Vertices[i];
-                vertices[i] = new Vector3(p.X, p.Y + (zone == Zone.Edge ? .065f : .06f), p.Z);
+                vertices[i] = new Vector3(p.X, p.Y + (zone is Zone.Edge or Zone.InnerEdge ? .065f : .06f), p.Z);
                 if (zone == Zone.Edge) colors[i] = edge;
+                else if (zone == Zone.InnerEdge) colors[i] = full;
                 else if (device == null) colors[i] = zone == Zone.Half ? half : full;
                 else
                 {
