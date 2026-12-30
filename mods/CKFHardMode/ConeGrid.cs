@@ -80,6 +80,7 @@ internal sealed class ConeGrid
 
     private readonly int refinementSteps;
     private readonly float boundaryTolerance;
+    private readonly int rimStart;
 
     internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0,
         bool scanner = false)
@@ -105,6 +106,7 @@ internal sealed class ConeGrid
             int steps = radius == 0 ? 0 : Math.Max(circle ? 8 : 2, (int)MathF.Ceiling(radius * arc / Pitch));
             if (inner > 0) steps = Math.Max(steps, (int)MathF.Ceiling(angleDegrees / 10));
             int current = Sites.Count;
+            if (r == rings) rimStart = current;
             for (int i = 0; i <= steps && !(circle && steps > 0 && i == steps); ++i)
             {
                 float a = yawRadians +
@@ -152,16 +154,22 @@ internal sealed class ConeGrid
         {
             var p = column[i++];
             if (!float.IsFinite(p.Y)) continue;
+            // Don't let scenery shift the start of a walkable layer.
+            if (p.ProjectionOnly)
+            {
+                int j = i;
+                while (j < column.Count && column[j].ProjectionOnly) ++j;
+                if (j < column.Count && p.Y - column[j].Y < LayerSeparation) continue;
+            }
             var sample = classify(p);
             float previous = p.Y;
             while (i < column.Count && p.Y - column[i].Y < LayerSeparation)
             {
                 var lower = column[i++];
-                if (lower.ProjectionOnly) continue;
-                if (!sample.Position.ProjectionOnly && (sample.Warning != Zone.Clear || lower.Y == previous)) continue;
+                if (lower.ProjectionOnly || sample.Warning != Zone.Clear || lower.Y == previous) continue;
                 previous = lower.Y;
                 var candidate = classify(lower);
-                if (sample.Position.ProjectionOnly || candidate.Warning != Zone.Clear) sample = candidate;
+                if (candidate.Warning != Zone.Clear) sample = candidate;
             }
             Add(index, sample);
         }
@@ -451,40 +459,100 @@ internal sealed class ConeGrid
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
 
-    // The scanner uploads only the perimeter. A blocked patch may extend a
-    // warning through scenery, but cannot create a ring on its own (e.g.
-    // another storey or an isolated prop in a blind area). Use the actual
-    // joined faces so these connections follow the same stairs and cliffs.
-    internal int RemoveUnconfirmedRings()
+    // Clip scanners to the movement surface by default. Bridge an entire
+    // small prop only if its walkable neighbors all warn on this same floor.
+    // Never grow the next bridge from a previously interpolated warning.
+    internal int BridgeScannerGaps()
     {
-        var parent = new int[Vertices.Count];
-        for (int i = 0; i < parent.Length; ++i) parent[i] = i;
-        int Root(int i)
-        {
-            while (parent[i] != i)
+        List<int>[] neighbors = null;
+        for (int i = 0; i < floors.Count; ++i)
+            if (floors[i] != null && floors[i].Exists(s => s.Position.ProjectionOnly))
             {
-                parent[i] = parent[parent[i]];
-                i = parent[i];
+                neighbors ??= new List<int>[floors.Count];
+                neighbors[i] = new(6);
             }
-            return i;
-        }
-        for (int i = 0; i < Triangles.Count; i += 3)
+        if (neighbors == null) return 0;
+        void Link(int i, int j)
         {
-            int root = Root(Triangles[i]);
-            parent[Root(Triangles[i + 1])] = root;
-            parent[Root(Triangles[i + 2])] = root;
+            // Interior edges occur in both directions. The outer ring
+            // occurs only once, including its wraparound edge.
+            neighbors[i]?.Add(j);
+            if (i >= rimStart && j >= rimStart) neighbors[j]?.Add(i);
         }
-        var confirmed = new bool[parent.Length];
-        void Confirm(Sample sample)
+        foreach (var (a, b, c) in Faces)
         {
-            if (sample.Warning == Zone.Full && !sample.Position.ProjectionOnly &&
-                indices.TryGetValue(sample, out int index)) confirmed[Root(index)] = true;
+            Link(a, b); Link(b, c); Link(c, a);
         }
-        foreach (var column in floors)
-            if (column != null)
-                foreach (var hit in column) Confirm(hit);
-        foreach (var end in Checks.Ends) Confirm(end);
-        return perimeter.RemoveWhere(edge => !confirmed[Root(edge.Item1)]);
+
+        const float maxRise = .12f;
+        float radius = Distance(Sites[0], Sites[rimStart]);
+        float maxSpan = MathF.Min(4.1f, .45f * radius);
+        float maxDepth = MathF.Min(2.5f, .30f * radius);
+        static float Distance(Point a, Point b)
+        {
+            float x = a.X - b.X, z = a.Z - b.Z;
+            return MathF.Sqrt(x * x + z * z);
+        }
+        var seen = new HashSet<Point>();
+        var bridge = new HashSet<Point>();
+        var patch = new List<(int Site, Point P)>();
+        var border = new HashSet<Point>();
+        int filled = 0;
+        for (int site = 0; site < floors.Count; ++site)
+        {
+            if (neighbors[site] == null) continue;
+            foreach (var start in floors[site])
+            {
+                var first = start.Position;
+                if (!first.ProjectionOnly || !seen.Add(first)) continue;
+                patch.Clear();
+                border.Clear();
+                patch.Add((site, first));
+                bool eligible = true, onRim = false;
+                float depth = 0;
+                float low = first.Y, high = first.Y;
+                for (int k = 0; k < patch.Count; ++k)
+                {
+                    var (i, p) = patch[k];
+                    onRim |= i >= rimStart;
+                    depth = MathF.Max(depth, radius - Distance(Sites[0], p));
+                    // Reject long walls even when only one sample thick.
+                    for (int n = 0; eligible && n < k; ++n)
+                        if (Distance(p, patch[n].P) > maxSpan) eligible = false;
+                    foreach (int j in neighbors[i])
+                    {
+                        if (Nearest(floors[j], p) is not Sample hit) { eligible = false; continue; }
+                        var q = hit.Position;
+                        low = MathF.Min(low, q.Y);
+                        high = MathF.Max(high, q.Y);
+                        if (high - low > maxRise) eligible = false;
+                        if (q.ProjectionOnly)
+                        {
+                            if (seen.Add(q)) patch.Add((j, q));
+                        }
+                        else if (hit.Warning == Zone.Full) border.Add(q);
+                        else eligible = false;
+                    }
+                }
+                if (!eligible || border.Count < 3 || (onRim && depth > maxDepth)) continue;
+                foreach (var entry in patch) bridge.Add(entry.P);
+                ++filled;
+            }
+        }
+        for (int i = 0; i < neighbors.Length; ++i)
+        {
+            if (neighbors[i] == null) continue;
+            var column = floors[i];
+            for (int j = column.Count - 1; j >= 0; --j)
+            {
+                var p = column[j].Position;
+                if (!p.ProjectionOnly) continue;
+                if (bridge.Contains(p)) column[j] = new Sample(p, Zone.Full);
+                else column.RemoveAt(j);
+            }
+            if (column.Count == 0) floors[i] = null;
+        }
+        return filled;
     }
 
     // In X/Z the filled faces wind clockwise. Only a counterclockwise
@@ -694,6 +762,8 @@ internal sealed class ConeGrid
             if (floor == null) return target;
             for (int k = 0; k < 4; ++k)
             {
+                // Only the band at an approved bridge can lie on blocked floor.
+                target = target with { ProjectionOnly = origin.ProjectionOnly };
                 var hit = floor(target);
                 Checks.Terrain.Add((target, hit));
                 if (hit is Point p && Connected(origin, p)) return p;

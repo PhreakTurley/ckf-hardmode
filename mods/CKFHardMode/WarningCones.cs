@@ -841,9 +841,8 @@ internal static partial class WarningCones
 
         private Sample Classify(Point p)
         {
-            // Keep the outline continuous under cover. Only real movement
-            // checks count toward warningColumns or confirm a scanner ring.
-            if (p.ProjectionOnly) return new Sample(p, Zone.Full);
+            // Blocked floor is never evidence of a warning.
+            if (p.ProjectionOnly) return new Sample(p, Zone.Clear);
             tested++;
             var pos = new Vector3(p.X, p.Y, p.Z);
             if (!Warns(pos)) return new Sample(p, Zone.Clear);
@@ -904,9 +903,8 @@ internal static partial class WarningCones
 
         private sealed class FloorOverflow : Exception { }
 
-        // Follow the movement surface over stairs. If navigation snaps to
-        // the side of a barricade, continue on the physical floor beneath
-        // it without borrowing a detection result from that nearby point.
+        // Keep the physical floor as a possible gap when navigation
+        // snaps sideways. Never borrow the warning at the snapped point.
         private Point Surface(Point p)
         {
             if (view.Type != Kind.Motion) return p;
@@ -929,6 +927,7 @@ internal static partial class WarningCones
             for (int i = 0; i < count; ++i)
             {
                 var floor = Surface(p with { Y = hits[i].point.y });
+                if (floor.ProjectionOnly && !p.ProjectionOnly) continue;
                 float distance = MathF.Abs(floor.Y - p.Y);
                 if (distance > closest || (distance == closest && (device == null || floor.Y <= best.Value.Y))) continue;
                 closest = distance;
@@ -976,6 +975,12 @@ internal static partial class WarningCones
             {
                 Retain(warningColumns == 0 ? "no warning samples" : "isolated warning sample");
                 yield break;
+            }
+            if (view.Type == Kind.Motion)
+            {
+                int bridges = grid.BridgeScannerGaps();
+                Trace("scanner-gaps", $"bridged={bridges}");
+                yield return 0;
             }
             string mismatch = null;
             if (snapshot != null && mesh && snapshot.Matches(grid, out mismatch) && Colors() == uploadedColors)
@@ -1032,8 +1037,6 @@ internal static partial class WarningCones
             if (view.Type is Kind.Camera or Kind.Motion)
             {
                 int gaps = grid.FillStairGaps(out string details);
-                if (view.Type == Kind.Motion)
-                    details += $" unconnectedEdges={grid.RemoveUnconfirmedRings()}";
                 Trace("stair-gaps", $"filled={gaps} {details}");
                 yield return 0;
             }
