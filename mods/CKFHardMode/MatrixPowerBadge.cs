@@ -30,8 +30,11 @@ namespace CKFHardMode
 
         private static readonly Dictionary<IntPtr, PendingHost> pendingHosts = new();
         private static readonly Dictionary<(long Mission, long Host), long> layoutLevels = new();
+        private static TeamHistory teamHistory;
+        private static int? historyFrame;
         private static IntPtr campaignDb;
         private static bool warned;
+        private static bool warnedFallback;
 
         internal static void Init(Harmony harmony)
         {
@@ -55,6 +58,8 @@ namespace CKFHardMode
         {
             pendingHosts.Clear();
             layoutLevels.Clear();
+            teamHistory = null;
+            historyFrame = null;
             campaignDb = IntPtr.Zero;
         }
 
@@ -134,7 +139,8 @@ namespace CKFHardMode
                     else estimated = true;
                 }
 
-                if (estimated && Estimate(db, mission) is { } guess)
+                bool usedTeam = false;
+                if (estimated && Estimate(db, mission, out usedTeam) is { } guess)
                 {
                     minimum = Math.Min(minimum, guess.Min);
                     maximum = Math.Max(maximum, guess.Max);
@@ -159,6 +165,7 @@ namespace CKFHardMode
                 badge.SetText(estimated && display != "—" ? $"≈{display}" : display);
                 string description = display == "—"
                     ? "The Matrix layout Power Level is unavailable for this offer."
+                    : usedTeam ? "Estimated from this mission's levels, Team PL when the offer appeared, and current difficulty settings."
                     : estimated ? "Estimated layout Power Level using this offer's saved levels and current difficulty settings."
                     : "Layout Power Level used to generate the Matrix host.";
                 var hoverType = stock.lastHover?.model?.GetHoverType() ?? default;
@@ -212,17 +219,109 @@ namespace CKFHardMode
             return true;
         }
 
-        private static LevelRange? Estimate(GameDb db, GameMissionModel mission)
+        private readonly record struct TeamRange(float Min, float Max);
+
+        private sealed class TeamHistory
         {
+            private readonly Dictionary<long, double> awards = new();
+            private float current;
+            private long lastTurn;
+            private bool reconciled;
+
+            internal static TeamHistory Read(GameDb db)
+            {
+                float team = db.SumGameMissionScore();
+                if (!float.IsFinite(team) || team <= 0) return null;
+                var scores = db.ReadGameMissionScores();
+                if (scores == null || scores.Count == 0 || scores.Count != db.CountGameMissionScore())
+                    return null;
+
+                var table = SaveManager.In.Dac.DataDBI.ReadMissionPowerLevels();
+                var fractions = new Dictionary<(long Action, long Level), float>();
+                for (int i = 0; i < table.Count; i++)
+                {
+                    var row = table[i];
+                    fractions.Add((row.ActionClass, row.MissionPowerLevel), row.PowerLevelFraction);
+                }
+
+                var history = new TeamHistory { current = team };
+                double total = 0;
+                for (int i = 0; i < scores.Count; i++)
+                {
+                    var score = scores[i];
+                    long turn = score.GameTurn;
+                    history.lastTurn = Math.Max(history.lastTurn, turn);
+                    if (!fractions.TryGetValue((score.ActionClass, score.MissionPowerLevel), out float gain))
+                        continue;
+                    if (gain < 0 || !float.IsFinite(gain)) return null;
+                    history.awards[turn] = history.awards.GetValueOrDefault(turn) + gain;
+                    total += gain;
+                }
+                // The aggregate and individual cells arrive as floats. Allow one
+                // rounding step, but never reconstruct history from a different total.
+                history.reconciled = (float)total >= MathF.BitDecrement(team) && (float)total <= MathF.BitIncrement(team);
+                return history;
+            }
+
+            internal TeamRange? At(long created)
+            {
+                if (created > lastTurn) return new TeamRange(current, current);
+                if (!reconciled) return null;
+
+                // A score dated the same turn may have landed either side of the offer.
+                double before = 0;
+                foreach (var (turn, gain) in awards)
+                    if (turn < created) before += gain;
+                float through = created == lastTurn ? current : (float)(before + awards.GetValueOrDefault(created));
+                return through > 0 ? new TeamRange((float)before, through) : null;
+            }
+        }
+
+        private static TeamRange? TeamAtOffer(GameDb db, long turn)
+        {
+            if (turn <= 0) return null;
+            try
+            {
+                // The board binds several rows together. Read the score history once
+                // for that frame, and never carry it across a save load.
+                int frame = Time.frameCount;
+                if (historyFrame != frame)
+                {
+                    historyFrame = frame;
+                    teamHistory = null;
+                    teamHistory = TeamHistory.Read(db);
+                }
+                return teamHistory?.At(turn);
+            }
+            catch (Exception error)
+            {
+                WarnFallback(error);
+                return null;
+            }
+        }
+
+        private static void WarnFallback(Exception error)
+        {
+            if (warnedFallback) return;
+            warnedFallback = true;
+            Plugin.Log.LogWarning($"Matrix Power Level badge using mission levels only. {error}");
+        }
+
+        private static LevelRange? Estimate(GameDb db, GameMissionModel mission, out bool usedTeam)
+        {
+            usedTeam = false;
             var difficulty = db.ReadGameDifficulty();
             if (difficulty == null) return null;
             difficulty.Validate();
             return Estimate(mission.PowerLevelUnscaled, mission.GetMonsterPowerLevel(),
-                difficulty.BasePowerLevelOffset, difficulty.MatrixPowerLevelOffset, difficulty.PowerLevelScalar);
+                difficulty.BasePowerLevelOffset, difficulty.MatrixPowerLevelOffset, difficulty.PowerLevelScalar,
+                TeamAtOffer(db, mission.CreatedTurn), out usedTeam);
         }
 
-        private static LevelRange? Estimate(long unscaled, long combat, float combatOffset, float matrixOffset, float scalar)
+        private static LevelRange? Estimate(long unscaled, long combat, float combatOffset, float matrixOffset,
+            float scalar, TeamRange? team, out bool usedTeam)
         {
+            usedTeam = false;
             if (!float.IsFinite(matrixOffset) || !float.IsFinite(scalar) || scalar < 0)
                 return null;
 
@@ -235,6 +334,17 @@ namespace CKFHardMode
             if (first > last) return null;
             bool modified = PowerLevelCap.TryGetLimits(false, out long combatMin, out long combatMax);
             PowerLevelCap.TryGetLimits(true, out long matrixMin, out long matrixMax);
+            if (!modified)
+            {
+                // Enemy PL can exceed the mission ceiling. Check high offers
+                // against the active enemy ceiling, independently of Matrix PL.
+                combatMax = matrixMax = 10;
+                if (combat > 10)
+                {
+                    try { combatMax = Math.Max(10, SaveManager.In.Dac.DataDBI.ReadRule(82)?.Value ?? 10); }
+                    catch (Exception error) { WarnFallback(error); }
+                }
+            }
 
             long GroundAt(int bits) => Scale(BitConverter.Int32BitsToSingle(bits), combatOffset, scalar,
                 modified, combatMin, combatMax);
@@ -254,6 +364,20 @@ namespace CKFHardMode
             }
 
             if (unscaled <= 0 && !matchedCombat) return null;
+
+            // A changed difficulty or progression table can make today's scores
+            // incompatible with an old offer. Keep the mission estimate in that case.
+            if (team is { } range && (matchedCombat || combat <= 0))
+            {
+                int lower = Math.Max(first, BitConverter.SingleToInt32Bits(range.Min));
+                int upper = Math.Min(last, BitConverter.SingleToInt32Bits(range.Max));
+                if (lower <= upper)
+                {
+                    first = lower;
+                    last = upper;
+                    usedTeam = true;
+                }
+            }
 
             return new LevelRange(
                 Scale(BitConverter.Int32BitsToSingle(first), matrixOffset, scalar, modified, matrixMin, matrixMax),
@@ -283,7 +407,7 @@ namespace CKFHardMode
 
             float adjusted = team + offset;
             if (MathF.Abs(scalar - 1f) > 0.1f) adjusted *= scalar;
-            return (long)Math.Clamp(MathF.Round(adjusted), 1f, 10f);
+            return (long)Math.Clamp(MathF.Round(adjusted), 1f, (float)maximum);
         }
 
         private static void WarnOnce(Exception error)

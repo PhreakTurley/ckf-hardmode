@@ -665,7 +665,7 @@ None declared.
 
 **Matrix Power Level** · `Slices.MatrixPowerBadge` · `schema/matrixpowerbadge.schema.json`
 
-Show a separate Matrix Power Level badge on offers with Matrix hosts. Matrix-only offers show the Matrix badge alone. When the original generation value is unavailable, the badge estimates it from the offer and current difficulty.
+Show a separate Matrix Power Level badge on offers with Matrix hosts. Matrix-only offers show the Matrix badge alone. When the original level is unavailable, the badge checks the mission's saved levels against Team PL at the time of the offer and applies current difficulty settings. If the score history is missing or conflicts with the offer, the estimate uses the mission levels alone. A range means more than one level fits.
 
 ### Editor help
 
