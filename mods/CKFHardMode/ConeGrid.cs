@@ -16,11 +16,44 @@ internal sealed class ConeGrid
 
     internal readonly record struct Sample(Point Position, Zone Warning);
     internal readonly record struct Face(int A, int B, int C);
+    internal readonly record struct Probe(Func<Point, Point?> Floor, Func<Point, Sample> Classify);
+
+    // Recheck every base column, the floor searches and both sides of each
+    // refined transition before skipping triangulation and upload.
+    internal sealed class Snapshot
+    {
+        private readonly List<(int Site, Sample Hit)> samples = new();
+        internal readonly List<(Point Query, Point? Floor)> Terrain = new();
+        internal readonly List<Sample> Ends = new();
+        internal readonly List<(Point Query, Sample? Result)> Boundaries = new();
+
+        internal void Capture(ConeGrid grid)
+        {
+            for (int i = 0; i < grid.floors.Count; ++i)
+                if (grid.floors[i] is { } hits)
+                    foreach (var hit in hits) samples.Add((i, hit));
+        }
+
+        internal bool Matches(ConeGrid grid)
+        {
+            int n = 0;
+            for (int i = 0; i < grid.floors.Count; ++i)
+            {
+                if (grid.floors[i] is not { } hits) continue;
+                foreach (var hit in hits)
+                    if (n >= samples.Count || samples[n++] != (i, hit)) return false;
+            }
+            return n == samples.Count;
+        }
+    }
+
+    internal readonly Snapshot Checks = new();
     private readonly List<List<Sample>> floors = new();
     private readonly Dictionary<(Point, Point), Point> crossings = new();
     private readonly Dictionary<(Point, int), Sample> limits = new();
     private readonly Dictionary<Sample, int> indices = new();
-    private readonly HashSet<(Point, Point)> perimeter = new();
+    private readonly List<int> shared = new();
+    private readonly HashSet<(int, int)> perimeter = new();
     internal readonly List<Point> Sites = new();
     internal readonly List<Face> Faces = new();
     internal readonly List<Sample> Vertices = new();
@@ -103,8 +136,24 @@ internal sealed class ConeGrid
         return best;
     }
 
-    internal void Join(Face f, Func<Point, Sample?> probe)
+    internal void Join(Face f, Probe probe)
     {
+        // Flat layers with matching heights have an exact nearest neighbor.
+        // Preserve the general search for slopes, ledges and reordered hits.
+        var a = floors[f.A];
+        var b = floors[f.B];
+        var c = floors[f.C];
+        if (a != null && a.Count == b?.Count && a.Count == c?.Count)
+        {
+            int count = a.Count, i = 0;
+            while (i < count && a[i].Position.Y == b[i].Position.Y &&
+                a[i].Position.Y == c[i].Position.Y) ++i;
+            if (i == count)
+            {
+                for (i = 0; i < count; ++i) Fill(a[i], b[i], c[i], probe);
+                return;
+            }
+        }
         // Start each floor from its first available corner, preserving winding.
         // A missing corner clips this face, not its entire row of triangles.
         JoinFrom(f.A, f.B, f.C, 0, probe);
@@ -112,7 +161,7 @@ internal sealed class ConeGrid
         JoinFrom(f.C, f.A, f.B, 2, probe);
     }
 
-    private void JoinFrom(int ia, int ib, int ic, int earlier, Func<Point, Sample?> probe)
+    private void JoinFrom(int ia, int ib, int ic, int earlier, Probe probe)
     {
         if (floors[ia] == null) return;
         foreach (var a in floors[ia])
@@ -133,7 +182,7 @@ internal sealed class ConeGrid
         }
     }
 
-    private void ClipPair(Sample a, Sample b, int missing, Func<Point, Sample?> probe)
+    private void ClipPair(Sample a, Sample b, int missing, Probe probe)
     {
         var ca = Limit(a, missing, probe);
         var cb = Limit(b, missing, probe);
@@ -143,22 +192,27 @@ internal sealed class ConeGrid
 
     // Search from a known floor towards empty space. The last supported
     // position is shared by both adjacent faces, even at a vertical drop.
-    private Sample Limit(Sample start, int missing, Func<Point, Sample?> probe)
+    private Sample Limit(Sample start, int missing, Probe probe)
     {
         var key = (start.Position, missing);
         if (limits.TryGetValue(key, out var known)) return known;
-        var inside = start;
+        var inside = start.Position;
         var outside = Sites[missing];
         for (int i = 0; i < 7; ++i)
         {
-            var mid = Point.Mid(inside.Position, outside) with { Y = inside.Position.Y };
-            if (probe(mid) is Sample hit && Connected(start.Position, hit.Position)) inside = hit;
+            var mid = Point.Mid(inside, outside) with { Y = inside.Y };
+            var floor = probe.Floor(mid);
+            Checks.Terrain.Add((mid, floor));
+            if (floor is Point hit && Connected(start.Position, hit)) inside = hit;
             else outside = mid;
         }
-        return limits[key] = inside;
+        if (inside == start.Position) return limits[key] = start;
+        var end = probe.Classify(inside);
+        Checks.Ends.Add(end);
+        return limits[key] = end;
     }
 
-    private void Fill(Sample a, Sample b, Sample c, Func<Point, Sample?> probe)
+    private void Fill(Sample a, Sample b, Sample c, Probe probe)
     {
         if (a.Position == b.Position || a.Position == c.Position || b.Position == c.Position) return;
         ++Surfaces;
@@ -189,22 +243,31 @@ internal sealed class ConeGrid
         }
     }
 
-    private Point Boundary(Sample a, Sample b, Func<Point, Sample?> probe)
+    private Point Boundary(Sample a, Sample b, Probe probe)
     {
         if (crossings.TryGetValue((b.Position, a.Position), out var known) ||
             crossings.TryGetValue((a.Position, b.Position), out known)) return known;
         var key = (a.Position, b.Position);
+        Point? left = null, right = null;
         for (int i = 0; i < 7; ++i)
         {
             // Once the interval is narrower than the outline, a further
             // bisection buys less than half a stroke. Keep wall tracing exact.
             float dx = a.Position.X - b.Position.X, dz = a.Position.Z - b.Position.Z;
-            if (dx * dx + dz * dz <= .03f * .03f ||
-                probe(Point.Mid(a.Position, b.Position)) is not Sample mid) break;
-            if (mid.Warning == a.Warning) a = mid;
-            else if (mid.Warning == b.Warning) b = mid;
-            else break;
+            if (dx * dx + dz * dz <= .03f * .03f) break;
+            var query = Point.Mid(a.Position, b.Position);
+            Sample? hit = probe.Floor(query) is Point p ? probe.Classify(p) : null;
+            if (hit is Sample mid && mid.Warning == a.Warning) { a = mid; left = query; }
+            else if (hit is Sample other && other.Warning == b.Warning) { b = other; right = query; }
+            else
+            {
+                // A gap or a third color also determines where the search stops.
+                Checks.Boundaries.Add((query, hit));
+                break;
+            }
         }
+        if (left.HasValue) Checks.Boundaries.Add((left.Value, a));
+        if (right.HasValue) Checks.Boundaries.Add((right.Value, b));
         return crossings[key] = Point.Mid(a.Position, b.Position);
     }
 
@@ -212,6 +275,13 @@ internal sealed class ConeGrid
     {
         var v = new Sample(p, zone);
         if (indices.TryGetValue(v, out int i)) return i;
+        if (zone != Zone.Edge)
+        {
+            // Two fill colors need separate render vertices at one position.
+            // Share their first index for edge cancellation and outline joins.
+            var other = zone == Zone.Half ? Zone.Full : Zone.Half;
+            shared.Add(indices.TryGetValue(new Sample(p, other), out int twin) ? twin : Vertices.Count);
+        }
         indices.Add(v, Vertices.Count);
         Vertices.Add(v);
         return Vertices.Count - 1;
@@ -231,14 +301,12 @@ internal sealed class ConeGrid
         Triangles.Add(v);
         Triangles.Add(w);
         if (zone == Zone.Edge) return;
-        // Color transitions duplicate render vertices. Cancel by position so
-        // the red and yellow faces share a single unoutlined boundary.
-        Edge(a, b);
-        Edge(b, c);
-        Edge(c, a);
+        Edge(shared[u], shared[v]);
+        Edge(shared[v], shared[w]);
+        Edge(shared[w], shared[u]);
     }
 
-    private void Edge(Point a, Point b)
+    private void Edge(int a, int b)
     {
         if (!perimeter.Remove((b, a))) perimeter.Add((a, b));
     }
@@ -247,28 +315,32 @@ internal sealed class ConeGrid
     {
         // Share inset corners. Independent rectangular strips leave notches
         // and overlapping bright tips wherever a contour turns.
-        var normals = new Dictionary<Point, (float X, float Z)>();
-        void Accumulate(Point index, float x, float z)
+        var normals = new (float X, float Z, bool Used)[Vertices.Count];
+        void Accumulate(int index, float x, float z)
         {
-            normals.TryGetValue(index, out var n);
-            normals[index] = (n.X + x, n.Z + z);
+            normals[index].X += x;
+            normals[index].Z += z;
+            normals[index].Used = true;
         }
-        Point Inset(Point p)
+        Point Inset(int index)
         {
-            var n = normals[p];
+            var p = Vertices[index].Position;
+            var n = normals[index];
             float scale = .036f / MathF.Max(1, n.X * n.X + n.Z * n.Z);
             return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
         }
-        foreach (var (a, b) in perimeter)
+        foreach (var (i, j) in perimeter)
         {
+            var a = Vertices[i].Position;
+            var b = Vertices[j].Position;
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float length = MathF.Sqrt(dx * dx + dz * dz);
             if (length < .00001f) continue;
-            Accumulate(a, dz / length, -dx / length);
-            Accumulate(b, dz / length, -dx / length);
+            Accumulate(i, dz / length, -dx / length);
+            Accumulate(j, dz / length, -dx / length);
         }
         foreach (var (i, j) in perimeter)
-            if (normals.ContainsKey(i) && normals.ContainsKey(j))
-                Quad(i, j, Inset(j), Inset(i), Zone.Edge);
+            if (normals[i].Used && normals[j].Used)
+                Quad(Vertices[i].Position, Vertices[j].Position, Inset(j), Inset(i), Zone.Edge);
     }
 }
