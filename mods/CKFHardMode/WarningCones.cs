@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using GameUnity::UnityEngine;
+using GameUnity::UnityEngine.AI;
 using GameUnity::UnityEngine.Rendering;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -196,7 +197,7 @@ internal static partial class WarningCones
                 var device = devices[i];
                 if (device == null) continue;
                 sources.Add(device.Pointer);
-                try { IncludeDevice(device, entity, move); }
+                try { IncludeDevice(device, entity, move, order); }
                 catch (Exception ex) { DeviceError(device.Pointer, ex); }
             }
         }
@@ -205,7 +206,7 @@ internal static partial class WarningCones
 
     private readonly record struct Move(IntPtr Room, bool Visible, bool IgnoreWatch,
         int FloorMask, int SightMask, bool DirectPosture, int Obstacles, bool Invisible,
-        bool InvisibleEffect, bool Disguise, bool BioTheft);
+        bool InvisibleEffect, bool Disguise, bool BioTheft, int Agent = 0, int Areas = 0);
 
     private enum Kind { Sight, Overwatch, Camera, Motion }
     private readonly record struct View(Move Move, IntPtr Source, Kind Type,
@@ -247,7 +248,7 @@ internal static partial class WarningCones
             Plugin.Log.LogWarning($"WarningCones could not read a security device. Keeping its original display. {error}");
     }
 
-    private static void IncludeDevice(ISecurityComponent device, ICombatEntity player, Move move)
+    private static void IncludeDevice(ISecurityComponent device, ICombatEntity player, Move move, MoverOrder order)
     {
         var type = device.DeviceType;
         if (type != SecurityDeviceType.Camera && type != SecurityDeviceType.MotionDetector) return;
@@ -287,12 +288,15 @@ internal static partial class WarningCones
             floor = scanner.circleProjection.floorBase;
             pos = device.GetDevicePosition();
             var colors = scanner.settings;
-            // Keep the bright edge exactly on the measured limit. The softer
-            // side extends inward so the visible range never grows.
-            ringWidth = Math.Clamp(scanner.circleProjection.thickness, .16f, .28f);
+            var filter = order.NavMeshFindPathFilter;
+            if (filter == null) return;
+            move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
+            if (move.Areas == 0) return;
+            // Mark the outside limit in red and fade towards the interior.
+            ringWidth = Math.Clamp(scanner.circleProjection.thickness * .5f, .08f, .12f);
             var inside = colors.ActiveGradientOuterColor;
-            palette = new Palette(new Color(inside.r, inside.g, inside.b, .30f),
-                new Color(1f, .075f, .035f, .98f), new Color(1f, .42f, .22f, 1f));
+            palette = new Palette(new Color(inside.r, inside.g, inside.b, .06f),
+                new Color(.92f, .045f, .08f, .48f), new Color(1f, .09f, .12f, .78f));
         }
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
@@ -756,20 +760,34 @@ internal static partial class WarningCones
 
         private sealed class FloorOverflow : Exception { }
 
+        // Use each physical floor as a separate height hint. The scanner
+        // follows the movement surface over the treads, but a nearby point
+        // beside a wall or on another storey cannot stand in for this column.
+        private Point? Surface(Point p)
+        {
+            if (view.Type != Kind.Motion) return p;
+            if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
+                .5f, view.Move.Agent, view.Move.Areas)) return null;
+            var q = hit.position;
+            float dx = q.x - p.X, dz = q.z - p.Z;
+            return dx * dx + dz * dz <= .002f * .002f ? p with { Y = q.y } : null;
+        }
+
         private Point? FindFloor(Point p)
         {
             int count = Floors(p, .65f);
             if (count == hits.Length) throw new FloorOverflow();
-            float closest = float.PositiveInfinity, y = 0;
+            float closest = float.PositiveInfinity;
+            Point? best = null;
             for (int i = 0; i < count; ++i)
             {
-                float h = hits[i].point.y;
-                float distance = MathF.Abs(h - p.Y);
+                if (Surface(p with { Y = hits[i].point.y }) is not Point floor) continue;
+                float distance = MathF.Abs(floor.Y - p.Y);
                 if (distance >= closest) continue;
                 closest = distance;
-                y = h;
+                best = floor;
             }
-            return closest <= .65f ? p with { Y = y } : null;
+            return closest <= .65f ? best : null;
         }
 
         private IEnumerable<int> Build(ICombatEntity player)
@@ -792,7 +810,7 @@ internal static partial class WarningCones
                 int before = positives;
                 for (int j = 0; j < count; ++j)
                 {
-                    var p = site with { Y = hits[j].point.y };
+                    if (Surface(site with { Y = hits[j].point.y }) is not Point p) continue;
                     if (grid.Accept(i, p)) grid.Add(i, Classify(p));
                 }
                 if (positives > before) ++warningColumns;
@@ -854,7 +872,7 @@ internal static partial class WarningCones
                 Retain(grid.Surfaces == 0 ? "no connected floor" : "no replacement fill");
                 yield break;
             }
-            grid.Outline(view.RingWidth);
+            foreach (var step in grid.Outline(view.RingWidth, FindFloor)) yield return step;
             if (grid.Triangles.Count == 0)
             {
                 Retain("no boundary");

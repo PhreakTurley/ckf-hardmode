@@ -321,6 +321,11 @@ internal sealed class ConeGrid
 
     internal void Outline(float ringWidth = 0)
     {
+        foreach (var _ in Outline(ringWidth, null)) { }
+    }
+
+    internal IEnumerable<int> Outline(float ringWidth, Func<Point, Point?> floor)
+    {
         // For a scanner the filled faces only establish the perimeter. Keep
         // their positions for tracing, but upload just the boundary strips.
         var surface = Vertices;
@@ -362,6 +367,30 @@ internal sealed class ConeGrid
             Triangles.Add(a); Triangles.Add(b); Triangles.Add(c);
             Triangles.Add(a); Triangles.Add(c); Triangles.Add(d);
         }
+        // Project both sides of the fade onto the same slope as the edge.
+        // Shorten a strip at a tight corner instead of projecting it across
+        // the next wall. Adjacent strips share the projected vertices.
+        var corners = ringWidth > 0 ? new Dictionary<int, (int Rim, int Inner)>(perimeter.Count) : null;
+        Point Fit(Point origin, Point target)
+        {
+            if (floor == null) return target;
+            for (int k = 0; k < 4; ++k)
+            {
+                var hit = floor(target);
+                Checks.Terrain.Add((target, hit));
+                if (hit is Point p && Connected(origin, p)) return p;
+                target = Point.Mid(origin, target);
+            }
+            return origin;
+        }
+        (int Rim, int Inner) Corner(int index)
+        {
+            if (corners.TryGetValue(index, out var pair)) return pair;
+            var p = surface[index].Position;
+            var inner = Fit(p, Inset(index, 1));
+            var rim = Fit(p, new Point(p.X + .6f * (inner.X - p.X), p.Y, p.Z + .6f * (inner.Z - p.Z)));
+            return corners[index] = (Index(rim, Zone.Rim), Index(inner, Zone.InnerEdge));
+        }
         foreach (var (i, j) in perimeter)
         {
             if (!normals[i].Used || !normals[j].Used) continue;
@@ -369,10 +398,11 @@ internal sealed class ConeGrid
             int b = Index(surface[j].Position, Zone.Edge);
             if (ringWidth > 0)
             {
-                int left = Index(Inset(i, .6f), Zone.Rim);
-                int right = Index(Inset(j, .6f), Zone.Rim);
-                Strip(a, b, right, left);
-                Strip(left, right, Index(Inset(j, 1), Zone.InnerEdge), Index(Inset(i, 1), Zone.InnerEdge));
+                var left = Corner(i);
+                var right = Corner(j);
+                Strip(a, b, right.Rim, left.Rim);
+                Strip(left.Rim, right.Rim, right.Inner, left.Inner);
+                yield return 0;
             }
             else Strip(a, b, Index(Inset(j, 1), Zone.Edge), Index(Inset(i, 1), Zone.Edge));
         }
