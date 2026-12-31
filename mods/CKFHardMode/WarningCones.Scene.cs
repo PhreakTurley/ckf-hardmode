@@ -129,20 +129,21 @@ internal static partial class WarningCones
                 var origin = view.Origin;
                 float half = view.AngleDegrees * (MathF.PI / 360);
                 float sin = MathF.Sin(view.YawRadians), cos = MathF.Cos(view.YawRadians);
-                float width = half >= MathF.PI / 2 ? view.Range : view.Range * MathF.Sin(half);
-                float back = MathF.Min(0, view.Range * MathF.Cos(half));
-                float mid = (view.Range + back) / 2;
-                // Include the apex even for cones with a blank inner arc.
-                // A blocker there can still obscure everything beyond it.
-                var center = new Vector3(origin.X + mid * sin, origin.Y, origin.Z + mid * cos);
-                var size = new Vector3(width + .1f, view.Range + 2, view.Range - mid + .1f);
-                var rotation = new Quaternion(0, MathF.Sin(view.YawRadians / 2), 0, MathF.Cos(view.YawRadians / 2));
+                float leftX = MathF.Cos(view.YawRadians - half), leftZ = -MathF.Sin(view.YawRadians - half);
+                float rightX = -MathF.Cos(view.YawRadians + half), rightZ = MathF.Sin(view.YawRadians + half);
+                // Test the collider itself against the horizontal range, including
+                // the apex. A long rotated preview can miss the entire circle
+                // even when its world bounds overlap it. Span every floor in
+                // the sweep so the rim doesn't shrink on other elevations.
+                float height = view.Range + 2;
+                var bottom = new Vector3(origin.X, origin.Y - height, origin.Z);
+                var top = new Vector3(origin.X, origin.Y + height, origin.Z);
                 int mask = ((view.Move.Obstacles | view.Move.SightMask) & ~characterMask) | view.Move.FloorMask;
                 buffer ??= new Il2CppReferenceArray<Collider>(128);
                 int count;
                 while (true)
                 {
-                    count = Physics.OverlapBoxNonAlloc(center, size, buffer, rotation, mask, QueryTriggerInteraction.Collide);
+                    count = Physics.OverlapCapsuleNonAlloc(bottom, top, view.Range, buffer, mask, QueryTriggerInteraction.Collide);
                     if (count < buffer.Length) break;
                     if (buffer.Length >= 4096) { failure = $"overlap buffer full count={count}"; return false; }
                     buffer = new Il2CppReferenceArray<Collider>(buffer.Length * 2);
@@ -187,18 +188,26 @@ internal static partial class WarningCones
                 void Record(Collider collider, long? owner, bool screen, bool ownScreen = false)
                 {
                     var bounds = collider.bounds;
-                    var p = bounds.center;
-                    var e = bounds.extents;
-                    if (MathF.Abs(p.y - origin.Y) > view.Range + 2 + e.y) return;
+                    // Both values are already in the returned struct. Avoid two
+                    // more interop calls per candidate, including those behind us.
+                    var p = bounds.m_Center;
+                    var e = bounds.m_Extents;
+                    if (MathF.Abs(p.y - origin.Y) > height + e.y) return;
                     float x = p.x - origin.X, z = p.z - origin.Z;
-                    float radius = MathF.Sqrt(e.x * e.x + e.z * e.z) + .1f;
-                    float distance = MathF.Sqrt(x * x + z * z);
-                    if (distance > view.Range + radius) return;
-                    // Use a conservative disk for the horizontal bounds so a
-                    // wall crossing an edge counts even if its center is outside.
-                    if (distance > radius && view.AngleDegrees < 360 &&
-                        MathF.Abs(MathF.Atan2(x * cos - z * sin, x * sin + z * cos)) >
-                        half + MathF.Asin(radius / distance)) return;
+                    // Smoke can arrive outside the physics mask. Check the
+                    // closest point of its bounds, including off-center overlaps.
+                    float dx = MathF.Max(0, MathF.Abs(x) - e.x);
+                    float dz = MathF.Max(0, MathF.Abs(z) - e.z);
+                    if (dx * dx + dz * dz > view.Range * view.Range) return;
+                    if (view.AngleDegrees < 360)
+                    {
+                        // Project the bounds onto the two inward side normals.
+                        // Sectors wider than a half turn are the union of the two half planes.
+                        bool left = x * leftX + z * leftZ + e.x * MathF.Abs(leftX) + e.z * MathF.Abs(leftZ) >= 0;
+                        bool right = x * rightX + z * rightZ + e.x * MathF.Abs(rightX) + e.z * MathF.Abs(rightZ) >= 0;
+                        bool overlaps = view.AngleDegrees <= 180 ? left && right : left || right;
+                        if (!overlaps) return;
+                    }
                     var q = collider.transform.rotation;
                     result[collider.Pointer] = new Shape(new Point(p.x, p.y, p.z), new Point(e.x, e.y, e.z),
                         collider.gameObject.layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen, ownScreen);
