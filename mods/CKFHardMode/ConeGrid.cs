@@ -27,12 +27,14 @@ internal sealed class ConeGrid
     internal sealed class Snapshot
     {
         private readonly List<(int Site, Sample Hit)> samples = new();
+        private HashSet<int> stairs;
         internal readonly List<(Point Query, Point? Floor)> Terrain = new();
         internal readonly List<Sample> Ends = new();
         internal readonly List<(Point Query, Sample? Result)> Boundaries = new();
 
         internal void Capture(ConeGrid grid)
         {
+            stairs = grid.stairSites;
             for (int i = 0; i < grid.floors.Count; ++i)
                 if (grid.floors[i] is { } hits)
                     foreach (var hit in hits) samples.Add((i, hit));
@@ -41,6 +43,12 @@ internal sealed class ConeGrid
         internal bool Matches(ConeGrid grid, out string reason)
         {
             reason = null;
+            if (stairs == null ? grid.stairSites != null :
+                grid.stairSites == null || !stairs.SetEquals(grid.stairSites))
+            {
+                reason = "stair footprint changed";
+                return false;
+            }
             int n = 0;
             for (int i = 0; i < grid.floors.Count; ++i)
             {
@@ -68,6 +76,7 @@ internal sealed class ConeGrid
     private readonly HashSet<(int, int)> coveredSeams = new();
     private readonly HashSet<Point> clippedEnds = new();
     private readonly Dictionary<(int, int), bool> stairLinks = new();
+    private HashSet<int> stairSites;
     private int confirmedLinks;
     private bool deviceLayers;
     private const float LayerSeparation = .45f;
@@ -142,6 +151,19 @@ internal sealed class ConeGrid
     }
 
     internal void Add(int index, Sample hit) => (floors[index] ??= new()).Add(hit);
+
+    // Unit cones ordinarily use independent floor samples. Where a stair
+    // overlaps the slab, give its treads the same midpoint checks as cameras.
+    internal void MarkStair(int index)
+    {
+        (stairSites ??= new()).Add(index);
+        var column = floors[index];
+        if (!deviceLayers && column?.Count > 1)
+            column.Sort((a, b) => b.Position.Y.CompareTo(a.Position.Y));
+    }
+
+    private bool CheckStairs(int a, int b) => deviceLayers ||
+        (stairSites != null && (stairSites.Contains(a) || stairSites.Contains(b)));
 
     // A device can cover both the staircase and the slab under it. Physics
     // returns the hits in arbitrary order. Resolve close returns from the
@@ -226,7 +248,7 @@ internal sealed class ConeGrid
     private Sample? Neighbor(int from, int to, Point p, Probe probe)
     {
         var hit = Nearest(floors[to], p);
-        if (!deviceLayers || floors[to] == null) return hit;
+        if (floors[to] == null || !CheckStairs(from, to)) return hit;
         var a = floors[from];
         var b = floors[to];
         if (hit.HasValue && a.Count > 1 && Nearest(a, hit.Value.Position)?.Position != p) hit = null;
@@ -312,7 +334,7 @@ internal sealed class ConeGrid
             if (left is Sample b && right is Sample c)
             {
                 if (Connected(b.Position, c.Position) ||
-                    (deviceLayers && b == floors[ib][0] && c == floors[ic][0] && StairLink(ib, ic, probe)))
+                    (CheckStairs(ib, ic) && b == floors[ib][0] && c == floors[ic][0] && StairLink(ib, ic, probe)))
                 {
                     Fill(a, b, c, probe);
                     // A fully warned top face can be split into several

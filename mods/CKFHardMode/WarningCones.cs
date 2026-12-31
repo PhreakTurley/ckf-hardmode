@@ -207,6 +207,9 @@ internal static partial class WarningCones
             game.RayCastSightStealthMask.value, directPosture, obstacles, entity.IsUnitInvisible(),
             (effect?.Invisible ?? 0) != 0, effect?.HasSpecialCode(Constants.EffectSpecialCode.BioMimic) == true,
             effect?.HasSpecialCode(Constants.EffectSpecialCode.BioTheft) == true);
+        var filter = order.NavMeshFindPathFilter;
+        if (filter != null)
+            move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
         CollectSources(game, enemies, entity, move, order);
         return camera;
     }
@@ -325,13 +328,7 @@ internal static partial class WarningCones
             floor = scanner.circleProjection.floorBase;
             pos = device.GetDevicePosition();
             var colors = scanner.settings;
-            if (order != null)
-            {
-                var filter = order.NavMeshFindPathFilter;
-                if (filter == null) return;
-                move = move with { Agent = filter.agentTypeID, Areas = filter.areaMask };
-                if (move.Areas == 0) return;
-            }
+            if (order != null && move.Areas == 0) return;
             // Use the scanner's active gradient. A literal vertex color on
             // this shader needs less opacity than the projected ring.
             ringWidth = Math.Clamp(scanner.circleProjection.thickness * .5f, .08f, .12f);
@@ -477,7 +474,11 @@ internal static partial class WarningCones
         internal (bool Refresh, long QueuedAt) Priority => (ready, queuedAt);
         private int tested, positives, columns;
         private AIController source;
-        private readonly Il2CppStructArray<RaycastHit> hits = new(32);
+        private const int FloorCapacity = 32;
+        private readonly Il2CppStructArray<RaycastHit> hits = new(FloorCapacity);
+        private readonly float[] heights = new float[FloorCapacity];
+        private readonly Dictionary<IntPtr, bool> stairColliders = new();
+        private int stairColumns, underStairs;
 
         internal Preview(FloorConeBase floor) => this.floor = floor;
         internal bool For(FloorConeBase projector) => floor.Pointer == projector.Pointer;
@@ -719,6 +720,8 @@ internal static partial class WarningCones
         private void ResetCounts()
         {
             precomputed = false;
+            stairColliders.Clear();
+            stairColumns = underStairs = 0;
             tested = positives = columns = detectorCalls = postureCalls = floorCalls = 0;
             verifiedFull = verifiedHalf = false;
             workTicks = 0;
@@ -901,13 +904,70 @@ internal static partial class WarningCones
             return low;
         }
 
-        // Query floor geometry at the exact X/Z, including the clearance strip
-        // around props and walls. Keep every level returned by the vertical ray.
-        private int Floors(Point p, float extent)
+        // The tread boxes can be named simply "Colliders". Identify the
+        // staircase in their parent chain, once per collider per sweep.
+        private bool Stair(RaycastHit hit)
+        {
+            var collider = hit.collider;
+            if (!collider) return false;
+            if (stairColliders.TryGetValue(collider.Pointer, out bool known)) return known;
+            var node = collider.transform;
+            for (int i = 0; i < 4 && node; ++i, node = node.parent)
+                if (node.name?.StartsWith("Stairs", StringComparison.OrdinalIgnoreCase) == true)
+                    return stairColliders[collider.Pointer] = true;
+            return stairColliders[collider.Pointer] = false;
+        }
+
+        // Keep ordinary multilevel floors and the clearance strip along walls.
+        // Only a stair directly above a lower return can veto that return.
+        private const float StairHeight = 2.6f;
+        private int Floors(Point p, float extent, out bool stair, bool refine = false)
         {
             ++floorCalls;
-            return Physics.RaycastNonAlloc(new Vector3(p.X, p.Y + extent, p.Z),
-                Vector3.down, hits, extent * 2, view.Move.FloorMask);
+            stair = false;
+            // A short boundary probe must still see the overhead tread,
+            // otherwise refinement grows a fringe back under the stairs.
+            float above = refine && stairColumns > 0 ? extent + StairHeight : extent;
+            int count = Physics.RaycastNonAlloc(new Vector3(p.X, p.Y + above, p.Z),
+                Vector3.down, hits, extent + above, view.Move.FloorMask);
+            if (count == hits.Length) return count;
+            for (int i = 0; i < count; ++i) heights[i] = hits[i].point.y;
+            if (count < 2 || view.Type == Kind.Motion || view.Move.Areas == 0) return count;
+
+            // Preserve the hit/height pairing until every overlap has
+            // been checked. Physics can return any order of slabs and treads.
+            Span<bool> remove = stackalloc bool[count];
+            for (int i = 0; i < count; ++i)
+            {
+                float y = heights[i];
+                bool covered = false;
+                for (int j = 0; j < count; ++j)
+                {
+                    float rise = heights[j] - y;
+                    if (rise < .15f || rise > StairHeight || !Stair(hits[j])) continue;
+                    stair = covered = true;
+                    break;
+                }
+                // A sideways snap or a match on the tread above isn't a
+                // walkable lower floor. Use less than one riser of tolerance.
+                remove[i] = covered && !Stair(hits[i]) && PathSurface(p with { Y = y }, .22f) == null;
+            }
+            if (!stair) return count;
+            int kept = 0;
+            for (int i = 0; i < count; ++i)
+                if (!remove[i]) heights[kept++] = heights[i];
+            underStairs += count - kept;
+            return kept;
+        }
+
+        private Point? PathSurface(Point p, float tolerance)
+        {
+            if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
+                tolerance, view.Move.Agent, view.Move.Areas)) return null;
+            var q = hit.position;
+            float dx = q.x - p.X, dz = q.z - p.Z;
+            if (dx * dx + dz * dz > .002f * .002f || MathF.Abs(q.y - p.Y) > tolerance) return null;
+            return new Point(p.X, q.y, p.Z);
         }
 
         private sealed class FloorOverflow : Exception { }
@@ -917,25 +977,18 @@ internal static partial class WarningCones
         private Point Surface(Point p)
         {
             if (view.Type != Kind.Motion) return p;
-            if (NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
-                .5f, view.Move.Agent, view.Move.Areas))
-            {
-                var q = hit.position;
-                float dx = q.x - p.X, dz = q.z - p.Z;
-                if (dx * dx + dz * dz <= .002f * .002f) return new Point(p.X, q.y, p.Z);
-            }
-            return p with { ProjectionOnly = true };
+            return PathSurface(p, .5f) ?? p with { ProjectionOnly = true };
         }
 
         private Point? FindFloor(Point p)
         {
-            int count = Floors(p, .65f);
+            int count = Floors(p, .65f, out _, refine: true);
             if (count == hits.Length) throw new FloorOverflow();
             float closest = float.PositiveInfinity;
             Point? best = null;
             for (int i = 0; i < count; ++i)
             {
-                var floor = Surface(p with { Y = hits[i].point.y });
+                var floor = Surface(p with { Y = heights[i] });
                 if (floor.ProjectionOnly && !p.ProjectionOnly) continue;
                 float distance = MathF.Abs(floor.Y - p.Y);
                 if (distance > closest || (distance == closest && (device == null || floor.Y <= best.Value.Y))) continue;
@@ -959,7 +1012,7 @@ internal static partial class WarningCones
             for (int i = 0; i < grid.Sites.Count; ++i)
             {
                 var site = grid.Sites[i];
-                int count = Floors(site, view.Range + 1);
+                int count = Floors(site, view.Range + 1, out bool stair);
                 if (count == hits.Length)
                 {
                     Retain("floor buffer full");
@@ -970,14 +1023,20 @@ internal static partial class WarningCones
                 column?.Clear();
                 for (int j = 0; j < count; ++j)
                 {
-                    var p = Surface(site with { Y = hits[j].point.y });
+                    var p = Surface(site with { Y = heights[j] });
                     if (column != null) column.Add(p);
                     else if (grid.Accept(i, p)) grid.Add(i, Classify(p));
                 }
                 if (column != null) grid.AddDeviceColumn(i, column, classify);
+                if (stair)
+                {
+                    ++stairColumns;
+                    grid.MarkStair(i);
+                }
                 if (positives > before) ++warningColumns;
                 yield return 0;
             }
+            if (stairColumns > 0) Trace("under-stairs", $"columns={stairColumns} removed={underStairs}");
             // A lone hit at the apex can triangulate into a tiny speck. Count
             // distinct floor columns before boundary refinement adds more hits.
             if (warningColumns < 2)
