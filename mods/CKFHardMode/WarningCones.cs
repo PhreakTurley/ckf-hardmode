@@ -39,6 +39,7 @@ internal static partial class WarningCones
     private static readonly HashSet<IntPtr> deviceErrors = new();
     private static Material ink;
     private static bool failed;
+    private static bool baseline, inputFailed;
     private static bool directPosture = true;
     // Repeated hovers can recreate previews. Keep those duplicates from
     // using the entire diagnostic budget before other enemies are shown.
@@ -67,7 +68,7 @@ internal static partial class WarningCones
     // Leave its geometry intact and suppress only that instance's material.
     private static void AfterShow(FloorConeBase __instance)
     {
-        if (failed) return;
+        if (failed || baseline) return;
         try
         {
             if (previews.TryGetValue(__instance.Pointer, out var preview)) preview.Suppress();
@@ -92,12 +93,34 @@ internal static partial class WarningCones
         if (ink) UObject.Destroy(ink);
     }
 
+    // Session-only comparison. Let the ordinary park/return path restore
+    // native materials and revalidate completed meshes on the way back.
+    private static void CompareCones()
+    {
+        if (inputFailed) return;
+        try
+        {
+            if (!Input.GetKeyDown(KeyCode.F7) || !Application.isFocused ||
+                !(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) ||
+                !(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))) return;
+            baseline = !baseline;
+            Plugin.Log.LogInfo($"WarningCones Ctrl+Alt+F7 display={(baseline ? "original" : "modded")}");
+        }
+        catch (Exception ex)
+        {
+            inputFailed = true;
+            baseline = false;
+            Plugin.Log.LogWarning($"WarningCones comparison shortcut unavailable. {ex.Message}");
+        }
+    }
+
     private static void AfterUpdate(GameManager __instance)
     {
         if (failed) return;
         ++updateNumber;
         try
         {
+            CompareCones();
             bool wasShowing = visible.Count != 0;
             visible.Clear();
             pending.Clear();
@@ -112,11 +135,12 @@ internal static partial class WarningCones
                 attempted.Clear();
                 warmRoom = room;
             }
-            var camera = Collect(__instance, room, out var owner);
+            IntPtr owner = IntPtr.Zero;
+            var camera = baseline ? null : Collect(__instance, room, out owner);
             // Continue an existing highlight across gaps in control. Follow
             // normal visibility and pose checks without sampling a new order.
             bool planning = camera;
-            if (!planning && wasShowing && room != IntPtr.Zero && !__instance.PhotoMode)
+            if (!baseline && !planning && wasShowing && room != IntPtr.Zero && !__instance.PhotoMode)
             {
                 camera = __instance.MainCamera;
                 var enemies = __instance.EnemyList;
@@ -1036,10 +1060,11 @@ internal static partial class WarningCones
 
         // The floor layer also contains full square drone helpers under
         // half-grates, the sides of tilted plates and inaccessible pit beds.
-        // A nearby path can support an edge but cannot move the sample, lend
-        // it a warning or supply a different floor across a drop.
-        private bool Supported(Point p, float up, FloorKind kind)
+        // A nearby path can support an edge. Keep the original horizontal
+        // coordinates and never borrow a warning from the snapped point.
+        private bool Supported(Point p, float up, FloorKind kind, out float height)
         {
+            height = p.Y;
             if (kind == FloorKind.Stair) return true;
             if (up > 0 && up < .68f) { ++steep; return false; }
             if (view.Type == Kind.Motion || !navigation) return true;
@@ -1052,7 +1077,12 @@ internal static partial class WarningCones
                 .6f, view.Move.Agent, view.Move.Areas)) return false;
             var q = hit.m_Position;
             float dx = q.x - p.X, dz = q.z - p.Z;
-            return dx*dx + dz*dz <= .55f*.55f && MathF.Abs(q.y - p.Y) <= .32f;
+            if (dx*dx + dz*dz > .55f*.55f || MathF.Abs(q.y - p.Y) > .32f) return false;
+            // A bent deck can consist of several collision boxes whose tops
+            // alternate above and below the continuous walking surface.
+            // Use its height only on that deck, never across a floor hole.
+            if (kind == FloorKind.Damaged) height = q.y;
+            return true;
         }
 
         private const float StairHeight = 2.6f;
@@ -1074,8 +1104,11 @@ internal static partial class WarningCones
             {
                 var hit = hits[i];
                 var kind = Identify(hit);
-                float y = hit.m_Point.y;
-                if (!Supported(p with { Y = y }, hit.m_Normal.y, kind)) { ++unsupported; continue; }
+                if (!Supported(p with { Y = hit.m_Point.y }, hit.m_Normal.y, kind, out float y))
+                {
+                    ++unsupported;
+                    continue;
+                }
                 kinds[valid] = kind;
                 heights[valid++] = y;
             }

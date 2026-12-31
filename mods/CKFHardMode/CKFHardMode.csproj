@@ -57,6 +57,11 @@
       <Aliases>GameUnity</Aliases>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(InteropDir)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Aliases>GameUnity</Aliases>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.AIModule">
       <HintPath>$(InteropDir)\UnityEngine.AIModule.dll</HintPath>
       <Aliases>GameUnity</Aliases>

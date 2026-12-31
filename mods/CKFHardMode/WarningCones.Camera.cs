@@ -7,8 +7,10 @@ using HarmonyLib;
 using RPG.Control;
 using RPG.Core;
 using RPG.Core.Actions;
+using RPG.Map.NavMeshTools;
 using RPG.Map.Security;
 using RPG.UI.VFX.SmartShapes;
+using DeviceList = Il2CppSystem.Collections.Generic.List<RPG.Map.Security.ISecurityComponent>;
 using PathPoints = Il2CppSystem.Collections.Generic.List<GameUnity::UnityEngine.Vector3>;
 using UObject = GameUnity::UnityEngine.Object;
 
@@ -106,11 +108,14 @@ internal static partial class WarningCones
             int count = __2.Count;
             for (int i = 0; i < count; ++i) route.Add(__2[i]);
             sightings.Clear();
-            if (!player.IsUnitInvisible() && player.ActiveEffect?.HasSpecialCode(Constants.EffectSpecialCode.BioMimic) != true)
+            bool eligible = !player.IsUnitInvisible() &&
+                player.ActiveEffect?.HasSpecialCode(Constants.EffectSpecialCode.BioMimic) != true;
+            if (eligible)
                 FindCameras(game, player, __1.MoveMode);
 
             var native = __1.SecurityDeviceWarnings;
             Vector3? originalSlot = null;
+            bool checkList = eligible && sightings.Count == 0;
             var report = $"player={player.GetEntityId()} mode={__1.MoveMode} native=";
             if (native == null) report += "unknown";
             else
@@ -121,6 +126,12 @@ internal static partial class WarningCones
                     if (item.Type != MoveEventEnemyType.CameraVisual) continue;
                     originalSlot ??= item.Position;
                     report += $"[{item.SecurityDevice?.GetSecurityDeviceId()}]";
+                    if (!checkList || item.SecurityDevice == null) continue;
+                    var id = item.SecurityDevice.GetSecurityDeviceId();
+                    if (sightings.Exists(s => s.Id == id)) continue;
+                    bool confirmed = ConfirmCameraEvent(game, player, __1, item.SecurityDevice, item.Position);
+                    report += $" coneCheck={confirmed}";
+                    if (confirmed) sightings.Add((id, item.Position, 0));
                 }
             }
             report += " preview=";
@@ -133,6 +144,54 @@ internal static partial class WarningCones
             ReportPathError(ex);
             AfterClearPath(__instance);
         }
+    }
+
+    // Check the current route's segments, including their elevation, so a
+    // stale warning or a crossing on a different floor cannot add an icon.
+    private static bool OnRoute(Vector3 point)
+    {
+        for (int i = 1; i < route.Count; ++i)
+        {
+            var a = route[i - 1];
+            var b = route[i];
+            float x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+            float length2 = x*x + y*y + z*z;
+            float dot = (point.x - a.x)*x + (point.y - a.y)*y + (point.z - a.z)*z;
+            float t = length2 == 0 ? 0 : Math.Clamp(dot / length2, 0, 1);
+            if (Distance(point, new Vector3(a.x + t*x, a.y + t*y, a.z + t*z)) < .35f) return true;
+        }
+        return false;
+    }
+
+    // The list can contain an exact warning point that the sampled route
+    // missed. Recheck it with the cone detector only when the moving-ray
+    // pass found no camera. A confirmed crossing takes precedence over the
+    // old single-slot prediction, even if it was for a different camera.
+    private static bool ConfirmCameraEvent(GameManager game, PlayerController player, MoverOrder order,
+        ISecurityComponent device, Vector3 point)
+    {
+        if (!OnRoute(point) || device.DeviceType != SecurityDeviceType.Camera || !device.IsActive || device.IsJammed ||
+            device.IsPlayerFriendly || player.IsUnitInSmokeArea(point)) return false;
+        var camera = device.TryCast<SecurityCamera>();
+        long playerId = player.GetEntityId();
+        if (!camera || !camera.CanBeTriggeredPlayer(playerId)) return false;
+        var eye = camera.GetEyeCameraTransform();
+        if (!eye || game.SmokeColliders.PointInSmokeArea(eye.position, -1L, false)) return false;
+        var scratch = new MoverOrder
+        {
+            Entity = order.Entity, MoveMode = Constants.MovementMode.Run,
+            MovementIsVisible = true, MovementIsAudible = false
+        };
+        var detector = new AIDetectorCheck(scratch, scratch.ProcessedPath);
+        var one = new DeviceList();
+        one.Add(device);
+        detector.PrepareCameraList(one, playerId);
+        long id = device.GetSecurityDeviceId();
+        if (!detector.visibleMoveMode || detector.cameraDevices.Count != 1 ||
+            !detector.cameraStates.ContainsKey(id)) return false;
+        scratch.MoveMode = order.MoveMode;
+        detector.CheckCamerasForPoint(playerId, point);
+        return detector.cameraStates[id].VisualDetected;
     }
 
     private static void FindCameras(GameManager game, PlayerController player, Constants.MovementMode mode)
