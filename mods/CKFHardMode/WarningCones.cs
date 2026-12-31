@@ -502,8 +502,9 @@ internal static partial class WarningCones
         private const int FloorCapacity = 32;
         private readonly Il2CppStructArray<RaycastHit> hits = new(FloorCapacity);
         private readonly float[] heights = new float[FloorCapacity];
-        private enum FloorKind : byte { Ordinary, Stair, Drone, Damaged }
+        private enum FloorKind : byte { Ordinary, Stair, Drone, Damaged, Bridge }
         private readonly Dictionary<int, FloorKind> floorKinds = new();
+        private readonly List<Bounds> deckBounds = new();
         private bool navigation;
         private int unsupported, steep, hiddenRays;
         private int stairColumns, underStairs;
@@ -752,6 +753,7 @@ internal static partial class WarningCones
         {
             precomputed = false;
             floorKinds.Clear();
+            deckBounds.Clear();
             unsupported = steep = hiddenRays = 0;
             stairColumns = underStairs = 0;
             tested = positives = columns = detectorCalls = postureCalls = floorCalls = 0;
@@ -1048,11 +1050,18 @@ internal static partial class WarningCones
                     return floorKinds[id] = FloorKind.Stair;
                 if (name.StartsWith("Cavern Drone Floor", StringComparison.OrdinalIgnoreCase))
                     return floorKinds[id] = FloorKind.Drone;
-                if (name.Contains("Floor Plate", StringComparison.OrdinalIgnoreCase) ||
+                // The adjacent grates have generic names. Their shared
+                // platform parent distinguishes them from isolated debris.
+                if (name.Contains("Platform Destroyed", StringComparison.OrdinalIgnoreCase) &&
+                    name.Contains("w Bridge", StringComparison.OrdinalIgnoreCase))
+                    kind = FloorKind.Bridge;
+                else if (kind == FloorKind.Ordinary && (
+                    name.Contains("Floor Plate", StringComparison.OrdinalIgnoreCase) ||
                     name.Contains("Floor Hole", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("Floor Destroyed", StringComparison.OrdinalIgnoreCase))
+                    name.Contains("Floor Destroyed", StringComparison.OrdinalIgnoreCase)))
                     kind = FloorKind.Damaged;
             }
+            if (navigation && kind == FloorKind.Bridge) deckBounds.Add(collider.bounds);
             return floorKinds[id] = kind;
         }
 
@@ -1071,16 +1080,55 @@ internal static partial class WarningCones
             // depend on which merc first hovered over the cone.
             if (up <= 0 || (up > .999f && kind == FloorKind.Ordinary &&
                 MathF.Abs(p.Y - view.Origin.Y) <= (device == null ? .45f : StairHeight))) return true;
+            // On damaged walkways a raised plate can carry the path above
+            // the tilted grate beside it. Allow that rise even where the path
+            // is inset from the lip. The search radius includes both offsets.
+            bool deck = kind == FloorKind.Bridge;
             if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
-                .6f, view.Move.Agent, view.Move.Areas)) return false;
+                deck ? .76f : .6f, view.Move.Agent, view.Move.Areas)) return false;
             var q = hit.m_Position;
-            float dx = q.x - p.X, dz = q.z - p.Z;
-            if (dx*dx + dz*dz > .55f*.55f || MathF.Abs(q.y - p.Y) > .32f) return false;
+            float dx = q.x - p.X, dz = q.z - p.Z, rise = q.y - p.Y;
+            if (dx*dx + dz*dz > .55f*.55f || rise < -.32f || rise > (deck ? .52f : .32f)) return false;
             // A bent deck can consist of several collision boxes whose tops
             // alternate above and below the continuous walking surface.
             // Use its height only on that deck, never across a floor hole.
-            if (kind == FloorKind.Damaged) height = q.y;
+            if (deck || kind == FloorKind.Damaged) height = q.y;
             return true;
+        }
+
+        // A hairline joint between tilted grates can stop a binary edge
+        // search several tenths of a metre early. Only retry empty rays by
+        // a known deck. Require two different, level-matched pieces flanking
+        // the query, then check support and detection at the original X/Z.
+        private bool DeckSeam(Point p, float above, float distance)
+        {
+            const float offset = .015f;
+            bool Side(float x, float z, out RaycastHit hit)
+            {
+                ++floorCalls;
+                int count = Physics.RaycastNonAlloc(new Vector3(p.X + x, p.Y + above, p.Z + z),
+                    Vector3.down, hits, distance, view.Move.FloorMask);
+                hit = default;
+                if (count != 1) return false;
+                hit = hits[0];
+                return hit.m_Normal.y > .96f && Identify(hit) == FloorKind.Bridge;
+            }
+            bool Across(float x, float z)
+            {
+                if (!Side(x, z, out var a) || !Side(-x, -z, out var b) ||
+                    a.m_Collider.m_Data == b.m_Collider.m_Data ||
+                    MathF.Abs(a.m_Point.y - b.m_Point.y) > .06f) return false;
+                var mid = p with { Y = (a.m_Point.y + b.m_Point.y) * .5f };
+                return Supported(mid, 1, FloorKind.Bridge, out heights[0]);
+            }
+            foreach (var bounds in deckBounds)
+            {
+                var c = bounds.m_Center;
+                var e = bounds.m_Extents;
+                if (MathF.Abs(c.x - p.X) <= e.x + offset && MathF.Abs(c.z - p.Z) <= e.z + offset)
+                    return Across(offset, 0) || Across(0, offset);
+            }
+            return false;
         }
 
         private const float StairHeight = 2.6f;
@@ -1094,6 +1142,7 @@ internal static partial class WarningCones
             int count = Physics.RaycastNonAlloc(new Vector3(p.X, p.Y + above, p.Z),
                 Vector3.down, hits, extent + above, view.Move.FloorMask);
             if (count == hits.Length) return count;
+            if (count == 0) return deckBounds.Count > 0 && DeckSeam(p, above, extent + above) ? 1 : 0;
             // The hit structs already contain world positions. Their property
             // getters would invoke IL2CPP again for every floor and nav sample.
             Span<FloorKind> kinds = stackalloc FloorKind[count];
