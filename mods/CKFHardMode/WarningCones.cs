@@ -465,7 +465,10 @@ internal static partial class WarningCones
         private long workTicks, elapsedTicks;
         private IEnumerator<int> sweep;
         private AIDetectorCheck check;
-        private MoverOrder cameraOrder;
+        private AIDetectorCheck lowCamera;
+        private MoverOrder lowOrder;
+        private Action clearLowWarnings;
+        private Vector3? cameraEye;
         private AIDetectorCheck.EnemyDetectorState state;
         private Mesh mesh;
         private bool ready, suppressed, reused;
@@ -477,7 +480,7 @@ internal static partial class WarningCones
         private const int FloorCapacity = 32;
         private readonly Il2CppStructArray<RaycastHit> hits = new(FloorCapacity);
         private readonly float[] heights = new float[FloorCapacity];
-        private readonly Dictionary<IntPtr, bool> stairColliders = new();
+        private readonly Dictionary<int, bool> stairColliders = new();
         private int stairColumns, underStairs;
 
         internal Preview(FloorConeBase floor) => this.floor = floor;
@@ -587,7 +590,10 @@ internal static partial class WarningCones
             sweep?.Dispose();
             sweep = null;
             check = null;
-            cameraOrder = null;
+            if (lowOrder != null) lowOrder.MoveMode = Constants.MovementMode.Run;
+            lowOrder = null;
+            lowCamera = null;
+            clearLowWarnings = null;
             state = null;
             clearPath = clearWarnings = null;
             observer = target = null;
@@ -727,18 +733,20 @@ internal static partial class WarningCones
             workTicks = 0;
         }
 
+        private MoverOrder ScratchOrder(ICombatEntity player) => new()
+        {
+            // Both sight colors use the standing preview. For devices
+            // preserve the running envelope regardless of selected stance.
+            Entity = player, MoveMode = device == null ? Constants.MovementMode.Walk : Constants.MovementMode.Run,
+            MovementIsVisible = view.Move.Visible, MovementIsAudible = false,
+            MovementIgnoresOverwatch = view.Move.IgnoreWatch
+        };
+
         // Prepare the private order only when the queue reaches this cone.
         // A highlight-all request shouldn't allocate every detector in one frame.
         private bool Prepare(ICombatEntity player)
         {
-            var order = new MoverOrder
-            {
-                // Both sight colors use the standing preview. For devices
-                // preserve the running envelope regardless of selected stance.
-                Entity = player, MoveMode = device == null ? Constants.MovementMode.Walk : Constants.MovementMode.Run,
-                MovementIsVisible = view.Move.Visible, MovementIsAudible = false,
-                MovementIgnoresOverwatch = view.Move.IgnoreWatch
-            };
+            var order = ScratchOrder(player);
             check = new AIDetectorCheck(order, order.ProcessedPath);
             if (device != null) return PrepareDevice(player, order);
             // Resolve the interop list wrappers once per sweep.
@@ -788,7 +796,15 @@ internal static partial class WarningCones
             }
             state = states[id];
             state.VisualDetected = false;
-            if (camera) cameraOrder = order;
+            if (camera)
+            {
+                // Keep both detectors in their original running configuration.
+                // Only the low ray reads a different target offset from MoveMode.
+                lowOrder = ScratchOrder(player);
+                lowCamera = new AIDetectorCheck(lowOrder, lowOrder.ProcessedPath);
+                lowOrder.MoveMode = Constants.MovementMode.Crouch;
+                clearLowWarnings = lowOrder.SecurityDeviceWarnings.Clear;
+            }
             clearWarnings = order.SecurityDeviceWarnings.Clear;
             return true;
         }
@@ -825,8 +841,7 @@ internal static partial class WarningCones
         {
             ++detectorCalls;
             clearWarnings();
-            if (view.Type == Kind.Camera) check.CheckCamerasForPoint(playerId, point);
-            else if (view.Type == Kind.Motion) check.CheckDeviceDetectorsForPoint(point);
+            if (view.Type == Kind.Motion) check.CheckDeviceDetectorsForPoint(point);
             else
             {
                 clearPath();
@@ -845,24 +860,40 @@ internal static partial class WarningCones
             return true;
         }
 
+        private Zone CameraWarning(Vector3 point)
+        {
+            ++detectorCalls;
+            check.CheckCamerasForPoint(playerId, point);
+            if (!state.VisualDetected) return Zone.Clear;
+            ++positives;
+            state.VisualDetected = false;
+            clearWarnings();
+
+            // The same point just passed the smoke, device and player gates.
+            // Reuse that camera and state for the native low test immediately,
+            // without repeating the list walk or toggling posture per point.
+            cameraEye ??= device.GetEyeCameraTransform().position;
+            ++detectorCalls;
+            lowCamera.ProcessCameraVisualDetect(point, cameraEye.Value, device, state);
+            if (!state.VisualDetected) return Zone.Half;
+            state.VisualDetected = false;
+            clearLowWarnings();
+            return Zone.Full;
+        }
+
         private Sample Classify(Point p)
         {
             // Blocked floor is never evidence of a warning.
             if (p.ProjectionOnly) return new Sample(p, Zone.Clear);
             tested++;
             var pos = new Vector3(p.X, p.Y, p.Z);
+            if (view.Type == Kind.Camera) return new Sample(p, CameraWarning(pos));
             if (!Warns(pos)) return new Sample(p, Zone.Clear);
             ++positives;
             // Posture can only recolor a point inside the warning envelope.
             if (view.Type == Kind.Sight)
                 return new Sample(p, CrouchVisible(pos) ? Zone.Full : Zone.Half);
-            if (view.Type != Kind.Camera) return new Sample(p, Zone.Full);
-
-            // ProcessCameraVisualDetect selects its target offset from
-            // unitMover.MoveMode. Only change the sweep's private order.
-            cameraOrder.MoveMode = Constants.MovementMode.Crouch;
-            try { return new Sample(p, Warns(pos) ? Zone.Full : Zone.Half); }
-            finally { cameraOrder.MoveMode = Constants.MovementMode.Run; }
+            return new Sample(p, Zone.Full);
         }
 
         private bool FullCrouchCheck(Vector3 point)
@@ -908,14 +939,17 @@ internal static partial class WarningCones
         // staircase in their parent chain, once per collider per sweep.
         private bool Stair(RaycastHit hit)
         {
+            // Use the ID already in the hit. Resolving collider goes through
+            // Unity's object lookup, even for the same tread on adjacent rays.
+            int id = hit.m_Collider.m_Data;
+            if (stairColliders.TryGetValue(id, out bool known)) return known;
             var collider = hit.collider;
             if (!collider) return false;
-            if (stairColliders.TryGetValue(collider.Pointer, out bool known)) return known;
             var node = collider.transform;
             for (int i = 0; i < 4 && node; ++i, node = node.parent)
                 if (node.name?.StartsWith("Stairs", StringComparison.OrdinalIgnoreCase) == true)
-                    return stairColliders[collider.Pointer] = true;
-            return stairColliders[collider.Pointer] = false;
+                    return stairColliders[id] = true;
+            return stairColliders[id] = false;
         }
 
         // Keep ordinary multilevel floors and the clearance strip along walls.
@@ -931,7 +965,9 @@ internal static partial class WarningCones
             int count = Physics.RaycastNonAlloc(new Vector3(p.X, p.Y + above, p.Z),
                 Vector3.down, hits, extent + above, view.Move.FloorMask);
             if (count == hits.Length) return count;
-            for (int i = 0; i < count; ++i) heights[i] = hits[i].point.y;
+            // The hit structs already contain world positions. Their property
+            // getters would invoke IL2CPP again for every floor and nav sample.
+            for (int i = 0; i < count; ++i) heights[i] = hits[i].m_Point.y;
             if (count < 2 || view.Type == Kind.Motion || view.Move.Areas == 0) return count;
 
             // Preserve the hit/height pairing until every overlap has
@@ -964,7 +1000,7 @@ internal static partial class WarningCones
         {
             if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
                 tolerance, view.Move.Agent, view.Move.Areas)) return null;
-            var q = hit.position;
+            var q = hit.m_Position;
             float dx = q.x - p.X, dz = q.z - p.Z;
             if (dx * dx + dz * dz > .002f * .002f || MathF.Abs(q.y - p.Y) > tolerance) return null;
             return new Point(p.X, q.y, p.Z);
@@ -1141,6 +1177,9 @@ internal static partial class WarningCones
             reused = false;
             try
             {
+                // A sweep can span frames. Only share the eye position within
+                // this uninterrupted batch of samples.
+                cameraEye = null;
                 while (sweep.MoveNext())
                 {
                     if (++steps >= 4500 || Stopwatch.GetTimestamp() >= deadline) return;
