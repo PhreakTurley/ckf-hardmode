@@ -12,7 +12,7 @@ Includes BepInEx and the Hard Mode editor for *Cyber Knights: Flashpoint*.
 
 ## What changes
 
-**By default**, Hard Mode widens difficulty sliders, improves guard pursuit and patrols, and fixes team bonuses, Matrix Lockdown, witness reports and pet visibility.
+**By default**, Hard Mode widens difficulty sliders, improves guard pursuit and patrols, and fixes blocked contact limit breaks, team bonuses, Matrix Lockdown, witness reports and pet visibility.
 
 [Optional features](docs/config-reference.md#subsystems-at-a-glance) include custom mission rewards, Power Level limits, team progression, limit break traits and a Stun Club bonus. Mission Fatigue and penalties for expired missions write to your save.
 

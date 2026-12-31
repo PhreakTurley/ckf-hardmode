@@ -1,0 +1,29 @@
+{
+  "summary": "Keep unavailable contacts from blocking Influence and Exposure limit breaks.",
+  "subsystem": "ContactLimitBreaks",
+  "title": "Contact Limit Breaks",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.ContactLimitBreaks"
+  },
+  "doc": [
+    "Check contact eligibility before the game gives priority to higher Influence or Exposure. A hidden contact at 100% can no longer block eligible contacts at 90% or 80%.",
+    "The game still sets the schedule and chooses the outcome. This fix works with or without the Faster Contact Limit Breaks Workshop mod."
+  ],
+  "uiDoc": [
+    "Skip unavailable contacts before comparing Influence and Exposure. Eligible contacts at 80% or 90% can still break when a hidden contact has reached 100%."
+  ],
+  "fields": [
+    {
+      "path": "Slices.ContactLimitBreaks",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Fix blocked contact limit breaks",
+      "doc": "Check readiness before giving priority to higher scores. Turn off to restore the game's original selection order."
+    }
+  ]
+}

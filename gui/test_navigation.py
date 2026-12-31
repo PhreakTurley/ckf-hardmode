@@ -39,7 +39,7 @@ class NavigationTests(unittest.TestCase):
         declared = {field['path']: field['default'] for schema in schemas
                     if not schema.get('retiredGate') for field in schema['fields']
                     if field['in'] == 'cfg'}
-        enabled = {'General.Enabled', 'Slices.CyberwareMarket', 'Slices.Difficulty', 'Slices.EnemyAI',
+        enabled = {'General.Enabled', 'Slices.ContactLimitBreaks', 'Slices.CyberwareMarket', 'Slices.Difficulty', 'Slices.EnemyAI',
                    'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
                    'Slices.MatrixApCarryover', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
@@ -159,6 +159,12 @@ setTimeout(function () {
   ck('Cyberware Market toggles independently',feature('CyberwareMarket').checked!==market
      && dirtyPaths().join()==='Slices.CyberwareMarket');
   feature('CyberwareMarket').checked=market;feature('CyberwareMarket').fire('change');
+  const contactFix=feature('ContactLimitBreaks');
+  const oldFix=contactFix.checked;
+  contactFix.checked=!oldFix;contactFix.fire('change');
+  ck('contact limit breaks toggle independently',contactFix.checked!==oldFix
+     && dirtyPaths().join()==='Slices.ContactLimitBreaks');
+  contactFix.checked=oldFix;contactFix.fire('change');
   const conversations=feature('MatrixConversations').checked;
   feature('MatrixConversations').checked=!conversations;feature('MatrixConversations').fire('change');
   ck('Matrix conversations toggle independently',feature('MatrixConversations').checked!==conversations

@@ -383,6 +383,7 @@ namespace CKFHardMode
 
             InitFeature("EnemyAI", EnemyAI.Init);
             InitFeature("EnemyPatrol", EnemyPatrol.Init);
+            InitFeature("ContactLimitBreaks", ContactLimitBreaks.Init);
             InitFeature("TeamBonuses", TeamBonuses.Init);
             InitFeature("FieldOpsUpgradeBadges", FieldOpsUpgradeBadges.Init);
             InitFeature("CyberwareMarket", CyberwareMarket.Init);
