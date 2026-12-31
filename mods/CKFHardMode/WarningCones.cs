@@ -252,7 +252,7 @@ internal static partial class WarningCones
     private readonly record struct View(Move Move, IntPtr Source, Kind Type,
         Point Origin, float YawRadians, float AngleDegrees, float Range, float Inner,
         float ObserverHeight = 0, float SightDistance = 0, float ObserverAngle = 0, float DetectDistance = 0,
-        float RingWidth = 0)
+        float RingWidth = 0, float EdgeWidth = 0, float SideAngle = 0)
     {
         internal bool Watch => Type == Kind.Overwatch;
     }
@@ -276,7 +276,8 @@ internal static partial class WarningCones
         var forward = transform.forward;
         var view = new View(move with { IgnoreWatch = watch && move.IgnoreWatch }, enemy.Pointer, type,
             new Point(pos.x, pos.y, pos.z), MathF.Atan2(forward.x, forward.z),
-            cone.FieldOfView, cone.FieldOfViewDistance, MathF.Max(0, cone.shortRadius));
+            cone.FieldOfView, cone.FieldOfViewDistance, MathF.Max(0, cone.shortRadius),
+            EdgeWidth: cone.farEdgeThickness, SideAngle: cone.edgeThicknessAngle);
         IncludeFloor(floor, view, player, enemy, cone, null, default, show);
     }
 
@@ -307,6 +308,7 @@ internal static partial class WarningCones
         Palette palette;
         Vector3 pos;
         float heading = 0, angle = 360, inner = 0, ringWidth = 0;
+        float edgeWidth = 0, sideAngle = 0;
         if (camera)
         {
             var sector = radar.floorConeCameraCheck;
@@ -318,6 +320,8 @@ internal static partial class WarningCones
             heading = MathF.Atan2(forward.x, forward.z);
             angle = device.GetFieldOfView();
             inner = MathF.Max(0, sector.shortRadius);
+            edgeWidth = sector.farEdgeThickness;
+            sideAngle = sector.edgeThicknessAngle;
             var colors = radar.settings;
             palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor,
                 colors.ActiveBoundaryColor);
@@ -329,22 +333,18 @@ internal static partial class WarningCones
             pos = device.GetDevicePosition();
             var colors = scanner.settings;
             if (order != null && move.Areas == 0) return;
-            // Use the scanner's active gradient. A literal vertex color on
-            // this shader needs less opacity than the projected ring.
-            ringWidth = Math.Clamp(scanner.circleProjection.thickness * .5f, .08f, .12f);
-            var inside = colors.ActiveGradientInnerColor;
-            var outside = colors.ActiveGradientOuterColor;
-            var line = inside.a > outside.a ? inside : outside;
-            float alpha = Math.Clamp(line.a, .38f, .54f);
-            palette = new Palette(new Color(inside.r, inside.g, inside.b, .035f),
-                new Color(line.r, line.g, line.b, alpha * .55f), new Color(line.r, line.g, line.b, alpha));
+            ringWidth = scanner.circleProjection.thickness;
+            // Zero selects the filled mesh path. Leave an invalid ring to the projector.
+            if (!float.IsFinite(ringWidth) || ringWidth <= 0) return;
+            palette = new Palette(colors.ActiveGradientInnerColor, colors.ActiveGradientOuterColor, default);
         }
         if (!floor) return;
         show = show && floor.gameObject.activeInHierarchy && floor.projectionArcsMaterial;
         if (!show && (!CanWarm(device.Pointer, kind) || previews.ContainsKey(floor.Pointer))) return;
         var view = new View(move with { IgnoreWatch = false }, device.Pointer,
             kind, new Point(pos.x, pos.y, pos.z),
-            heading, angle, device.GetSightDistance(), inner, RingWidth: ringWidth);
+            heading, angle, device.GetSightDistance(), inner, RingWidth: ringWidth,
+            EdgeWidth: edgeWidth, SideAngle: sideAngle);
         IncludeFloor(floor, view, player, null, null, device, palette, show);
     }
 
@@ -1144,7 +1144,8 @@ internal static partial class WarningCones
                 Trace("stair-gaps", $"filled={gaps} {details}");
                 yield return 0;
             }
-            foreach (var step in grid.Outline(view.RingWidth, FindFloor)) yield return step;
+            foreach (var step in grid.Outline(view.RingWidth, FindFloor, view.EdgeWidth, view.SideAngle))
+                yield return step;
             if (grid.Triangles.Count == 0)
             {
                 Retain("no boundary");
@@ -1341,12 +1342,8 @@ internal static partial class WarningCones
             return material;
         }
 
-        private static Color Readable(Color color, Color fallback, float minimumAlpha)
-        {
-            if (!float.IsFinite(color.r + color.g + color.b + color.a) ||
-                MathF.Max(color.r, MathF.Max(color.g, color.b)) < .08f) return fallback;
-            return color.a >= minimumAlpha ? color : new Color(color.r, color.g, color.b, minimumAlpha);
-        }
+        private static Color Readable(Color color, Color fallback) =>
+            color.a > 0 && float.IsFinite(color.r + color.g + color.b + color.a) ? color : fallback;
 
         // Cameras have no native crouch tint. Use Monster.prefab's
         // halfSightColor RGB with the camera's own distance fade.
@@ -1357,24 +1354,17 @@ internal static partial class WarningCones
             var colors = new Color[painted.Count];
             uploadedColors = Colors();
             var (full, half, edge) = uploadedColors;
-            if (view.Type != Kind.Motion)
+            if (view.Type == Kind.Motion)
             {
-                // Keep the native RGB. The sight yellow and the camera's
-                // outer gradient are intentionally fainter than the red fill.
-                full = Readable(full, new Color(1f, .08f, .10f, .24f), .12f);
-                edge = Readable(edge, new Color(1f, .17f, .09f, .90f), .50f);
-                if (view.Type == Kind.Camera)
-                {
-                    half = Readable(half, full, .05f);
-                    const float fillOpacity = .88f;
-                    full = new Color(full.r, full.g, full.b, full.a * fillOpacity);
-                    half = new Color(half.r, half.g, half.b, half.a * fillOpacity);
-                }
-                else if (view.Type == Kind.Sight)
-                {
-                    full = new Color(full.r, full.g, full.b, full.a * .92f);
-                    half = Readable(half, CrouchYellow(.08f), .08f);
-                }
+                // The extra terrain sample on a slope lies on the same linear fade.
+                edge = half;
+                half = Color.Lerp(edge, full, RimFraction);
+            }
+            else
+            {
+                full = Readable(full, new Color(1f, .08f, .10f, .24f));
+                half = Readable(half, view.Type == Kind.Sight ? CrouchYellow(.08f) : full);
+                edge = Readable(edge, new Color(1f, .17f, .09f, .90f));
             }
             for (int i = 0; i < colors.Length; i++)
             {

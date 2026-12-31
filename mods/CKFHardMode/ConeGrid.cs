@@ -90,6 +90,8 @@ internal sealed class ConeGrid
     private readonly int refinementSteps;
     private readonly float boundaryTolerance;
     private readonly int rimStart;
+    private readonly Point center;
+    private readonly bool hasSides;
 
     internal ConeGrid(Point origin, float yawRadians, float angleDegrees, float range, float inner = 0,
         bool scanner = false)
@@ -106,6 +108,8 @@ internal sealed class ConeGrid
         refinementSteps = scanner ? 9 : 7;
         boundaryTolerance = scanner ? .004f : .03f;
         bool circle = angleDegrees == 360;
+        center = origin;
+        hasSides = !circle;
         int rings = Math.Max(2, (int)MathF.Ceiling((range - inner) / Pitch));
         int previous = 0, priorSteps = 0;
         for (int r = 0; r <= rings; r++)
@@ -740,33 +744,56 @@ internal sealed class ConeGrid
         foreach (var _ in Outline(ringWidth, null)) { }
     }
 
-    internal IEnumerable<int> Outline(float ringWidth, Func<Point, Point?> floor)
+    internal const float RimFraction = .6f;
+
+    internal IEnumerable<int> Outline(float ringWidth, Func<Point, Point?> floor,
+        float edgeWidth = .03f, float sideAngle = 0)
     {
         // For a scanner the filled faces only establish the perimeter. Keep
         // their positions for tracing, but upload just the boundary strips.
         var surface = Vertices;
-        float insetScale = ringWidth > 0 ? 2 * ringWidth : .036f;
+        float width = ringWidth > 0 ? ringWidth : edgeWidth;
         if (ringWidth > 0)
         {
             Vertices = new List<Sample>(perimeter.Count * 3);
             indices.Clear();
             Triangles.Clear();
         }
+        // The two sector sides have angular thickness. Use the actual outer
+        // samples as rays so the grid's small inset from the FOV is respected.
+        // Visibility cuts and arcs keep the projector's radial thickness.
+        float sideScale = hasSides && sideAngle > 0 ? MathF.Tan(sideAngle * (MathF.PI / 180)) : 0;
+        bool OnRay(Point a, Point b, Point tip)
+        {
+            float x = tip.X - center.X, z = tip.Z - center.Z;
+            float epsilon = .0001f * (MathF.Abs(x) + MathF.Abs(z));
+            return MathF.Abs((a.X - center.X) * z - (a.Z - center.Z) * x) <= epsilon &&
+                   MathF.Abs((b.X - center.X) * z - (b.Z - center.Z) * x) <= epsilon;
+        }
         // Share inset corners. Independent rectangular strips leave notches
         // and overlapping bright tips wherever a contour turns.
-        var normals = new (float X, float Z, bool Used)[surface.Count];
-        void Accumulate(int index, float x, float z)
+        var normals = new (float X, float Z, float OffsetX, float OffsetZ, bool Used)[surface.Count];
+        void Accumulate(int index, float x, float z, bool side)
         {
+            float distance = width;
+            if (side)
+            {
+                var p = surface[index].Position;
+                float dx = p.X - center.X, dz = p.Z - center.Z;
+                distance = MathF.Sqrt(dx * dx + dz * dz) * sideScale;
+            }
             normals[index].X += x;
             normals[index].Z += z;
+            normals[index].OffsetX += x * distance;
+            normals[index].OffsetZ += z * distance;
             normals[index].Used = true;
         }
-        Point Inset(int index, float fraction)
+        Point Inset(int index)
         {
             var p = surface[index].Position;
             var n = normals[index];
-            float scale = fraction * insetScale / MathF.Max(1, n.X * n.X + n.Z * n.Z);
-            return new Point(p.X + n.X * scale, p.Y, p.Z + n.Z * scale);
+            float scale = 2 / MathF.Max(1, n.X * n.X + n.Z * n.Z);
+            return new Point(p.X + n.OffsetX * scale, p.Y, p.Z + n.OffsetZ * scale);
         }
         foreach (var (i, j) in perimeter)
         {
@@ -775,8 +802,9 @@ internal sealed class ConeGrid
             float dx = b.X - a.X, dz = b.Z - a.Z;
             float length = MathF.Sqrt(dx * dx + dz * dz);
             if (length < .00001f) continue;
-            Accumulate(i, dz / length, -dx / length);
-            Accumulate(j, dz / length, -dx / length);
+            bool side = sideScale > 0 && (OnRay(a, b, Sites[rimStart]) || OnRay(a, b, Sites[^1]));
+            Accumulate(i, dz / length, -dx / length, side);
+            Accumulate(j, dz / length, -dx / length, side);
         }
         void Strip(int a, int b, int c, int d)
         {
@@ -805,8 +833,8 @@ internal sealed class ConeGrid
         {
             if (corners.TryGetValue(index, out var pair)) return pair;
             var p = surface[index].Position;
-            var inner = Fit(p, Inset(index, 1));
-            var rim = Fit(p, new Point(p.X + .6f * (inner.X - p.X), p.Y, p.Z + .6f * (inner.Z - p.Z)));
+            var inner = Fit(p, Inset(index));
+            var rim = Fit(p, new Point(p.X + RimFraction * (inner.X - p.X), p.Y, p.Z + RimFraction * (inner.Z - p.Z)));
             return corners[index] = (Index(rim, Zone.Rim), Index(inner, Zone.InnerEdge));
         }
         foreach (var (i, j) in perimeter)
@@ -822,7 +850,7 @@ internal sealed class ConeGrid
                 Strip(left.Rim, right.Rim, right.Inner, left.Inner);
                 yield return 0;
             }
-            else Strip(a, b, Index(Inset(j, 1), Zone.Edge), Index(Inset(i, 1), Zone.Edge));
+            else Strip(a, b, Index(Inset(j), Zone.Edge), Index(Inset(i), Zone.Edge));
         }
     }
 }

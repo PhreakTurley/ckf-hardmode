@@ -116,6 +116,8 @@ internal static partial class WarningCones
             Check("range", view.Range, next.Range);
             Check("inner", view.Inner, next.Inner);
             Check("ringWidth", view.RingWidth, next.RingWidth);
+            Check("edgeWidth", view.EdgeWidth, next.EdgeWidth);
+            Check("sideAngle", view.SideAngle, next.SideAngle);
             Check("sightDistance", view.SightDistance, next.SightDistance);
             Check("observerAngle", view.ObserverAngle, next.ObserverAngle);
             Check("detectDistance", view.DetectDistance, next.DetectDistance);
