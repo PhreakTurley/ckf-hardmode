@@ -392,6 +392,7 @@ namespace CKFHardMode
             InitFeature("MatrixConversations", MatrixConversations.Init);
             InitFeature("MatrixPowerBadge", MatrixPowerBadge.Init);
             InitFeature("Pindrop", Pindrop.Init);
+            InitFeature("DeadAirBioScan", DeadAirBioScan.Init);
             InitFeature("MobileSupport", MobileSupport.Init);
             InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
             InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);

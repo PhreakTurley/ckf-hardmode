@@ -19,6 +19,10 @@ CyberwareMarket = true
 
 # Setting type: Boolean
 # Default value: true
+DeadAirBioScan = true
+
+# Setting type: Boolean
+# Default value: true
 Difficulty = true
 
 # Setting type: Boolean

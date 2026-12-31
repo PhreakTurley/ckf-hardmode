@@ -34,13 +34,17 @@ class NavigationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Split the mixed-mod'):
             navigation.section_owner({'id':'mixed', 'subsystems':['EnemyArmor', 'Fatigue']})
 
+    def test_dead_air_is_a_hard_mode_bug_fix(self):
+        section, = [s for s in self.model['sections'] if 'DeadAirBioScan' in s['subsystems']]
+        self.assertEqual((section['owner'], section['group']), ('hard-mode', 'fixes'))
+
     def test_plugin_switches_ship_independently_of_workshop(self):
         schemas = serve.load_schemas()
         declared = {field['path']: field['default'] for schema in schemas
                     if not schema.get('retiredGate') for field in schema['fields']
                     if field['in'] == 'cfg'}
         enabled = {'General.Enabled', 'Slices.ContactLimitBreaks', 'Slices.CyberwareMarket', 'Slices.Difficulty', 'Slices.EnemyAI',
-                   'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
+                   'Slices.DeadAirBioScan', 'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
                    'Slices.MatrixApCarryover', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
                    'Slices.TeamBonuses', 'Slices.WitnessReports'}
