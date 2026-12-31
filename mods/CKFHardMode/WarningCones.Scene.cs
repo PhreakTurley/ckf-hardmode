@@ -17,7 +17,7 @@ internal static partial class WarningCones
     private sealed class Surroundings
     {
         private readonly record struct Shape(Point Center, Point Extents, int Layer, bool Trigger,
-            float X, float Y, float Z, float W, long? SmokeOwner, bool Screen, bool OwnScreen)
+            float X, float Y, float Z, float W, long? SmokeOwner, bool Screen, bool OwnScreen, bool Unseen = false)
         {
             // Compare with the original scan, so small movements accumulate.
             // Equivalent rotations can have opposite quaternion signs.
@@ -27,7 +27,7 @@ internal static partial class WarningCones
             internal bool Matches(Shape next)
             {
                 if (Layer != next.Layer || Trigger != next.Trigger || SmokeOwner != next.SmokeOwner ||
-                    Screen != next.Screen || OwnScreen != next.OwnScreen ||
+                    Screen != next.Screen || OwnScreen != next.OwnScreen || Unseen != next.Unseen ||
                     !Near(Center, next.Center) || !Near(Extents, next.Extents)) return false;
                 float sign = X * next.X + Y * next.Y + Z * next.Z + W * next.W < 0 ? -1 : 1;
                 return MathF.Abs(X - sign * next.X) < .0001f && MathF.Abs(Y - sign * next.Y) < .0001f &&
@@ -40,14 +40,16 @@ internal static partial class WarningCones
         private static Il2CppReferenceArray<Collider> buffer;
         private static readonly Dictionary<IntPtr, Shape> current = new();
         private static readonly List<(IntPtr Id, Vector3 Position)> units = new();
-        private static int characterMask;
+        private static readonly List<(IntPtr Id, Transform Root)> hiddenRoots = new();
+        private static int characterMask, enemyMask;
         private static GameManager frame;
 
         internal static void BeginFrame(GameManager game)
         {
             frame = game;
             units.Clear();
-            characterMask = 0;
+            hiddenRoots.Clear();
+            characterMask = enemyMask = 0;
         }
 
         // Selection can change hit colliders without moving a unit. Compare
@@ -69,13 +71,34 @@ internal static partial class WarningCones
             for (int i = 0; i < n; ++i)
             {
                 var unit = enemies[i];
-                if (unit && unit.gameObject.activeInHierarchy) units.Add((unit.Pointer, unit.RootPosition));
+                if (!unit || !unit.gameObject.activeInHierarchy) continue;
+                units.Add((unit.Pointer, unit.RootPosition));
+                if (unit.IsSleeping() || unit.IsUnitInvisible()) hiddenRoots.Add((unit.Pointer, unit.transform));
             }
             characterMask = game.RayCastLayerMaskOnlyCharacters.value;
+            enemyMask = game.RayCastLayerMaskOnlyEnemies.value;
             frame = null;
         }
         private static bool warned;
         private readonly Dictionary<IntPtr, Shape> saved = new();
+        private readonly List<(Vector3 Center, float RadiusSquared)> unseen = new();
+        internal int UnseenMask { get; private set; }
+        internal bool NearUnseen(Vector3 from, Vector3 to)
+        {
+            float x = to.x - from.x, z = to.z - from.z;
+            float length = x*x + z*z;
+            foreach (var (p, radiusSquared) in unseen)
+            {
+                float dx = p.x - from.x, dz = p.z - from.z;
+                float t = length == 0 ? 0 : Math.Clamp((dx*x + dz*z) / length, 0, 1);
+                dx -= t*x;
+                dz -= t*z;
+                if (dx*dx + dz*dz <= radiusSquared) return true;
+            }
+            return false;
+        }
+        internal bool IsUnseen(Collider collider) =>
+            collider && saved.TryGetValue(collider.Pointer, out var shape) && shape.Unseen;
         private bool blocked;
         internal bool Known { get; private set; }
         internal bool Empty { get; private set; }
@@ -84,7 +107,10 @@ internal static partial class WarningCones
         internal void Capture(View view, AIController source, ICombatEntity player)
         {
             saved.Clear();
+            unseen.Clear();
+            UnseenMask = 0;
             Known = Read(view, source, player, saved, out blocked, out bool empty, out var failure);
+            if (unseen.Count > 0) UnseenMask = enemyMask & view.Move.SightMask;
             Unknown = failure;
             Empty = Known && empty;
         }
@@ -116,7 +142,7 @@ internal static partial class WarningCones
         private static string ObjectKind(Shape shape) =>
             shape.Layer == -1 ? "unit" : shape.SmokeOwner.HasValue ? "smoke" : "collider";
 
-        private static bool Read(View view, AIController source, ICombatEntity player,
+        private bool Read(View view, AIController source, ICombatEntity player,
             Dictionary<IntPtr, Shape> result, out bool blocked, out bool empty, out string failure)
         {
             blocked = false;
@@ -208,9 +234,23 @@ internal static partial class WarningCones
                         bool overlaps = view.AngleDegrees <= 180 ? left && right : left || right;
                         if (!overlaps) return;
                     }
-                    var q = collider.transform.rotation;
+                    var node = collider.transform;
+                    var q = node.rotation;
+                    int layer = collider.gameObject.layer;
+                    // A sleeping unit can straddle a cone edge with its root
+                    // outside. Track the actual intersecting hitbox, including
+                    // a change of visibility without any change in position.
+                    bool hidden = false;
+                    if (view.Type != Kind.Motion && (enemyMask & (1 << layer)) != 0)
+                        foreach (var (id, root) in hiddenRoots)
+                        {
+                            if (id == view.Source || !root || !node.IsChildOf(root)) continue;
+                            hidden = true;
+                            if (result == saved) unseen.Add((p, e.x*e.x + e.z*e.z));
+                            break;
+                        }
                     result[collider.Pointer] = new Shape(new Point(p.x, p.y, p.z), new Point(e.x, e.y, e.z),
-                        collider.gameObject.layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen, ownScreen);
+                        layer, collider.isTrigger, q.x, q.y, q.z, q.w, owner, screen, ownScreen, hidden);
                 }
             }
             catch (Exception ex)

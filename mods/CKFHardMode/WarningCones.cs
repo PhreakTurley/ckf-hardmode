@@ -480,7 +480,10 @@ internal static partial class WarningCones
         private const int FloorCapacity = 32;
         private readonly Il2CppStructArray<RaycastHit> hits = new(FloorCapacity);
         private readonly float[] heights = new float[FloorCapacity];
-        private readonly Dictionary<int, bool> stairColliders = new();
+        private enum FloorKind : byte { Ordinary, Stair, Drone, Damaged }
+        private readonly Dictionary<int, FloorKind> floorKinds = new();
+        private bool navigation;
+        private int unsupported, steep, hiddenRays;
         private int stairColumns, underStairs;
 
         internal Preview(FloorConeBase floor) => this.floor = floor;
@@ -726,7 +729,8 @@ internal static partial class WarningCones
         private void ResetCounts()
         {
             precomputed = false;
-            stairColliders.Clear();
+            floorKinds.Clear();
+            unsupported = steep = hiddenRays = 0;
             stairColumns = underStairs = 0;
             tested = positives = columns = detectorCalls = postureCalls = floorCalls = 0;
             verifiedFull = verifiedHalf = false;
@@ -837,6 +841,66 @@ internal static partial class WarningCones
                 $"floor casts {floorCalls}, detector calls {detectorCalls}, direct posture checks {postureCalls}{timing}.");
         }
 
+        private Vector3 highOffset, lowOffset;
+
+        // Only reconsider negative samples, and only if every hit in the
+        // requested mask belongs to an unseen enemy. Never change a collider,
+        // a shared layer mask, or the player's real movement detector.
+        private bool OnlyUnseen(Vector3 origin, Vector3 point, bool low, int mask)
+        {
+            if (scene.UnseenMask == 0 || !scene.NearUnseen(origin, point)) return false;
+            var offset = low ? lowOffset : highOffset;
+            float x = point.x + offset.x - origin.x, y = point.y + offset.y - origin.y,
+                z = point.z + offset.z - origin.z;
+            float length = MathF.Sqrt(x*x + y*y + z*z);
+            if (length < .001f) return false;
+            var direction = new Vector3(x / length, y / length, z / length);
+            int n = Physics.RaycastNonAlloc(origin, direction, hits, length, mask);
+            if (n == 0 || n == hits.Length) return false;
+            for (int i = 0; i < n; ++i)
+                if (!scene.IsUnseen(hits[i].collider)) return false;
+            ++hiddenRays;
+            return true;
+        }
+
+        private bool BehindSleeper(Vector3 point, bool low)
+        {
+            if (scene.UnseenMask == 0) return false;
+            var eye = new Vector3(observerPosition.x + highOffset.x, observerPosition.y + highOffset.y,
+                observerPosition.z + highOffset.z);
+            if (!OnlyUnseen(eye, point, low, scene.UnseenMask)) return false;
+            // Preserve CheckEnemiesForPoint's smoke gate, then let the native
+            // processor decide range, angle, cover and the requested posture.
+            var actor = source.TryCast<ICombatEntity>();
+            if (RulesUtil.IsSmokeBlockSight(actor, target, source.RootPosition, point) &&
+                (state.InSmokeArea || target.TryCast<PlayerController>().IsUnitInSmokeArea(point))) return false;
+            var mask = RulesUtil.ApplySmokeRulesToMask(actor, target, (LayerMask)view.Move.SightMask,
+                observerPosition, point);
+            mask = (LayerMask)(mask.value & ~scene.UnseenMask);
+            clearWarnings();
+            ++detectorCalls;
+            if (view.Watch) check.ProcessEnemyOverwatchDetect(point, observerPosition, source, state, mask);
+            else check.ProcessEnemyVisualDetect(point, observerPosition, source, state, mask);
+            bool detected = view.Watch ? state.OverwatchDetected : state.VisualDetected;
+            if (detected) state.VisualDetected = state.OverwatchDetected = false;
+            return detected;
+        }
+
+        private bool BehindCameraSleeper(Vector3 point, bool low)
+        {
+            if (scene.UnseenMask == 0) return false;
+            var eye = cameraEye ??= device.GetEyeCameraTransform().position;
+            // ProcessCameraVisualDetect uses the full stealth mask. Require
+            // a clear ray through all other layers, including terrain.
+            if (!OnlyUnseen(eye, point, low, view.Move.SightMask)) return false;
+            if (low) return true; // Standing already passed the camera gates.
+            if (check.disguiseMoveMode || smoke == null || smoke.PointInSmokeArea(point, -1L, false) ||
+                Distance(eye, point) >= device.GetSightDistance()) return false;
+            var p = new Vector2(point.x, point.z);
+            return RPG.Util.GeometryUtil.IsPointOnHalfPlane(state.CachedPosition2d, state.CachedLeftFieldOfView2d, p) &&
+                RPG.Util.GeometryUtil.IsPointOnHalfPlane(state.CachedPosition2d, state.CachedRightFieldOfView2d, p);
+        }
+
         private bool Warns(Vector3 point)
         {
             ++detectorCalls;
@@ -849,12 +913,13 @@ internal static partial class WarningCones
             }
             if (view.Watch)
             {
-                if (!state.OverwatchDetected) return false;
+                if (!state.OverwatchDetected) return BehindSleeper(point, false);
                 state.OverwatchDetected = false;
             }
             else
             {
-                if (!state.VisualDetected) return false;
+                if (!state.VisualDetected) return view.Type == Kind.Sight && scene.UnseenMask != 0 &&
+                    BehindSleeper(point, check.crouchMoveMode);
                 state.VisualDetected = false;
             }
             return true;
@@ -864,7 +929,7 @@ internal static partial class WarningCones
         {
             ++detectorCalls;
             check.CheckCamerasForPoint(playerId, point);
-            if (!state.VisualDetected) return Zone.Clear;
+            if (!state.VisualDetected && !BehindCameraSleeper(point, false)) return Zone.Clear;
             ++positives;
             state.VisualDetected = false;
             clearWarnings();
@@ -875,7 +940,7 @@ internal static partial class WarningCones
             cameraEye ??= device.GetEyeCameraTransform().position;
             ++detectorCalls;
             lowCamera.ProcessCameraVisualDetect(point, cameraEye.Value, device, state);
-            if (!state.VisualDetected) return Zone.Half;
+            if (!state.VisualDetected && !BehindCameraSleeper(point, true)) return Zone.Half;
             state.VisualDetected = false;
             clearLowWarnings();
             return Zone.Full;
@@ -922,6 +987,12 @@ internal static partial class WarningCones
                 ++postureCalls;
                 low = RulesUtil.RaycastSightLineForLowCoverSimulation(observerPosition, point,
                     true, view.SightDistance, mask, false, -1L);
+                if (!low && scene.UnseenMask != 0 && scene.NearUnseen(observerPosition, point))
+                {
+                    check.crouchMoveMode = true;
+                    try { low = BehindSleeper(point, true); }
+                    finally { check.crouchMoveMode = false; }
+                }
             }
             catch (Exception ex) { throw new RetryPosture(ex.Message); }
             // Verify the first of each color and periodic samples on every
@@ -937,23 +1008,53 @@ internal static partial class WarningCones
 
         // The tread boxes can be named simply "Colliders". Identify the
         // staircase in their parent chain, once per collider per sweep.
-        private bool Stair(RaycastHit hit)
+        private FloorKind Identify(RaycastHit hit)
         {
             // Use the ID already in the hit. Resolving collider goes through
             // Unity's object lookup, even for the same tread on adjacent rays.
             int id = hit.m_Collider.m_Data;
-            if (stairColliders.TryGetValue(id, out bool known)) return known;
+            if (floorKinds.TryGetValue(id, out var known)) return known;
             var collider = hit.collider;
-            if (!collider) return false;
+            if (!collider) return FloorKind.Ordinary;
             var node = collider.transform;
+            var kind = FloorKind.Ordinary;
             for (int i = 0; i < 4 && node; ++i, node = node.parent)
-                if (node.name?.StartsWith("Stairs", StringComparison.OrdinalIgnoreCase) == true)
-                    return stairColliders[id] = true;
-            return stairColliders[id] = false;
+            {
+                string name = node.name;
+                if (name == null) continue;
+                if (name.StartsWith("Stairs", StringComparison.OrdinalIgnoreCase))
+                    return floorKinds[id] = FloorKind.Stair;
+                if (name.StartsWith("Cavern Drone Floor", StringComparison.OrdinalIgnoreCase))
+                    return floorKinds[id] = FloorKind.Drone;
+                if (name.Contains("Floor Plate", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Floor Hole", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Floor Destroyed", StringComparison.OrdinalIgnoreCase))
+                    kind = FloorKind.Damaged;
+            }
+            return floorKinds[id] = kind;
         }
 
-        // Keep ordinary multilevel floors and the clearance strip along walls.
-        // Only a stair directly above a lower return can veto that return.
+        // The floor layer also contains full square drone helpers under
+        // half-grates, the sides of tilted plates and inaccessible pit beds.
+        // A nearby path can support an edge but cannot move the sample, lend
+        // it a warning or supply a different floor across a drop.
+        private bool Supported(Point p, float up, FloorKind kind)
+        {
+            if (kind == FloorKind.Stair) return true;
+            if (up > 0 && up < .68f) { ++steep; return false; }
+            if (view.Type == Kind.Motion || !navigation) return true;
+            if (kind == FloorKind.Drone) return PathSurface(p, .22f) != null;
+            // Anchor the test to the projector. Cached geometry must not
+            // depend on which merc first hovered over the cone.
+            if (up <= 0 || (up > .999f && kind == FloorKind.Ordinary &&
+                MathF.Abs(p.Y - view.Origin.Y) <= (device == null ? .45f : StairHeight))) return true;
+            if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
+                .6f, view.Move.Agent, view.Move.Areas)) return false;
+            var q = hit.m_Position;
+            float dx = q.x - p.X, dz = q.z - p.Z;
+            return dx*dx + dz*dz <= .55f*.55f && MathF.Abs(q.y - p.Y) <= .32f;
+        }
+
         private const float StairHeight = 2.6f;
         private int Floors(Point p, float extent, out bool stair, bool refine = false)
         {
@@ -967,7 +1068,18 @@ internal static partial class WarningCones
             if (count == hits.Length) return count;
             // The hit structs already contain world positions. Their property
             // getters would invoke IL2CPP again for every floor and nav sample.
-            for (int i = 0; i < count; ++i) heights[i] = hits[i].m_Point.y;
+            Span<FloorKind> kinds = stackalloc FloorKind[count];
+            int valid = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                var hit = hits[i];
+                var kind = Identify(hit);
+                float y = hit.m_Point.y;
+                if (!Supported(p with { Y = y }, hit.m_Normal.y, kind)) { ++unsupported; continue; }
+                kinds[valid] = kind;
+                heights[valid++] = y;
+            }
+            count = valid;
             if (count < 2 || view.Type == Kind.Motion || view.Move.Areas == 0) return count;
 
             // Preserve the hit/height pairing until every overlap has
@@ -980,13 +1092,13 @@ internal static partial class WarningCones
                 for (int j = 0; j < count; ++j)
                 {
                     float rise = heights[j] - y;
-                    if (rise < .15f || rise > StairHeight || !Stair(hits[j])) continue;
+                    if (rise < .15f || rise > StairHeight || kinds[j] != FloorKind.Stair) continue;
                     stair = covered = true;
                     break;
                 }
                 // A sideways snap or a match on the tread above isn't a
                 // walkable lower floor. Use less than one riser of tolerance.
-                remove[i] = covered && !Stair(hits[i]) && PathSurface(p with { Y = y }, .22f) == null;
+                remove[i] = covered && kinds[i] != FloorKind.Stair && PathSurface(p with { Y = y }, .22f) == null;
             }
             if (!stair) return count;
             int kept = 0;
@@ -1038,7 +1150,15 @@ internal static partial class WarningCones
         {
             Trace("start", $"queuedMs={1000.0 * (Stopwatch.GetTimestamp() - queuedAt) / Stopwatch.Frequency:F2}");
             if (!Prepare(player)) yield break;
+            navigation = view.Type != Kind.Motion && view.Move.Areas != 0 &&
+                NavMesh.SamplePositionFilter(player.RootPosition, out _, .6f, view.Move.Agent, view.Move.Areas);
             scene.Capture(view, source, player);
+            if (scene.UnseenMask != 0)
+            {
+                target = player;
+                highOffset = CharacterTransforms.GetAttackOriginOffeset();
+                lowOffset = CharacterTransforms.GetAttackTargetLowOffset();
+            }
             if (!scene.Known) Trace("scene-unreadable", $"reason={scene.Unknown}");
             var grid = new ConeGrid(view.Origin, view.YawRadians, view.AngleDegrees, view.Range, view.Inner,
                 view.Type == Kind.Motion);
@@ -1057,7 +1177,10 @@ internal static partial class WarningCones
                 if (count > 0) ++columns;
                 int before = positives;
                 column?.Clear();
-                for (int j = 0; j < count; ++j)
+                // Near-coincident grates and bent plates can swap order on
+                // adjacent casts. Prefer the top of each layer consistently.
+                if (column == null && count > 1) Array.Sort(heights, 0, count);
+                for (int j = count - 1; j >= 0; --j)
                 {
                     var p = Surface(site with { Y = heights[j] });
                     if (column != null) column.Add(p);
@@ -1073,6 +1196,7 @@ internal static partial class WarningCones
                 yield return 0;
             }
             if (stairColumns > 0) Trace("under-stairs", $"columns={stairColumns} removed={underStairs}");
+            Trace("surface", $"navigation={navigation} rejected={unsupported} steep={steep} hiddenRays={hiddenRays}");
             // A lone hit at the apex can triangulate into a tiny speck. Count
             // distinct floor columns before boundary refinement adds more hits.
             if (warningColumns < 2)
