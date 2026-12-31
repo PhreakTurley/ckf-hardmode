@@ -39,7 +39,7 @@ internal static partial class WarningCones
     private static readonly HashSet<IntPtr> deviceErrors = new();
     private static Material ink;
     private static bool failed;
-    private static bool baseline, inputFailed;
+    private static bool baseline, inputFailed, comparisonChanged;
     private static bool directPosture = true;
     // Repeated hovers can recreate previews. Keep those duplicates from
     // using the entire diagnostic budget before other enemies are shown.
@@ -102,7 +102,7 @@ internal static partial class WarningCones
         {
             if (!Input.GetKeyDown(KeyCode.F7) || !Application.isFocused) return;
             baseline = !baseline;
-            Plugin.Log.LogInfo($"WarningCones F7 display={(baseline ? "original" : "modded")}");
+            comparisonChanged = true;
         }
         catch (Exception ex)
         {
@@ -185,7 +185,21 @@ internal static partial class WarningCones
             }
         }
         catch (Exception ex) { Stop(ex); }
-        finally { smoke = null; candidate = null; Surroundings.BeginFrame(null); }
+        finally
+        {
+            if (comparisonChanged)
+            {
+                comparisonChanged = false;
+                int replacements = 0;
+                foreach (var preview in visible)
+                    if (preview.Showing) ++replacements;
+                CacheLog($"event=F7 requested={(baseline ? "original" : "modded")} " +
+                    $"replacements={replacements} requestedCones={visible.Count}");
+            }
+            smoke = null;
+            candidate = null;
+            Surroundings.BeginFrame(null);
+        }
     }
 
     private static Camera Collect(GameManager game, IntPtr room, out IntPtr owner)
@@ -493,7 +507,11 @@ internal static partial class WarningCones
         private Vector3? cameraEye;
         private AIDetectorCheck.EnemyDetectorState state;
         private Mesh mesh;
+        private int[] triangleIndices;
+        private MeshFilter filter;
+        private Material boundInk;
         private bool ready, suppressed, reused;
+        internal bool Showing => suppressed;
         private long queuedAt;
         internal bool Pending => sweep != null;
         internal (bool Refresh, long QueuedAt) Priority => (ready, queuedAt);
@@ -550,6 +568,7 @@ internal static partial class WarningCones
         {
             if (!keepMesh) ready = false;
             if (renderer && renderer.enabled) renderer.enabled = false;
+            boundInk = null;
             RestoreOriginal();
         }
 
@@ -564,7 +583,7 @@ internal static partial class WarningCones
         // start a detector with the previous merc's order during a handoff.
         internal bool Hold(View next, AIController enemy)
         {
-            if (parked || !ready || !scene.Known || Pending || !mesh ||
+            if (parked || !ready || !scene.Known || Pending ||
                 next.Move.Room != view.Move.Room || next.Source != view.Source || next.Type != view.Type) return false;
             if (enemy && Misaligned(ref next, enemy)) return false;
             string change = Changes(next, view.Move);
@@ -596,8 +615,11 @@ internal static partial class WarningCones
             }
             if (!parked)
             {
-                Trace("park", $"planning={planning} sceneKnown={scene.Known} pending={Pending}");
-                display = null;
+                if (!baseline)
+                {
+                    Trace("park", $"planning={planning} sceneKnown={scene.Known} pending={Pending}");
+                    display = null;
+                }
                 Restore(keepMesh: true);
             }
             parked = true;
@@ -696,8 +718,8 @@ internal static partial class WarningCones
                     if (scene.Matches(view, enemy, player, out reason))
                     {
                         bool repaint = Colors() != uploadedColors;
-                        if (repaint) Paint();
-                        if (returning || repaint)
+                        if (repaint && mesh) Paint();
+                        if ((returning && !comparisonChanged) || repaint)
                             Trace("hit", $"previousOwner={previous:X} empty={scene.Empty} repaint={repaint} scanStarted=false");
                         if (precomputed)
                         {
@@ -1357,7 +1379,9 @@ internal static partial class WarningCones
             }
             if (!Stable(player)) yield break;
             grid.Checks.Capture(grid);
-            if (!Upload(grid))
+            painted = grid.Vertices;
+            triangleIndices = grid.Triangles.ToArray();
+            if (!Upload())
             {
                 Retain("incomplete mesh upload");
                 yield break;
@@ -1453,24 +1477,49 @@ internal static partial class WarningCones
                 int mask = camera.cullingMask;
                 int layer = floor.gameObject.layer;
                 if ((mask & (1 << layer)) == 0) layer = 0;
-                if (!camera.isActiveAndEnabled || (mask & (1 << layer)) == 0 ||
-                    !mesh || !ink || !ink.shader || !ink.shader.isSupported || ink.passCount == 0)
+                if (!camera.isActiveAndEnabled || (mask & (1 << layer)) == 0)
                 {
                     Restore(keepMesh: true);
-                    DisplayState("native-unavailable-renderer");
-                    Fallback("unavailable camera layer, mesh or material");
+                    DisplayState(camera.isActiveAndEnabled ? "native-excluded-layer" : "native-inactive-camera");
                     return;
                 }
-                if (!surface)
+                // A completed scan can outlive its Unity resources, especially
+                // when prepared before the first hover. Restore the upload
+                // from the validated geometry without running detection again.
+                if (!mesh)
                 {
+                    if (!Upload()) throw new InvalidOperationException("Incomplete replacement mesh upload.");
+                    Trace("repair", "resource=mesh scanStarted=false");
+                }
+                if (!ink)
+                {
+                    ink = CreateInk();
+                    Trace("repair", "resource=material scanStarted=false");
+                }
+                if (!ink.shader || !ink.shader.isSupported || ink.passCount == 0)
+                {
+                    Restore(keepMesh: true);
+                    DisplayState(!ink.shader ? "native-missing-shader" :
+                        !ink.shader.isSupported ? "native-unsupported-shader" : "native-no-shader-passes");
+                    return;
+                }
+                if (!surface || !renderer || !filter)
+                {
+                    if (surface) UObject.Destroy(surface);
                     surface = new GameObject("CKF Warning " + view.Type);
                     appliedScale = 0;
-                    surface.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    filter = surface.AddComponent<MeshFilter>();
                     renderer = surface.AddComponent<MeshRenderer>();
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                     renderer.allowOcclusionWhenDynamic = false;
+                    boundInk = null;
+                }
+                if (!ReferenceEquals(boundInk, ink))
+                {
+                    filter.sharedMesh = mesh;
                     renderer.sharedMaterial = ink;
+                    boundInk = ink;
                 }
                 if (surface.layer != layer) surface.layer = layer;
                 BiasDepth(eye, forward, orthographic);
@@ -1587,11 +1636,13 @@ internal static partial class WarningCones
             mesh.colors = colors;
         }
 
-        private bool Upload(ConeGrid grid)
+        private bool Upload()
         {
             if (!ink) ink = CreateInk();
-            if (!mesh) mesh = new Mesh();
-            painted = grid.Vertices;
+            // No MeshFilter references a precomputed mesh until first use.
+            // Release explicitly destroys it when its cache entry expires.
+            if (!mesh) mesh = new Mesh { hideFlags = HideFlags.DontUnloadUnusedAsset };
+            boundInk = null;
             var vertices = new Vector3[painted.Count];
             for (int i = 0; i < vertices.Length; i++)
             {
@@ -1604,9 +1655,9 @@ internal static partial class WarningCones
                 mesh.indexFormat = GameUnity::UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.vertices = vertices;
             Paint();
-            mesh.triangles = grid.Triangles.ToArray();
+            mesh.triangles = triangleIndices;
             mesh.RecalculateBounds();
-            return mesh.vertexCount == vertices.Length && mesh.GetIndexCount(0) == grid.Triangles.Count &&
+            return mesh.vertexCount == vertices.Length && mesh.GetIndexCount(0) == triangleIndices.Length &&
                 mesh.HasVertexAttribute(VertexAttribute.Color);
         }
     }
