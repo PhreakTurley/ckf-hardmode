@@ -1309,11 +1309,11 @@ On disk this is a JSON **array** of row objects. Matrix axes: rows are `ActionCl
 
 **Enemy Warning Cones** · `Slices.WarningCones` · `schema/warningcones.schema.json`
 
-Redraw visible warnings up to walls and cover, including floor too close to obstacles to stand on. Enemy sight keeps both colors while you crouch. Active hostile cameras and motion detectors show the area checked for running. The original display stays visible during the first scan and when a scan cannot produce a usable area. Edges are approximate. Check the movement preview before committing.
+Enemy sight and camera cones keep both colors visible while you crouch. In camera cones, yellow marks places where the camera detects a running character but misses a crouching one. Red means the camera still detects a crouching character. Motion detector outlines show the risk of running. The original display stays visible during the first scan and when a scan cannot produce a usable area. Edges are approximate. Check the movement preview before committing.
 
 ### Editor help
 
-Keep red and yellow sight areas visible while crouching. Cameras and motion detectors show the risk of running. The first scan can take several frames.
+Enemy and camera cones stay red and yellow while you crouch. In yellow areas, crouching avoids detection. Motion detector outlines show the risk of running. The first scan can take several frames.
 
 ### Configuration files
 

@@ -468,6 +468,7 @@ internal static partial class WarningCones
         private long workTicks, elapsedTicks;
         private IEnumerator<int> sweep;
         private AIDetectorCheck check;
+        private MoverOrder cameraOrder;
         private AIDetectorCheck.EnemyDetectorState state;
         private Mesh mesh;
         private bool ready, suppressed, reused;
@@ -585,6 +586,7 @@ internal static partial class WarningCones
             sweep?.Dispose();
             sweep = null;
             check = null;
+            cameraOrder = null;
             state = null;
             clearPath = clearWarnings = null;
             observer = target = null;
@@ -783,6 +785,7 @@ internal static partial class WarningCones
             }
             state = states[id];
             state.VisualDetected = false;
+            if (camera) cameraOrder = order;
             clearWarnings = order.SecurityDeviceWarnings.Clear;
             return true;
         }
@@ -847,10 +850,16 @@ internal static partial class WarningCones
             var pos = new Vector3(p.X, p.Y, p.Z);
             if (!Warns(pos)) return new Sample(p, Zone.Clear);
             ++positives;
-            // Only classify a positive warning. The extra posture test chooses
-            // between the cone's two native colors without adding danger.
-            if (view.Type != Kind.Sight) return new Sample(p, Zone.Full);
-            return new Sample(p, CrouchVisible(pos) ? Zone.Full : Zone.Half);
+            // Posture can only recolor a point inside the warning envelope.
+            if (view.Type == Kind.Sight)
+                return new Sample(p, CrouchVisible(pos) ? Zone.Full : Zone.Half);
+            if (view.Type != Kind.Camera) return new Sample(p, Zone.Full);
+
+            // ProcessCameraVisualDetect selects its target offset from
+            // unitMover.MoveMode. Only change the sweep's private order.
+            cameraOrder.MoveMode = Constants.MovementMode.Crouch;
+            try { return new Sample(p, Warns(pos) ? Zone.Full : Zone.Half); }
+            finally { cameraOrder.MoveMode = Constants.MovementMode.Run; }
         }
 
         private bool FullCrouchCheck(Vector3 point)
@@ -1270,7 +1279,8 @@ internal static partial class WarningCones
                 else
                 {
                     float dx = p.X - view.Origin.X, dz = p.Z - view.Origin.Z;
-                    colors[i] = Color.Lerp(full, half, MathF.Sqrt(dx * dx + dz * dz) / view.Range);
+                    var gradient = Color.Lerp(full, half, MathF.Sqrt(dx * dx + dz * dz) / view.Range);
+                    colors[i] = zone == Zone.Half ? new Color(1f, .77f, .12f, gradient.a) : gradient;
                 }
             }
             mesh.colors = colors;

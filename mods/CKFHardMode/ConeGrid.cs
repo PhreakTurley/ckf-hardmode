@@ -258,26 +258,18 @@ internal sealed class ConeGrid
         }
         // Start each floor from its first available corner, preserving winding.
         // A missing corner clips this face, not its entire row of triangles.
-        int start = Triangles.Count;
-        JoinFrom(f.A, f.B, f.C, 0, probe);
+        int lowerStart = JoinFrom(f.A, f.B, f.C, 0, probe);
         JoinFrom(f.B, f.C, f.A, 1, probe);
         JoinFrom(f.C, f.A, f.B, 2, probe);
-        if (deviceLayers && clippedEnds.Count != 0 && Triangles.Count > start + 3 &&
-            a != null && b != null && c != null)
-            CheckOverlap(start, a[0], b[0], c[0]);
+        if (lowerStart >= 0 && clippedEnds.Count != 0 && Triangles.Count > lowerStart)
+            CheckOverlap(lowerStart, a[0].Position, b[0].Position, c[0].Position);
     }
 
     // When the slab ends under a stair, clipping the slab can leave a
     // second rim across the middle of a fully warned tread. Check only
     // triangles emitted for this same cell. Never change the fill.
-    private void CheckOverlap(int start, Sample a, Sample b, Sample c)
+    private void CheckOverlap(int lowerStart, Point p, Point q, Point r)
     {
-        if (a.Warning == Zone.Clear || b.Warning == Zone.Clear || c.Warning == Zone.Clear ||
-            Vertices[Triangles[start]] != a || Vertices[Triangles[start + 1]] != b ||
-            Vertices[Triangles[start + 2]] != c) return;
-        var p = a.Position;
-        var q = b.Position;
-        var r = c.Position;
         double area = Cross(p, q, r);
         if (area >= 0) return;
         bool Under(Point v)
@@ -286,11 +278,11 @@ internal sealed class ConeGrid
             double depth = x * p.Y + y * q.Y + (1 - x - y) * r.Y - v.Y;
             return depth >= 0 && depth <= .8;
         }
-        for (int i = start + 3; i < Triangles.Count; i += 3)
+        for (int i = lowerStart; i < Triangles.Count; i += 3)
         {
             for (int j = 0; j < 3; ++j)
             {
-                int u = Triangles[i + j], v = Triangles[i + (j + 1) % 3];
+                int u = shared[Triangles[i + j]], v = shared[Triangles[i + (j + 1) % 3]];
                 if (!perimeter.Contains((u, v))) continue;
                 var left = Vertices[u].Position;
                 var right = Vertices[v].Position;
@@ -307,9 +299,10 @@ internal sealed class ConeGrid
         }
     }
 
-    private void JoinFrom(int ia, int ib, int ic, int earlier, Probe probe)
+    private int JoinFrom(int ia, int ib, int ic, int earlier, Probe probe)
     {
-        if (floors[ia] == null) return;
+        int lowerStart = -1;
+        if (floors[ia] == null) return lowerStart;
         foreach (var a in floors[ia])
         {
             var left = Neighbor(ia, ib, a.Position, probe);
@@ -320,7 +313,15 @@ internal sealed class ConeGrid
             {
                 if (Connected(b.Position, c.Position) ||
                     (deviceLayers && b == floors[ib][0] && c == floors[ic][0] && StairLink(ib, ic, probe)))
+                {
                     Fill(a, b, c, probe);
+                    // A fully warned top face can be split into several
+                    // triangles by the camera's red/yellow transition.
+                    if (deviceLayers && earlier == 0 &&
+                        a == floors[ia][0] && b == floors[ib][0] && c == floors[ic][0] &&
+                        a.Warning != Zone.Clear && b.Warning != Zone.Clear && c.Warning != Zone.Clear)
+                        lowerStart = Triangles.Count;
+                }
                 continue;
             }
             if (left is Sample l) ClipPair(a, l, ic, probe);
@@ -328,6 +329,7 @@ internal sealed class ConeGrid
             else if (a.Warning != Zone.Clear)
                 Fill(a, Limit(a, ib, probe), Limit(a, ic, probe), probe);
         }
+        return lowerStart;
     }
 
     private void ClipPair(Sample a, Sample b, int missing, Probe probe)
@@ -417,7 +419,13 @@ internal sealed class ConeGrid
         }
         if (left.HasValue) Checks.Boundaries.Add((left.Value, a));
         if (right.HasValue) Checks.Boundaries.Add((right.Value, b));
-        return crossings[key] = Point.Mid(a.Position, b.Position);
+        var crossing = Point.Mid(a.Position, b.Position);
+        // Splitting a clipped slab edge between two warning colors keeps
+        // both halves on that edge. Never tag a change to clear space.
+        if (deviceLayers && a.Warning != Zone.Clear && b.Warning != Zone.Clear &&
+            clippedEnds.Contains(key.Item1) && clippedEnds.Contains(key.Item2))
+            clippedEnds.Add(crossing);
+        return crossings[key] = crossing;
     }
 
     private int Index(Point p, Zone zone)
