@@ -594,7 +594,10 @@ internal sealed class ConeGrid
     // floor cannot close a loop, even directly above the same coordinates.
     internal int FillStairGaps() => FillStairGaps(out _);
 
-    internal int FillStairGaps(out string details)
+    internal int FillStairGaps(out string details) =>
+        PreparePerimeter(fillStairs: true, outerOnly: false, out details);
+
+    internal int PreparePerimeter(bool fillStairs, bool outerOnly, out string details)
     {
         var next = new Dictionary<int, List<int>>(perimeter.Count);
         foreach (var (a, b) in perimeter)
@@ -604,7 +607,7 @@ internal sealed class ConeGrid
         }
         // A tread can have a level rim even when the adjoining faces rise.
         var rises = new HashSet<int>();
-        for (int i = 0; i < Triangles.Count; i += 3)
+        for (int i = 0; fillStairs && i < Triangles.Count; i += 3)
         {
             int a = shared[Triangles[i]], b = shared[Triangles[i+1]], c = shared[Triangles[i+2]];
             float x = Vertices[a].Position.Y, y = Vertices[b].Position.Y, z = Vertices[c].Position.Y;
@@ -615,6 +618,7 @@ internal sealed class ConeGrid
         var rim = new HashSet<int>();
         var loop = new List<int>();
         var caps = new List<Face>();
+        var interior = new List<(int, int)>();
         int filled = 0, open = 0, large = 0, flat = 0, islands = 0, failed = 0;
         foreach (var start in perimeter)
         {
@@ -659,6 +663,13 @@ internal sealed class ConeGrid
                 low = MathF.Min(low, p.Y); high = MathF.Max(high, p.Y);
             }
             if (area2 <= 0) continue;
+            // A closed hole keeps its fill boundary without a bright strip.
+            // Open cuts and disconnected visible islands wind the other way.
+            // Scanners rely on the strip alone to show an opening.
+            if (outerOnly)
+                for (int i = 0; i < loop.Count; ++i)
+                    interior.Add((loop[i], loop[(i + 1) % loop.Count]));
+            if (!fillStairs) continue;
             if (area2 > 2.5 || right - left > 4.5f || front - back > 4.5f ||
                 high - low > 1.35f || loop.Count > 160) { ++large; continue; }
             if (high - low < .08f && !rim.Overlaps(rises)) { ++flat; continue; }
@@ -700,6 +711,7 @@ internal sealed class ConeGrid
         int beforeSeams = perimeter.Count;
         perimeter.ExceptWith(coveredSeams);
         details = $"stairLinks={confirmedLinks}/{stairLinks.Count} coveredSeams={beforeSeams - perimeter.Count} openOrComplex={open} large={large} flat={flat} islands={islands} triangulationFailed={failed}";
+        perimeter.ExceptWith(interior);
         return filled;
     }
 

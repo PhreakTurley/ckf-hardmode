@@ -520,9 +520,16 @@ internal static partial class WarningCones
         private const int FloorCapacity = 32;
         private readonly Il2CppStructArray<RaycastHit> hits = new(FloorCapacity);
         private readonly float[] heights = new float[FloorCapacity];
-        private enum FloorKind : byte { Ordinary, Stair, Drone, Damaged, Bridge }
+        private enum FloorKind : byte { Ordinary, Stair, Drone, Damaged, Bridge, BrokenEnd, Pit }
         private readonly Dictionary<int, FloorKind> floorKinds = new();
         private readonly List<Bounds> deckBounds = new();
+        private readonly List<Bounds> brokenEnds = new();
+        private readonly List<(Vector3 Point, bool Reachable)> pitChecks = new();
+        private Vector3? walkStart;
+        private bool skipPitCheck;
+        private NavMeshPath pitPath;
+        private NavMeshQueryFilter pitFilter;
+        private int disconnected;
         private bool navigation;
         private int unsupported, steep, hiddenRays;
         private int stairColumns, underStairs;
@@ -776,6 +783,11 @@ internal static partial class WarningCones
             precomputed = false;
             floorKinds.Clear();
             deckBounds.Clear();
+            brokenEnds.Clear();
+            pitChecks.Clear();
+            walkStart = null;
+            skipPitCheck = false;
+            disconnected = 0;
             unsupported = steep = hiddenRays = 0;
             stairColumns = underStairs = 0;
             tested = positives = columns = detectorCalls = postureCalls = floorCalls = 0;
@@ -1064,6 +1076,7 @@ internal static partial class WarningCones
             if (!collider) return FloorKind.Ordinary;
             var node = collider.transform;
             var kind = FloorKind.Ordinary;
+            bool brokenEnd = false;
             for (int i = 0; i < 4 && node; ++i, node = node.parent)
             {
                 string name = node.name;
@@ -1072,11 +1085,17 @@ internal static partial class WarningCones
                     return floorKinds[id] = FloorKind.Stair;
                 if (name.StartsWith("Cavern Drone Floor", StringComparison.OrdinalIgnoreCase))
                     return floorKinds[id] = FloorKind.Drone;
+                if (name.StartsWith("Floor Gray ", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("Sunken Crate ", StringComparison.OrdinalIgnoreCase))
+                    kind = FloorKind.Pit;
+                if (name.Contains("Floor Destroyed A", StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains("Floor Destroyed C", StringComparison.OrdinalIgnoreCase))
+                    brokenEnd = true;
                 // The adjacent grates have generic names. Their shared
                 // platform parent distinguishes them from isolated debris.
                 if (name.Contains("Platform Destroyed", StringComparison.OrdinalIgnoreCase) &&
                     name.Contains("w Bridge", StringComparison.OrdinalIgnoreCase))
-                    kind = FloorKind.Bridge;
+                    kind = brokenEnd ? FloorKind.BrokenEnd : FloorKind.Bridge;
                 else if (kind == FloorKind.Ordinary && (
                     name.Contains("Floor Plate", StringComparison.OrdinalIgnoreCase) ||
                     name.Contains("Floor Hole", StringComparison.OrdinalIgnoreCase) ||
@@ -1084,7 +1103,54 @@ internal static partial class WarningCones
                     kind = FloorKind.Damaged;
             }
             if (navigation && kind == FloorKind.Bridge) deckBounds.Add(collider.bounds);
+            if (navigation && kind == FloorKind.BrokenEnd) brokenEnds.Add(collider.bounds);
             return floorKinds[id] = kind;
+        }
+
+        // Sunken debris can have its own navigation polygons. A nearby
+        // polygon by itself doesn't establish a route from the playable deck.
+        // Reuse a route result only along an unobstructed navigation segment.
+        private bool ReachableBelow(Vector3 point)
+        {
+            // Check only deep returns, allowing for a wall camera's mount.
+            // Choose a local reference once, independent of the active merc.
+            float radius = view.Type == Kind.Camera ? 2 * StairHeight : StairHeight;
+            if (skipPitCheck || view.Origin.Y - point.y <= radius) return true;
+            try
+            {
+                if (!walkStart.HasValue)
+                {
+                    var origin = new Vector3(view.Origin.X, view.Origin.Y, view.Origin.Z);
+                    if (!NavMesh.SamplePositionFilter(origin, out var start, radius, view.Move.Agent, view.Move.Areas))
+                    {
+                        skipPitCheck = true;
+                        Trace("pit-check", "unavailable=no-local-path");
+                        return true;
+                    }
+                    walkStart = start.m_Position;
+                }
+                if (walkStart.Value.y - point.y <= StairHeight) return true;
+                foreach (var (other, reachable) in pitChecks)
+                {
+                    if (MathF.Abs(other.y - point.y) > .8f) continue;
+                    if (!NavMesh.RaycastFilter(other, point, out _, view.Move.Agent, view.Move.Areas))
+                        return reachable;
+                }
+                pitPath ??= new NavMeshPath();
+                pitFilter ??= new NavMeshQueryFilter();
+                pitFilter.agentTypeID = view.Move.Agent;
+                pitFilter.areaMask = view.Move.Areas;
+                bool complete = NavMesh.CalculatePath(walkStart.Value, point, pitFilter, pitPath) &&
+                    pitPath.status == NavMeshPathStatus.PathComplete;
+                pitChecks.Add((point, complete));
+                return complete;
+            }
+            catch (Exception ex)
+            {
+                skipPitCheck = true;
+                Trace("pit-check", $"unavailable={ex.Message}");
+                return true;
+            }
         }
 
         // The floor layer also contains full square drone helpers under
@@ -1100,17 +1166,22 @@ internal static partial class WarningCones
             if (kind == FloorKind.Drone) return PathSurface(p, .22f) != null;
             // Anchor the test to the projector. Cached geometry must not
             // depend on which merc first hovered over the cone.
-            if (up <= 0 || (up > .999f && kind == FloorKind.Ordinary &&
+            if (up <= 0 || (up > .999f && kind is FloorKind.Ordinary or FloorKind.Pit &&
                 MathF.Abs(p.Y - view.Origin.Y) <= (device == null ? .45f : StairHeight))) return true;
             // On damaged walkways a raised plate can carry the path above
             // the tilted grate beside it. Allow that rise even where the path
             // is inset from the lip. The search radius includes both offsets.
-            bool deck = kind == FloorKind.Bridge;
+            bool deck = kind is FloorKind.Bridge or FloorKind.BrokenEnd;
             if (!NavMesh.SamplePositionFilter(new Vector3(p.X, p.Y, p.Z), out var hit,
                 deck ? .76f : .6f, view.Move.Agent, view.Move.Areas)) return false;
             var q = hit.m_Position;
             float dx = q.x - p.X, dz = q.z - p.Z, rise = q.y - p.Y;
-            if (dx*dx + dz*dz > .55f*.55f || rise < -.32f || rise > (deck ? .52f : .32f)) return false;
+            // The rectangular boxes at a torn end overhang the curved path.
+            // Keep only a narrow margin there. Straight bridge sides still
+            // need the full inset allowance to reach their railings.
+            float margin = kind == FloorKind.BrokenEnd ? .06f : .55f;
+            if (dx*dx + dz*dz > margin*margin || rise < -.32f || rise > (deck ? .52f : .32f)) return false;
+            if (kind == FloorKind.Pit && !ReachableBelow(q)) { ++disconnected; return false; }
             // A bent deck can consist of several collision boxes whose tops
             // alternate above and below the continuous walking surface.
             // Use its height only on that deck, never across a floor hole.
@@ -1245,7 +1316,18 @@ internal static partial class WarningCones
                 closest = distance;
                 best = floor;
             }
-            return closest <= .65f ? best : null;
+            if (closest <= .65f) return best;
+            // At the corners the walking path can also extend past the box.
+            // Require direct support on this level, with no sideways snap.
+            foreach (var bounds in brokenEnds)
+            {
+                var c = bounds.m_Center;
+                var e = bounds.m_Extents;
+                if (MathF.Abs(c.x - p.X) <= e.x + .45f && MathF.Abs(c.z - p.Z) <= e.z + .45f &&
+                    MathF.Abs(c.y + e.y - p.Y) <= .22f)
+                    return PathSurface(p, .22f);
+            }
+            return null;
         }
 
         private IEnumerable<int> Build(ICombatEntity player)
@@ -1298,7 +1380,7 @@ internal static partial class WarningCones
                 yield return 0;
             }
             if (stairColumns > 0) Trace("under-stairs", $"columns={stairColumns} removed={underStairs}");
-            Trace("surface", $"navigation={navigation} rejected={unsupported} steep={steep} hiddenRays={hiddenRays}");
+            Trace("surface", $"navigation={navigation} rejected={unsupported} steep={steep} hiddenRays={hiddenRays} pitPaths={pitChecks.Count} disconnected={disconnected}");
             // A lone hit at the apex can triangulate into a tiny speck. Count
             // distinct floor columns before boundary refinement adds more hits.
             if (warningColumns < 2)
@@ -1364,12 +1446,10 @@ internal static partial class WarningCones
                 Retain(grid.Surfaces == 0 ? "no connected floor" : "no replacement fill");
                 yield break;
             }
-            if (view.Type is Kind.Camera or Kind.Motion)
-            {
-                int gaps = grid.FillStairGaps(out string details);
-                Trace("stair-gaps", $"filled={gaps} {details}");
-                yield return 0;
-            }
+            bool fillStairs = view.Type is Kind.Camera or Kind.Motion;
+            int gaps = grid.PreparePerimeter(fillStairs, view.Type != Kind.Motion, out string details);
+            if (fillStairs) Trace("stair-gaps", $"filled={gaps} {details}");
+            yield return 0;
             foreach (var step in grid.Outline(view.RingWidth, FindFloor, view.EdgeWidth, view.SideAngle))
                 yield return step;
             if (grid.Triangles.Count == 0)
