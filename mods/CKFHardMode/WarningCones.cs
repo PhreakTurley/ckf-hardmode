@@ -100,11 +100,9 @@ internal static partial class WarningCones
         if (inputFailed) return;
         try
         {
-            if (!Input.GetKeyDown(KeyCode.F7) || !Application.isFocused ||
-                !(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) ||
-                !(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))) return;
+            if (!Input.GetKeyDown(KeyCode.F7) || !Application.isFocused) return;
             baseline = !baseline;
-            Plugin.Log.LogInfo($"WarningCones Ctrl+Alt+F7 display={(baseline ? "original" : "modded")}");
+            Plugin.Log.LogInfo($"WarningCones F7 display={(baseline ? "original" : "modded")}");
         }
         catch (Exception ex)
         {
