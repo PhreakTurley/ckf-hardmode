@@ -1348,6 +1348,10 @@ internal static partial class WarningCones
             return color.a >= minimumAlpha ? color : new Color(color.r, color.g, color.b, minimumAlpha);
         }
 
+        // Cameras have no native crouch tint. Use Monster.prefab's
+        // halfSightColor RGB with the camera's own distance fade.
+        private static Color CrouchYellow(float alpha) => new(1f, 186f / 255f, 71f / 255f, alpha);
+
         private void Paint()
         {
             var colors = new Color[painted.Count];
@@ -1355,16 +1359,21 @@ internal static partial class WarningCones
             var (full, half, edge) = uploadedColors;
             if (view.Type != Kind.Motion)
             {
-                // Native projector gradients can use transparent endpoints.
-                // A transparent vertex color is literal on the mesh shader.
+                // Keep the native RGB. The sight yellow and the camera's
+                // outer gradient are intentionally fainter than the red fill.
                 full = Readable(full, new Color(1f, .08f, .10f, .24f), .12f);
-                half = Readable(half, view.Type == Kind.Camera ? full : new Color(1f, .77f, .12f, .24f), .12f);
                 edge = Readable(edge, new Color(1f, .17f, .09f, .90f), .50f);
                 if (view.Type == Kind.Camera)
                 {
+                    half = Readable(half, full, .05f);
                     const float fillOpacity = .88f;
                     full = new Color(full.r, full.g, full.b, full.a * fillOpacity);
                     half = new Color(half.r, half.g, half.b, half.a * fillOpacity);
+                }
+                else if (view.Type == Kind.Sight)
+                {
+                    full = new Color(full.r, full.g, full.b, full.a * .92f);
+                    half = Readable(half, CrouchYellow(.08f), .08f);
                 }
             }
             for (int i = 0; i < colors.Length; i++)
@@ -1378,7 +1387,7 @@ internal static partial class WarningCones
                 {
                     float dx = p.X - view.Origin.X, dz = p.Z - view.Origin.Z;
                     var gradient = Color.Lerp(full, half, MathF.Sqrt(dx * dx + dz * dz) / view.Range);
-                    colors[i] = zone == Zone.Half ? new Color(1f, .77f, .12f, gradient.a) : gradient;
+                    colors[i] = zone == Zone.Half ? CrouchYellow(gradient.a) : gradient;
                 }
             }
             mesh.colors = colors;
