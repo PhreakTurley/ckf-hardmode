@@ -17,7 +17,7 @@ internal static class HuntRetry
     // AIEventsResponseDispatcher.CreateHuntMoveEvent reads event 10 as its anchor.
     private const long HuntMove = 16, HuntTarget = 10;
     private const float PositionTolerance = 0.02f;
-    private const float WallClearance = 1f, RadiusTolerance = 1f, FloorTolerance = .25f;
+    private const float WallClearance = 1f, FloorTolerance = .25f;
     private const float HeadOn = .8660254f; // cos(30 degrees)
     private static IntPtr pending;
     private static Vector3 start;
@@ -80,8 +80,6 @@ internal static class HuntRetry
         => !ai.IsBehaviorAlly() && !ai.IsHeadHunter() && !ai.IsVIPHunter()
             && !ai.IsBehaviorVIP() && !ai.IsBehaviorProtectVIP() && !ai.IsBehaviorRunOnceAlerted();
 
-    private enum Approach { Unknown, Clear, Wall }
-
     // [measured] GameAssembly.dll, AIEventsResponseDispatcher.CreateHuntMoveEvent
     // (0x1810D880E-882D) reads option zero before replacing its event. Change
     // only that read. Never reorder the shared list or roll more candidates.
@@ -130,17 +128,17 @@ internal static class HuntRetry
             facing = facing.normalized;
             float limit = MathF.Cos(angle * MathF.PI / 360f);
 
-            Approach Inspect(Vector3 point)
+            bool HeadsIntoVisibleWall(Vector3 point)
             {
                 var travel = point - origin;
                 float distance = travel.magnitude;
                 if (!(distance >= 1 && distance <= range && MathF.Abs(travel.y) <= FloorTolerance))
-                    return Approach.Unknown;
+                    return false;
                 var flat = travel;
                 flat.y = 0;
                 if (Vector3.Dot(facing, flat.normalized) < limit ||
                     NavMesh.RaycastFilter(origin, point, out _, filter.agentTypeID, filter.areaMask))
-                    return Approach.Unknown;
+                    return false;
 
                 var direction = travel.normalized;
                 bool blocked = Physics.Raycast(eye, direction, out var hit, distance + WallClearance, mask);
@@ -149,26 +147,23 @@ internal static class HuntRetry
                     reportedFirstRay = true;
                     Plugin.Log.LogInfo($"HuntRetry first wall check from {eye} toward {point}, hit {blocked}.");
                 }
-                if (!blocked) return Approach.Clear;
-                // A nearer obstruction, side wall or corner gives insufficient
-                // evidence that the unit would run straight up to this wall.
-                if (!hit.collider || hit.collider.gameObject.layer != walls || hit.distance > range
-                    || hit.distance < distance - PositionTolerance || Vector3.Dot(direction, hit.normal) > -HeadOn)
-                    return Approach.Unknown;
-                return Approach.Wall;
+                if (!blocked || !hit.collider) return false;
+                return hit.collider.gameObject.layer == walls
+                    && hit.distance <= range && hit.distance >= distance - PositionTolerance
+                    && Vector3.Dot(direction, hit.normal) <= -HeadOn;
             }
 
             var original = first.position;
-            if (Inspect(original) != Approach.Wall) return;
+            if (!HeadsIntoVisibleWall(original)) return;
             var anchor = Position(target);
-            float radius = (original - anchor).magnitude;
+            // The native shortlist defines the hunt area. A move around a corner
+            // or outside the current cone is still a valid search destination.
             for (int i = 1; i < options.Count; i++)
             {
                 var candidate = options[i];
                 if (candidate == null || candidate.DisplayName != "Hunting." || candidate.FinalWeight < 0) continue;
                 var point = candidate.position;
-                if (MathF.Abs((point - anchor).magnitude - radius) > RadiusTolerance
-                    || Inspect(point) != Approach.Clear) continue;
+                if (SamePoint(point, origin) || SamePoint(point, original) || HeadsIntoVisibleWall(point)) continue;
                 __0 = i;
                 ai.AddTurnLog($"HuntRetry) Visible wall at {original}, using option {i} at {point}, target {anchor}.");
                 return;
