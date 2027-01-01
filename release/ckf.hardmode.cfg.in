@@ -26,6 +26,14 @@ DeadAirBioScan = true
 Difficulty = true
 
 # Setting type: Boolean
+# Default value: true
+DroneFlight = true
+
+# Setting type: Boolean
+# Default value: true
+DroneHearing = true
+
+# Setting type: Boolean
 # Default value: false
 Elapse = false
 
@@ -44,6 +52,10 @@ Fatigue = false
 # Setting type: Boolean
 # Default value: true
 FieldOpsUpgradeBadges = true
+
+# Setting type: Boolean
+# Default value: true
+HuntRetry = true
 
 # Setting type: Boolean
 # Default value: false
@@ -116,6 +128,14 @@ SuperChrome = false
 # Setting type: Boolean
 # Default value: true
 TeamBonuses = true
+
+# Setting type: Boolean
+# Default value: true
+TurnBonuses = true
+
+# Setting type: Boolean
+# Default value: true
+WallMarker = true
 
 # Setting type: Boolean
 # Default value: false

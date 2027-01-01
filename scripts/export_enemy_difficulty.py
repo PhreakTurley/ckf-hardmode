@@ -40,6 +40,7 @@ FIX_COLUMNS = {
     "MonsterType": {"HitPoints", "MovePoints", "MaxTalentCount", "WeaponTypeId", "EffectId"},
     "Weapon": {"Accuracy1", "Accuracy2"},
     "MonsterTalent": {"TargetEffect", "MonsterTalentGroup"},
+    "Effect": {"IconAsset"},
     "MatrixIC": {"ActionType1", "ActionPower1", "ActionType2", "ActionPower2", "SecurityTally"},
 }
 SPAWN_TAGS = ("bravestar", "corp-a", "corp-c", "fsc", "gang", "jupiter",
@@ -165,9 +166,14 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
     schema = json.loads(read(schema_path))
     contracts = {t: {f["name"]: f["type"] for f in schema[t]["sql"]["fields"]} for t in KEYS}
 
-    def numeric_fix_values(table, values):
+    def fix_values(table, values):
         result = {}
         for field, value in values.items():
+            if (table, field) == ("Effect", "IconAsset"):
+                if not isinstance(value, str) or not value or value not in talent_icons:
+                    raise ValueError(f"Unknown talent icon: {value!r}")
+                result[field] = value
+                continue
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(f"Surgical value must be finite numeric: {table}.{field}")
             if "INT" in contracts[table][field].upper() and value != int(value):
@@ -177,15 +183,20 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
     with StaticData(data_path) as db:
         read(db.path)
         read(db.locale_path)
+        talents = db.read("TalentModel", required=("IconPng", "SelfEffect", "TargetEffect"), labels=False)[1]
+        talent_icons = {row["IconPng"] for row in talents}
+        player_effects = {int(row[c]) for row in talents for c in ("SelfEffect", "TargetEffect") if row[c]}
         tables = {}
         for t, key in KEYS.items():
             if t == "Effect":
-                # Index native pointers only. Authored effect snapshots use the
+                # Index pointers and buff icons. Authored effect snapshots use the
                 # complete official row declaration through RawSQL.
                 if not any(c[1] == key and c[5] for c in db.schema[t]):
                     raise ValueError(f"Official pointer target has no declared key: {t}.{key}")
-                tables[t] = {int(r[key]): {key: int(r[key])}
-                             for r in db.read(t + "Model", labels=False)[1]}
+                if contracts[t].get("IconAsset", "").upper() != "TEXT":
+                    raise ValueError("Missing parser declaration for Effect.IconAsset")
+                tables[t] = {int(r[key]): {key: int(r[key]), "IconAsset": r["IconAsset"]}
+                             for r in db.read(t + "Model", required=("IconAsset",), labels=False)[1]}
                 continue
             if schema[t]["sql"]["table"] != t or set(contracts[t]) != {c[1] for c in db.schema[t]}:
                 raise ValueError(f"Parser/official SQL column disagreement: {t}")
@@ -373,11 +384,16 @@ def build(data_path=DEFAULT_DB, config_dir=CONFIG, schema_path=PARSER_SCHEMA):
                 seen_updates.add((tname, identity, c))
                 if base[tname][identity][c] != previous:
                     raise ValueError(f"Native surgical target changed: {tname} {identity}.{c}")
-            values = numeric_fix_values(tname, values)
+            values = fix_values(tname, values)
             update(tname, identity, values, f"{FIXES_FILE}: {spec['reason']}", surgical=True)
             surgical_cells += len(values)
-        # Every pointer assigned by the surgical document must resolve.
+        # Check final pointers so a correction earlier or later in the document
+        # cannot turn a buff icon assignment into an innate or player edit.
+        buff_effects = {r["TargetEffect"] for r in tables["MonsterTalent"].values()}
+        buff_effects -= player_effects | {r["EffectId"] for r in tables["MonsterType"].values()}
         for spec in fixes.get("updates", []):
+            if spec["table"] == "Effect" and spec["id"] not in buff_effects:
+                raise ValueError(f"Not an enemy talent effect: {spec['id']}")
             for field, pointer in spec["set"].items():
                 target = {("MonsterType", "WeaponTypeId"): "Weapon", ("MonsterType", "EffectId"): "Effect",
                           ("MonsterTalent", "TargetEffect"): "Effect"}.get((spec["table"], field))

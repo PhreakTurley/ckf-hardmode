@@ -99,7 +99,7 @@ namespace CKFHardMode
             internal override Type ValueType { get { return typeof(T); } }
         }
 
-        /// <summary>Every key in ckf.hardmode.cfg, 30 of them.</summary>
+        /// <summary>Every key in ckf.hardmode.cfg, 35 of them.</summary>
         internal static readonly Def[] All =
         {
             new Def<bool>("General", "Enabled",               true),
@@ -108,11 +108,14 @@ namespace CKFHardMode
             new Def<bool>("Slices",  "CyberwareMarket",       true),
             new Def<bool>("Slices",  "DeadAirBioScan",        true),
             new Def<bool>("Slices",  "Difficulty",            true),
+            new Def<bool>("Slices",  "DroneFlight",           true),
+            new Def<bool>("Slices",  "DroneHearing",          true),
             new Def<bool>("Slices",  "Elapse",                false),
             new Def<bool>("Slices",  "EnemyAI",               true),
             new Def<bool>("Slices",  "EnemyPatrol",           true),
             new Def<bool>("Slices",  "Fatigue",               false),
             new Def<bool>("Slices",  "FieldOpsUpgradeBadges", true),
+            new Def<bool>("Slices",  "HuntRetry",             true),
             new Def<bool>("Slices",  "LimitBreakTraits",      false),
             new Def<bool>("Slices",  "MatrixApCarryover",     true),
             new Def<bool>("Slices",  "MatrixConversations",   true),
@@ -131,6 +134,8 @@ namespace CKFHardMode
             new Def<bool>("Slices",  "StunClub",              false),
             new Def<bool>("Slices",  "SuperChrome",           false),
             new Def<bool>("Slices",  "TeamBonuses",           true),
+            new Def<bool>("Slices",  "TurnBonuses",           true),
+            new Def<bool>("Slices",  "WallMarker",            true),
             new Def<bool>("Slices",  "WarningCones",          false),
             new Def<bool>("Slices",  "WitnessReports",        true),
         };

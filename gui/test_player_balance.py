@@ -15,6 +15,34 @@ import static_data
 
 
 class PlayerBalanceTests(unittest.TestCase):
+    def test_shotgun_sights_use_detachable_optics_only(self):
+        with tempfile.TemporaryDirectory() as temp, static_data.StaticData() as source:
+            config = Path(temp)
+            doc = pb.empty()
+            for enabled in (False, True):
+                if enabled:
+                    doc['tables']['WeaponClassMod'] = {'4': dict(pb.SHOTGUN_OPTICS)}
+                (config / pb.FILE).write_bytes(pb.encode(doc))
+                data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
+                payload = json.loads(data)
+                text = payload['RawText']['Generic']
+                self.assertEqual('Shotgun' in text.get('Table.Column.ModType.3', ''), enabled)
+                self.assertNotIn('Table.Column.ModType.203', text)
+                with closing(sqlite3.connect(':memory:')) as db:
+                    source.connection.backup(db)
+                    db.executescript('\n'.join(payload['RawSQL']))
+                    self.assertEqual(db.execute('SELECT Slot1ModClassId, Slot2ModClassId, Slot3ModClassId, '
+                        'WeaponClassDesc FROM WeaponClassMod WHERE WeaponClassId=4').fetchone(),
+                        (12, 13, 3 if enabled else 0, 'Barrels, Body Mods, ' + ('Sights' if enabled else 'None')))
+                model = pb.catalog(config, source.path)
+                self.assertFalse(model['error'])
+                mods = next(page for page in model['pages'] if page['id'] == 'weapon-mods')
+                optic = next(r for g in mods['grids'] for r in g['rows'] if r['id'] == '7003')
+                self.assertEqual('Shotgun' in optic['fitment'], enabled)
+            del doc['tables']['WeaponClassMod']['4']['WeaponClassDesc']
+            with self.assertRaisesRegex(ValueError, 'shotgun optic'):
+                pb.sql(doc, source)
+
     def test_field_ops_replacement_duration_updates_exported_rules(self):
         replacements = {'6008': '3', '6009': '4'}
         with tempfile.TemporaryDirectory() as temp, static_data.StaticData() as source:

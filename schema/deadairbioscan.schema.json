@@ -1,7 +1,7 @@
 {
-  "summary": "Prevent a Bio-Scan Field from adding Security Tally as Dead Air expires.",
+  "summary": "Prevent Bio-Scan Fields and pressure sensors from adding Security Tally as Dead Air expires.",
   "subsystem": "DeadAirBioScan",
-  "title": "Dead Air and Bio-Scan Fields",
+  "title": "Dead Air and security devices",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },
@@ -9,10 +9,10 @@
     "cfg": "Slices.DeadAirBioScan"
   },
   "doc": [
-    "Skip the security event and tally when Dead Air expires at turn end. The field still reactivates and can detect mercs on the new turn."
+    "Skip the report from a Bio-Scan Field or pressure sensor reactivating as Dead Air expires. Normal scans and movement triggers resume on the new turn."
   ],
   "uiDoc": [
-    "A Bio-Scan Field covered by Dead Air skips its report on the last protected turn. It can detect mercs again on the next turn."
+    "Bio-Scan Fields and pressure sensors skip the reactivation report on the last protected turn."
   ],
   "fields": [
     {
@@ -22,7 +22,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable Dead Air expiry fix",
-      "doc": "Prevent a Bio-Scan Field from adding Security Tally as Dead Air expires."
+      "doc": "Skip expiry reports from Bio-Scan Fields and pressure sensors."
     }
   ]
 }

@@ -1,0 +1,28 @@
+{
+  "summary": "Apply one-turn AP and MP buffs once when the ally’s next turn starts. Apply Rewind’s initiative upgrade to an ally’s pending initiative roll.",
+  "subsystem": "TurnBonuses",
+  "title": "Next-turn bonuses",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.TurnBonuses"
+  },
+  "doc": [
+    "Apply one-turn AP and MP buffs once when the ally’s next turn starts. Apply Rewind’s initiative upgrade to an ally’s pending initiative roll."
+  ],
+  "uiDoc": [
+    "Apply one-turn AP and MP buffs once when the ally’s next turn starts. Apply Rewind’s initiative upgrade to an ally’s pending initiative roll."
+  ],
+  "fields": [
+    {
+      "path": "Slices.TurnBonuses",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable next-turn bonuses",
+      "doc": "Apply one-turn AP and MP buffs once when the ally’s next turn starts. Apply Rewind’s initiative upgrade to an ally’s pending initiative roll."
+    }
+  ]
+}

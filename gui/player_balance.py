@@ -21,6 +21,7 @@ import talent_tooltips
 
 FILE = 'ckf.player-balance.json'
 TABLE_KEYS = {'Weapon': 'WeaponId', 'WeaponMod': 'WeaponModId', 'Armor': 'ArmorId', 'Implant': 'ImplantTypeId',
+              'WeaponClassMod': 'WeaponClassId',
               'Talent': 'TalentId', 'JobNode': 'JobNodeId', 'Effect': 'EffectId', 'MatrixEffect': 'MatrixEffectId',
               'MissionAdvantage': 'AdvantageTypeId', 'Trait': 'TraitId', 'Rule': 'RuleId', 'Item': 'ItemTypeId',
               'DroneChassis': 'DroneChassisType', 'DronePrebuilt': 'DroneType'}
@@ -88,8 +89,10 @@ FIELD_OPS_DURATION_RULES = {
     '6009': (1, 'Disable all Level 1 security devices for next {0}.'),
 }
 # Explicit text-assignment declaration; other fields keep the numeric grammar.
-TEXT_FIELDS = {'Talent': {'IconPng'}, 'JobNode': {'IconPng'},
+ICON_FIELDS = {'Talent': {'IconPng'}, 'JobNode': {'IconPng'},
                'Effect': {'IconAsset'}, 'MatrixEffect': {'IconAsset'}}
+TEXT_FIELDS = {**ICON_FIELDS, 'WeaponClassMod': {'WeaponClassDesc'}}
+SHOTGUN_OPTICS = {'Slot3ModClassId': '3', 'WeaponClassDesc': 'Barrels, Body Mods, Sights'}
 # ContactService.ServiceFlow scopes the option id: for example the official
 # ContactService rows 1, 4 and 7 use option 1 for different catalogs.
 SERVICE_FLOWS = {'Weapon': '1', 'Armor': '2', 'WeaponMod': '3', 'Item': '7', 'Implant': '8',
@@ -288,7 +291,7 @@ def protected_rows(config_dir, source):
 
 
 def icon_choices(source, table, column):
-    assets = {row[column] for model, fields in TEXT_FIELDS.items() if column in fields
+    assets = {row[column] for model, fields in ICON_FIELDS.items() if column in fields
               for row in source.read(model + 'Model', (column,))[1] if row[column]}
     if (table, column) == ('Effect', 'IconAsset'):
         assets.update(row['IconPng'] for row in source.read('TalentModel', ('IconPng',))[1]
@@ -297,8 +300,10 @@ def icon_choices(source, table, column):
 
 
 def validate(doc, source, config_dir=None):
-    if doc.get('format') != 1 or set(doc) - {'format', 'implantMultipliers', 'tables', 'removedJobNodes'}:
+    if doc.get('format') != 1 or set(doc) - {'format', 'implantMultipliers', 'tables', 'removedJobNodes', 'carnivoreCleanup'}:
         raise ValueError('Unsupported player tuning document')
+    if not isinstance(doc.get('carnivoreCleanup', False), bool):
+        raise ValueError('carnivoreCleanup must be a boolean')
     removed = doc.get('removedJobNodes', [])
     if not isinstance(removed, list) or any(not isinstance(n, str) or not n.isdigit() for n in removed) or len(set(removed)) != len(removed):
         raise ValueError('Removed job nodes must be unique numeric ids.')
@@ -333,6 +338,16 @@ def validate(doc, source, config_dir=None):
                 raise ValueError('Rule %s belongs to Enemy Balance; it cannot be saved or exported by Player Balance' % rid)
             if not isinstance(fields, dict):
                 raise ValueError('Invalid fields for %s %s' % (table, rid))
+            if table == 'WeaponClassMod':
+                # Only the detachable pistol sight and its matching description.
+                # Refuse changed baselines or partial changes instead of advertising a dead slot.
+                if (rid != '4' or fields != SHOTGUN_OPTICS
+                        or rows[rid]['Slot3ModClassId'] != '0'
+                        or rows[rid]['WeaponClassDesc'] != 'Barrels, Body Mods, None'
+                        or any(rows[c]['Slot3ModClassId'] != '3' for c in ('2', '10', '11'))
+                        or 'Table.Column.ModType.3' not in source.locale):
+                    raise ValueError('Review shotgun optic slot, compatible weapons and label together')
+                continue
             for col, value in fields.items():
                 if col not in columns:
                     raise ValueError('%s.%s is not an editable content field' % (table, col))
@@ -1554,7 +1569,8 @@ def catalog(config_dir, database, document=None):
                 page('weapon-%s' % cls, title, 'Drone weapons' if cls in DRONE_CLASSES else 'Weapons', [weapon_grid,
                      grid('Talent', talents, 'Attacks', 'varying') if talents and cls not in (16, 17) else None], specialRules=rules)
 
-            class_mods = source.read('WeaponClassModModel')[1]
+            class_mods = [r | doc['tables'].get('WeaponClassMod', {}).get(rid, {})
+                          for rid, r in allrows['WeaponClassMod'].items()]
             mod_groups = {}
             mod_visual_pools = {}
             unresolved_mods = []
@@ -1944,6 +1960,43 @@ def validate_native_updates(payload):
                                  (table, row.get(key, '?'), key))
 
 
+def carnivore_cleanup(source):
+    """Release the converted contact on the existing Carnivore cleanup event."""
+    group = 'Post_Carnivore_Cleanup'
+    vip = 'NCT_Carnivore_VIP'
+    db = source.connection
+    for block, name, post in ((14021, 'SN_Carnivore_CleanUp', group),
+                              (14059, 'SN_Carnivore_InfoSecFinal', 'Post_Carnivore_VipToContact')):
+        if db.execute('SELECT GroupId, PostConditionGroup FROM Block WHERE BlockId=?',
+                      (block,)).fetchall() != [(name, post)]:
+            raise ValueError(f'Review Carnivore story routing for Block {block}')
+    conversion = db.execute(
+        "SELECT ActorId, ActorId2, ConditionValue FROM BlockCondition "
+        "WHERE GroupId='Post_Carnivore_VipToContact' AND ConditionType='ConvertCharacter'").fetchall()
+    if conversion != [('PCT_Carnivore_VIP', vip, 1001)]:
+        raise ValueError('Review Carnivore contact conversion')
+    cleanup = db.execute(
+        'SELECT JsonId, ConditionType, ActorId, OptionId FROM BlockCondition WHERE GroupId=? ORDER BY JsonId',
+        (group,)).fetchall()
+    if cleanup != [(1, 'TempStoryId', 'NCT_Carnivore_Corrupt', -1),
+                   (2, 'TempStoryId', 'NCT_Carnivore_Lawful', -1),
+                   (3, 'TempStoryId', 'PCT_Carnivore_Friend', -1)]:
+        raise ValueError('Review Carnivore cleanup before adding a VIP release')
+
+    # Leave BlockConditionId to SQLite. Skip a conflicting or already patched group.
+    return [
+        'INSERT INTO BlockCondition (GroupId, ConditionType, ActorId, ActorId2, JsonId, ConditionValue, '
+        'ConditionValue2, ConditionValue3, ConditionCount, OptionId, ConditionKey, ConditionKey2) '
+        f"SELECT '{group}', 'TempStoryId', '{vip}', '', 4, 0, 0, 0, 0, -1, '{vip}', '' "
+        f"WHERE NOT EXISTS (SELECT 1 FROM BlockCondition WHERE GroupId='{group}' "
+        f"AND (JsonId=4 OR ActorId='{vip}')) "
+        "AND EXISTS (SELECT 1 FROM Block WHERE BlockId=14021 AND GroupId='SN_Carnivore_CleanUp' "
+        f"AND PostConditionGroup='{group}') "
+        "AND EXISTS (SELECT 1 FROM BlockCondition WHERE GroupId='Post_Carnivore_VipToContact' "
+        f"AND ConditionType='ConvertCharacter' AND ActorId2='{vip}' AND ConditionValue=1001);"
+    ]
+
+
 def coordination_descriptions():
     # The base effect gives the sentence an item even with no learned upgrades.
     # Each item must read naturally anywhere in the game's joined effect list.
@@ -1969,6 +2022,8 @@ def augment(data, provenance, config_dir, database):
     doc = load(config_dir)
     with static_data.StaticData(database) as source:
         statements, touched = sql(doc, source, config_dir)
+        if doc.get('carnivoreCleanup'):
+            statements.extend(carnivore_cleanup(source))
         attribute_text = attribute_descriptions(doc, source)
         leverage_text = {}
         if any(('MissionAdvantage', rid, 'TurnDuration') in touched for rid in FIELD_OPS_DURATION_RULES):
@@ -2017,8 +2072,11 @@ def augment(data, provenance, config_dir, database):
                     raise ValueError('Talent and player tuning both own %s %s %s' % (table, row[key], col))
     payload['RawSQL'] = statements
     coordination_text = coordination_descriptions()
+    optic_text = {}
+    if ('WeaponClassMod', '4', 'Slot3ModClassId') in touched:
+        optic_text['Table.Column.ModType.3'] = 'Pistol/SMG/Revolver/Shotgun Optic'
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
-    for key, value in (attribute_text | coordination_text | leverage_text).items():
+    for key, value in (attribute_text | coordination_text | leverage_text | optic_text).items():
         if key in generic and generic[key] != value:
             raise ValueError('Talent and player tuning both own hover text %s' % key)
         generic[key] = value

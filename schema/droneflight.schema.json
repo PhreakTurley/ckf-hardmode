@@ -1,0 +1,22 @@
+{
+  "summary": "Keep allied flying drones level on clear, flat routes.",
+  "subsystem": "DroneFlight",
+  "title": "Level drone flight",
+  "targets": { "cfg": "ckf.hardmode.cfg" },
+  "enable": { "cfg": "Slices.DroneFlight" },
+  "doc": [
+    "Keep the original endpoints and horizontal course. Leave the flight path alone when the navigation route changes elevation by more than 8 cm, a clearance check fails, or the order includes a jump or special talent movement."
+  ],
+  "uiDoc": ["Avoid extra height on flat, unobstructed moves by allied drones."],
+  "fields": [
+    {
+      "path": "Slices.DroneFlight",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable level drone flight",
+      "doc": "Keep allied flying drones level on clear, flat routes."
+    }
+  ]
+}

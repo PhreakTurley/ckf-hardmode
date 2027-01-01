@@ -1,0 +1,28 @@
+{
+  "summary": "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer.",
+  "subsystem": "WallMarker",
+  "title": "Wall markers",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.WallMarker"
+  },
+  "doc": [
+    "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+  ],
+  "uiDoc": [
+    "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+  ],
+  "fields": [
+    {
+      "path": "Slices.WallMarker",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable wall markers",
+      "doc": "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+    }
+  ]
+}

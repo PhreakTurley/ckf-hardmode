@@ -1,0 +1,28 @@
+{
+  "summary": "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns.",
+  "subsystem": "HuntRetry",
+  "title": "Hunting movement",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.HuntRetry"
+  },
+  "doc": [
+    "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+  ],
+  "uiDoc": [
+    "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+  ],
+  "fields": [
+    {
+      "path": "Slices.HuntRetry",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable hunting movement",
+      "doc": "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+    }
+  ]
+}

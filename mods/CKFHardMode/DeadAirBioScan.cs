@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using RPG.Map.Security;
 
 namespace CKFHardMode
 {
@@ -38,6 +39,21 @@ namespace CKFHardMode
             harmony.Patch(add, prefix: new HarmonyMethod(typeof(DeadAirBioScan), nameof(AllowReport)));
             harmony.Patch(release, prefix: new HarmonyMethod(typeof(DeadAirBioScan), nameof(BeginRelease)),
                 finalizer: new HarmonyMethod(typeof(DeadAirBioScan), nameof(EndRelease)));
+            // Keep the field fix available if a later build changes pressure scanners.
+            try
+            {
+                var enable = AccessTools.DeclaredMethod(typeof(PressureScanner),
+                    nameof(PressureScanner.EnableDevice), Type.EmptyTypes);
+                if (enable?.ReturnType != typeof(bool) || enable.IsStatic)
+                    throw new MissingMethodException("PressureScanner.EnableDevice");
+                harmony.Patch(enable, prefix: new HarmonyMethod(typeof(DeadAirBioScan), nameof(BeginPressure)),
+                    finalizer: new HarmonyMethod(typeof(DeadAirBioScan), nameof(EndPressure)));
+                Plugin.Log.LogInfo("DeadAirBioScan: pressure scanner expiry guard installed.");
+            }
+            catch (Exception error)
+            {
+                Plugin.Log.LogWarning($"DeadAirBioScan: keeping stock pressure scanner reports. {error}");
+            }
             Plugin.Log.LogInfo("DeadAirBioScan: turn-end report fix installed.");
         }
 
@@ -66,6 +82,23 @@ namespace CKFHardMode
         }
 
         private static void EndRelease(bool __state) => releasingDeadAir = __state;
+
+        // [measured] Build 27790130, PressureScanner.EnableDevice checks isTriggered
+        // at 0x180A24E41 before the notification, event insert and registration
+        // (0x180A2515D/183). Leave the device activation, animation and block intact.
+        // Restore the exact previous flag even if the native call fails or nests.
+        private static void BeginPressure(PressureScanner __instance, out bool __state)
+        {
+            __state = false;
+            if (!releasingDeadAir || __instance.isTriggered) return;
+            __instance.isTriggered = true;
+            __state = true;
+        }
+
+        private static void EndPressure(PressureScanner __instance, bool __state)
+        {
+            if (__state) __instance.isTriggered = false;
+        }
 
         // [measured] BioScanField.EnableDevice calls AddSecurityEvent synchronously
         // (0x1809FD017). Leave reactivation and the separate StartDeviceTurn scan

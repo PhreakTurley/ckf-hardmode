@@ -81,7 +81,7 @@ def catalog(overlays, database, attribute_columns, attribute_always, talent_excl
             automatic_icons = icon_rules(overlays)
             icons = {(table, col): [{'value': icon, 'label': icon}
                                      for icon in sorted(pb.icon_choices(source, table, col))]
-                     for table, fields in pb.TEXT_FIELDS.items() for col in fields}
+                     for table, fields in pb.ICON_FIELDS.items() for col in fields}
             options = {t: [{'value': rid, 'label': rid + ' · ' + (r.get('TalentName') or r.get('EffectName') or t)}
                            for rid, r in sorted(rows.items(), key=lambda item: int(item[0]))]
                        for t, rows in tables.items() if t in ('Effect', 'MatrixEffect')}

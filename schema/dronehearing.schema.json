@@ -1,0 +1,28 @@
+{
+  "summary": "Filter movement warnings for allied flying drones using the guard’s hearing range and the drone’s movement mode.",
+  "subsystem": "DroneHearing",
+  "title": "Flying drone noise",
+  "targets": {
+    "cfg": "ckf.hardmode.cfg"
+  },
+  "enable": {
+    "cfg": "Slices.DroneHearing"
+  },
+  "doc": [
+    "Filter movement warnings for allied flying drones using the guard’s hearing range and the drone’s movement mode."
+  ],
+  "uiDoc": [
+    "Filter movement warnings for allied flying drones using the guard’s hearing range and the drone’s movement mode."
+  ],
+  "fields": [
+    {
+      "path": "Slices.DroneHearing",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Enable flying drone noise",
+      "doc": "Filter movement warnings for allied flying drones using the guard’s hearing range and the drone’s movement mode."
+    }
+  ]
+}

@@ -395,6 +395,11 @@ namespace CKFHardMode
             InitFeature("Pindrop", Pindrop.Init);
             InitFeature("DeadAirBioScan", DeadAirBioScan.Init);
             InitFeature("MobileSupport", MobileSupport.Init);
+            InitFeature("DroneHearing", DroneHearing.Init);
+            InitFeature("DroneFlight", DroneFlight.Init);
+            InitFeature("WallMarker", WallMarker.Init);
+            InitFeature("TurnBonuses", TurnBonuses.Init);
+            InitFeature("HuntRetry", HuntRetry.Init);
             InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
             InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);
             InitFeature("WarningCones", WarningCones.Init);

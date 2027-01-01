@@ -176,17 +176,22 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                 "MonsterType": {"HitPoints", "MovePoints", "MaxTalentCount", "WeaponTypeId", "EffectId"},
                 "Weapon": {"Accuracy1", "Accuracy2"},
                 "MonsterTalent": {"TargetEffect", "MonsterTalentGroup"},
+                "Effect": {"IconAsset"},
                 "MatrixIC": {"ActionType1", "ActionPower1", "ActionType2", "ActionPower2", "SecurityTally"},
             }
             permitted_columns, inserted_tables, seen_updates = defaultdict(set), {"Armor", "MonsterGroupMember"}, set()
 
-            def check_numeric(spec):
-                for value in spec['set'].values():
+            def check_values(spec):
+                for column, value in spec['set'].items():
+                    if (spec["table"], column) == ("Effect", "IconAsset"):
+                        require(isinstance(value, str) and value and conn.execute(
+                            "SELECT 1 FROM Talent WHERE IconPng=?", (value,)).fetchone(), "Unknown talent icon")
+                        continue
                     require(type(value) in (int, float) and math.isfinite(value), 'Non-numeric surgical value')
                     require(float(value).is_integer(), 'Fractional surgical integer value')
 
             for spec in fixes.get("updates", []):
-                check_numeric(spec)
+                check_values(spec)
                 table, identity = spec["table"], spec["id"]
                 require(table in update_columns and identity in original[table], "Unsupported surgical target")
                 require(set(spec["set"]) <= update_columns[table] and set(spec["set"]) == set(spec["expect"]),
@@ -205,6 +210,14 @@ def verify(sql_path, data_path=DEFAULT_DB, config_dir=CONFIG, native_integrity=F
                     require(not referenced or pointer in target[referenced], "Unresolved surgical pointer")
 
             native_effects = {row[0]: dict(zip(kinds["Effect"], row)) for row in before["Effect"]}
+            for table, identity, field in seen_updates:
+                if table == "Effect":
+                    require(any(r["TargetEffect"] == identity for r in target["MonsterTalent"].values())
+                            and not any(r["EffectId"] == identity for r in target["MonsterType"].values())
+                            and not conn.execute("SELECT 1 FROM Talent WHERE ? IN (SelfEffect,TargetEffect)",
+                                                 (identity,)).fetchone(), f"Not an enemy talent effect: {identity}")
+                    # Keep all other fields byte-for-byte equivalent to SQLite's raw values.
+                    native_effects[identity][field] = target[table][identity][field]
             native_monsters = {row[0]: dict(zip(kinds["MonsterType"], row)) for row in before["MonsterType"]}
             for ident, row in native_monsters.items():
                 row["EffectId"] = target["MonsterType"][ident]["EffectId"]

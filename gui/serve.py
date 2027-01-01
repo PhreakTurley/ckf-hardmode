@@ -268,7 +268,8 @@ SECTION_GROUPS = [
      'sections': ['Difficulty', 'SuperChrome', 'EnemyAI', 'EnemyPatrol', 'StunClub']},
     {'id': 'fixes', 'title': 'Bug Fixes',
      'sections': ['ContactLimitBreaks', 'TeamBonuses', 'MatrixLockdown', 'MatrixApCarryover', 'MatrixDeckArmor', 'MatrixConversations', 'Pindrop',
-                  'DeadAirBioScan', 'WitnessReports', 'PetRecovery', 'WarningCones', 'FieldOpsUpgradeBadges', 'MobileSupport']},
+                  'DeadAirBioScan', 'WitnessReports', 'PetRecovery', 'WarningCones', 'FieldOpsUpgradeBadges', 'MobileSupport',
+                  'DroneHearing', 'DroneFlight', 'WallMarker', 'TurnBonuses', 'HuntRetry']},
     {'id': 'crew', 'title': 'Crew and Stress', 'sections': ['CyberwareMarket', 'Fatigue', 'LimitBreakTraits']},
     {'id': 'missions', 'title': 'Missions and Rewards', 'sections': [
         'Elapse', 'PowerLevel', 'MatrixPowerBadge', 'MissionRewards',

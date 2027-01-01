@@ -80,6 +80,31 @@ class EnemyDifficultyChecks(unittest.TestCase):
             sql.write_bytes(stock_artifacts['prepared/_data/data.sql'])
             self.assertEqual(verify(sql, config_dir=directory)['status'], 'PASS')
 
+            # Restrict text assignments to existing talent art on enemy effects.
+            icon = {"table": "Effect", "id": 64136, "expect": {"IconAsset": "combatdrug"},
+                    "set": {"IconAsset": "talent_knight_surge"}, "reason": "test icon"}
+            def write_icon(spec):
+                guarded_write(directory.parent / FIXES_FILE, json.dumps({"format": 1, "updates": [spec]}).encode())
+
+            write_icon(icon)
+            icons, _ = build(config_dir=directory)
+            sql.write_bytes(icons['prepared/_data/data.sql'])
+            self.assertEqual(verify(sql, config_dir=directory)['status'], 'PASS')
+            sql.write_bytes(stock_artifacts['prepared/_data/data.sql'])
+            with self.assertRaisesRegex(AssertionError, "Row mismatch: Effect 64136"):
+                verify(sql, config_dir=directory)
+            for change, error in [
+                ({"set": {"IconAsset": "missing_art"}}, "Unknown talent icon"),
+                ({"expect": {"IconAsset": "old_art"}}, "Native surgical target changed"),
+                ({"id": 101, "expect": {"IconAsset": "talent_knight_surge"}}, "Not an enemy talent effect"),
+            ]:
+                with self.subTest(change=change):
+                    write_icon(icon | change)
+                    with self.assertRaisesRegex(ValueError, error):
+                        build(config_dir=directory)
+                    with self.assertRaisesRegex(AssertionError, error):
+                        verify(sql, config_dir=directory)
+
             # A surgical innate-effect correction remains the donor for evasion.
             corrected_effect = {"format": 1, "updates": [
                 {"table": "MonsterType", "id": 1150, "expect": {"EffectId": 64175},
