@@ -59,6 +59,10 @@ MatrixConversations = true
 
 # Setting type: Boolean
 # Default value: true
+MatrixDeckArmor = true
+
+# Setting type: Boolean
+# Default value: true
 MatrixLockdown = true
 
 # Setting type: Boolean

@@ -38,6 +38,10 @@ class NavigationTests(unittest.TestCase):
         section, = [s for s in self.model['sections'] if 'DeadAirBioScan' in s['subsystems']]
         self.assertEqual((section['owner'], section['group']), ('hard-mode', 'fixes'))
 
+    def test_deck_armor_is_a_hard_mode_bug_fix(self):
+        section, = [s for s in self.model['sections'] if 'MatrixDeckArmor' in s['subsystems']]
+        self.assertEqual((section['owner'], section['group']), ('hard-mode', 'fixes'))
+
     def test_plugin_switches_ship_independently_of_workshop(self):
         schemas = serve.load_schemas()
         declared = {field['path']: field['default'] for schema in schemas
@@ -45,7 +49,7 @@ class NavigationTests(unittest.TestCase):
                     if field['in'] == 'cfg'}
         enabled = {'General.Enabled', 'Slices.ContactLimitBreaks', 'Slices.CyberwareMarket', 'Slices.Difficulty', 'Slices.EnemyAI',
                    'Slices.DeadAirBioScan', 'Slices.EnemyPatrol', 'Slices.FieldOpsUpgradeBadges', 'Slices.MatrixLockdown',
-                   'Slices.MatrixApCarryover', 'Slices.MatrixConversations',
+                   'Slices.MatrixApCarryover', 'Slices.MatrixDeckArmor', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
                    'Slices.TeamBonuses', 'Slices.WitnessReports'}
         self.assertEqual({key for key, value in declared.items() if value}, enabled)
@@ -169,6 +173,12 @@ setTimeout(function () {
   ck('contact limit breaks toggle independently',contactFix.checked!==oldFix
      && dirtyPaths().join()==='Slices.ContactLimitBreaks');
   contactFix.checked=oldFix;contactFix.fire('change');
+  const armor=feature('MatrixDeckArmor');
+  const oldArmor=armor.checked;
+  armor.checked=!oldArmor;armor.fire('change');
+  ck('Deck Armor toggles independently',feature('MatrixDeckArmor').checked!==oldArmor
+     && dirtyPaths().join()==='Slices.MatrixDeckArmor');
+  armor.checked=oldArmor;armor.fire('change');
   const conversations=feature('MatrixConversations').checked;
   feature('MatrixConversations').checked=!conversations;feature('MatrixConversations').fire('change');
   ck('Matrix conversations toggle independently',feature('MatrixConversations').checked!==conversations

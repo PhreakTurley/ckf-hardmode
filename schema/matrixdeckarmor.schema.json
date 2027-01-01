@@ -1,0 +1,24 @@
+{
+  "summary": "Count each active Matrix armor bonus once.",
+  "subsystem": "MatrixDeckArmor",
+  "title": "Matrix Deck Armor",
+  "targets": { "cfg": "ckf.hardmode.cfg" },
+  "enable": { "cfg": "Slices.MatrixDeckArmor" },
+  "doc": [
+    "Use base deck armor plus the hacker's current Matrix armor bonuses for the armor display, IC attacks and security escalations. Unloading a program removes its armor immediately. IO is unchanged."
+  ],
+  "uiDoc": [
+    "Count each Matrix armor bonus once and remove program armor on unload. Leaves IO unchanged."
+  ],
+  "fields": [
+    {
+      "path": "Slices.MatrixDeckArmor",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Fix Matrix Deck Armor",
+      "doc": "Count each Matrix armor bonus once on the HUD and when taking damage. Remove program armor on unload."
+    }
+  ]
+}

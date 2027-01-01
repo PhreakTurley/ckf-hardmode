@@ -389,6 +389,7 @@ namespace CKFHardMode
             InitFeature("CyberwareMarket", CyberwareMarket.Init);
             InitFeature("MatrixLockdown", MatrixLockdown.Init);
             InitFeature("MatrixApCarryover", MatrixApCarryover.Init);
+            InitFeature("MatrixDeckArmor", MatrixDeckArmor.Init);
             InitFeature("MatrixConversations", MatrixConversations.Init);
             InitFeature("MatrixPowerBadge", MatrixPowerBadge.Init);
             InitFeature("Pindrop", Pindrop.Init);

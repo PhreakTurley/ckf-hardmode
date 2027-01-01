@@ -42,6 +42,7 @@ lives in `BepInEx/config/ckf.hardmode.d/` unless a path is given.
 | `CyberwareMarket` | `CyberwareMarket/` | `ckf.hardmode.cfg` only | Browse implants in the Market and open the Cyber Clinic. Remove the old standalone `CKFCyberwareMarket.dll` from `BepInEx/plugins` when upgrading. |
 | `MatrixLockdown` | `MatrixLockdown.cs` | `ckf.hardmode.cfg` only | Apply the Matrix Lockdown security response’s Tally increase to Matrix hosts in the room. |
 | `MatrixApCarryover` | `MatrixApCarryover.cs` | `ckf.hardmode.cfg` only | Keep AP from an active Matrix effect from raising the high-water mark used on jack-out. |
+| `MatrixDeckArmor` | `MatrixDeckArmor.cs` | `ckf.hardmode.cfg` only | Count active armor bonuses once for the HUD, IC and security escalation damage. Leave IO unchanged. |
 | `MatrixConversations` | `MatrixConversations.cs` | `ckf.hardmode.cfg` only | Keep dialogue that refreshes objectives in the Matrix. Leave mixed queues with map actions to the game. |
 | `Pindrop` | `Pindrop.cs` | `ckf.hardmode.cfg` only | Also exclude Terminal Nodes and Network Endpoints from the Wireghost’s upgraded Pindrop. |
 | `DeadAirBioScan` | `DeadAirBioScan.cs` | `ckf.hardmode.cfg` only | Skip the Bio-Scan report caused by Dead Air expiring at turn end. |
