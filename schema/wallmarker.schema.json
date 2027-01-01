@@ -1,7 +1,7 @@
 {
   "summary": "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer.",
   "subsystem": "WallMarker",
-  "title": "Wall markers",
+  "title": "Wall Markers",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },

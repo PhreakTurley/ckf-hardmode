@@ -2,6 +2,7 @@ extern alias GameUnity;
 
 using System;
 using GameUnity::UnityEngine;
+using GameUnity::UnityEngine.AI;
 using HarmonyLib;
 using RPG.Control;
 using RPG.Core;
@@ -16,9 +17,13 @@ internal static class HuntRetry
     // AIEventsResponseDispatcher.CreateHuntMoveEvent reads event 10 as its anchor.
     private const long HuntMove = 16, HuntTarget = 10;
     private const float PositionTolerance = 0.02f;
+    private const float WallClearance = 1f, RadiusTolerance = 1f, FloorTolerance = .25f;
+    private const float HeadOn = .8660254f; // cos(30 degrees)
     private static IntPtr pending;
     private static Vector3 start;
     private static bool enabled;
+    private static bool wallCheck;
+    private static bool reportedMissingSight, reportedFirstRay;
 
     internal static void Init(Harmony harmony)
     {
@@ -37,6 +42,18 @@ internal static class HuntRetry
             Plugin.Log.LogInfo("HuntRetry installed for stationary hunt starts.");
         }
         catch (Exception e) { Disable(e); }
+        if (!enabled) return;
+        try
+        {
+            var select = AccessTools.DeclaredMethod(typeof(AIRepositionPlanner),
+                "GetTacticRepositionPlannerPossiblePosition", new[] { typeof(int) });
+            if (select == null || select.IsStatic || select.ReturnType != typeof(RepositionOption))
+                throw new MissingMethodException("Unexpected hunt option signature.");
+            harmony.Patch(select, prefix: new HarmonyMethod(typeof(HuntRetry), nameof(BeforeSelection)));
+            wallCheck = true;
+            Plugin.Log.LogInfo("HuntRetry installed visible wall checks for new hunt moves.");
+        }
+        catch (Exception e) { DisableWallCheck(e); }
     }
 
     private static void BeforeTurn(AIController __instance)
@@ -59,6 +76,121 @@ internal static class HuntRetry
 
     private static Vector3 Position(GameMonsterEventModel row) => new(row.X, row.Y, row.Z);
 
+    private static bool Ordinary(AIController ai)
+        => !ai.IsBehaviorAlly() && !ai.IsHeadHunter() && !ai.IsVIPHunter()
+            && !ai.IsBehaviorVIP() && !ai.IsBehaviorProtectVIP() && !ai.IsBehaviorRunOnceAlerted();
+
+    private enum Approach { Unknown, Clear, Wall }
+
+    // [measured] GameAssembly.dll, AIEventsResponseDispatcher.CreateHuntMoveEvent
+    // (0x1810D880E-882D) reads option zero before replacing its event. Change
+    // only that read. Never reorder the shared list or roll more candidates.
+    private static void BeforeSelection(AIRepositionPlanner __instance, ref int __0)
+    {
+        if (!wallCheck || __0 != 0) return;
+        try
+        {
+            var options = __instance.tacticRepositionPlanner?.PossiblePositions;
+            if (options == null || options.Count == 0) return;
+            var first = options[0];
+            // CalculateHuntWeightsForPosition assigns this label at 0x181159EA4.
+            if (first == null || first.DisplayName != "Hunting.") return;
+            var ai = __instance.ai;
+            if (!ai || ai.IsFlying() || !Ordinary(ai) || !ai.CanMove() || ai.IsUnitInSmokeArea()) return;
+            var dispatcher = ai.eventsResponseDispatcher;
+            var unit = ai.MonsterModel;
+            if (unit == null || dispatcher?.repositionPlanner?.Pointer != __instance.Pointer) return;
+            var target = dispatcher.ReadGameMonsterEvent(HuntTarget);
+            if (!Matches(target, HuntTarget, unit.Id)) return;
+
+            var cone = ai.UnitSightCone;
+            if (!cone)
+            {
+                ReportMissingSight("no sight cone");
+                return;
+            }
+            int walls = LayerMask.NameToLayer("Walls"), mask = cone.RayCastSightStealthMask.value;
+            if (walls < 0 || (mask & (1 << walls)) == 0)
+            {
+                ReportMissingSight($"Walls layer {walls} outside sight mask {mask}");
+                return;
+            }
+            float range = MathF.Min(ai.SightDistance, cone.FieldOfViewDistance);
+            float angle = cone.FieldOfView;
+            var filter = ai.NavMeshFindPathFilter;
+            if (!(range > 0 && angle > 0 && angle <= 360) || filter == null)
+            {
+                ReportMissingSight($"range {range}, angle {angle}, navigation filter present {filter != null}");
+                return;
+            }
+            var origin = ai.transform.position;
+            var eye = origin + CharacterTransforms.GetAttackOriginOffeset();
+            var facing = cone.transform.forward;
+            facing.y = 0;
+            facing = facing.normalized;
+            float limit = MathF.Cos(angle * MathF.PI / 360f);
+
+            Approach Inspect(Vector3 point)
+            {
+                var travel = point - origin;
+                float distance = travel.magnitude;
+                if (!(distance >= 1 && distance <= range && MathF.Abs(travel.y) <= FloorTolerance))
+                    return Approach.Unknown;
+                var flat = travel;
+                flat.y = 0;
+                if (Vector3.Dot(facing, flat.normalized) < limit ||
+                    NavMesh.RaycastFilter(origin, point, out _, filter.agentTypeID, filter.areaMask))
+                    return Approach.Unknown;
+
+                var direction = travel.normalized;
+                bool blocked = Physics.Raycast(eye, direction, out var hit, distance + WallClearance, mask);
+                if (!reportedFirstRay)
+                {
+                    reportedFirstRay = true;
+                    Plugin.Log.LogInfo($"HuntRetry first wall check from {eye} toward {point}, hit {blocked}.");
+                }
+                if (!blocked) return Approach.Clear;
+                // A nearer obstruction, side wall or corner gives insufficient
+                // evidence that the unit would run straight up to this wall.
+                if (!hit.collider || hit.collider.gameObject.layer != walls || hit.distance > range
+                    || hit.distance < distance - PositionTolerance || Vector3.Dot(direction, hit.normal) > -HeadOn)
+                    return Approach.Unknown;
+                return Approach.Wall;
+            }
+
+            var original = first.position;
+            if (Inspect(original) != Approach.Wall) return;
+            var anchor = Position(target);
+            float radius = (original - anchor).magnitude;
+            for (int i = 1; i < options.Count; i++)
+            {
+                var candidate = options[i];
+                if (candidate == null || candidate.DisplayName != "Hunting." || candidate.FinalWeight < 0) continue;
+                var point = candidate.position;
+                if (MathF.Abs((point - anchor).magnitude - radius) > RadiusTolerance
+                    || Inspect(point) != Approach.Clear) continue;
+                __0 = i;
+                ai.AddTurnLog($"HuntRetry) Visible wall at {original}, using option {i} at {point}, target {anchor}.");
+                return;
+            }
+            ai.AddTurnLog($"HuntRetry) Visible wall at {original}, no clear alternative, target {anchor}.");
+        }
+        catch (Exception e) { DisableWallCheck(e); }
+    }
+
+    private static void DisableWallCheck(Exception e)
+    {
+        wallCheck = false;
+        Plugin.Log.LogError("HuntRetry visible wall check disabled after an error. " + e);
+    }
+
+    private static void ReportMissingSight(string reason)
+    {
+        if (reportedMissingSight) return;
+        reportedMissingSight = true;
+        Plugin.Log.LogWarning($"HuntRetry skipped a wall check ({reason}). Keeping the original destination.");
+    }
+
     private static void BeforePlan(AIController __instance, ref Vector3 __0)
     {
         if (!enabled || pending == IntPtr.Zero) return;
@@ -73,8 +205,7 @@ internal static class HuntRetry
             pending = IntPtr.Zero;
             if (ai.TurnFlagHasMoved || ai.HasHuntedThisTurn || !SamePoint(start, __0)
                 || !SamePoint(start, ai.transform.position) || ai.UnitMover == null || ai.UnitMover.IsActive
-                || !ai.CanMove() || ai.IsBehaviorAlly() || ai.IsHeadHunter() || ai.IsVIPHunter()
-                || ai.IsBehaviorVIP() || ai.IsBehaviorProtectVIP() || ai.IsBehaviorRunOnceAlerted()) return;
+                || !ai.CanMove() || !Ordinary(ai)) return;
 
             var points = ai.UnitActionPoints;
             var unit = ai.MonsterModel;

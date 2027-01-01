@@ -1,7 +1,7 @@
 {
   "summary": "Filter movement warnings for allied flying drones using the guard’s hearing range and the drone’s movement mode.",
   "subsystem": "DroneHearing",
-  "title": "Flying drone noise",
+  "title": "Flying Drone Noise",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },

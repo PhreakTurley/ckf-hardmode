@@ -176,6 +176,12 @@ again to restore the current authoring values.
 Player Balance exports the talent packs, including Face and Drone Pilot, and
 saved player drone edits. See [Coordination tooltips](../docs/bundled-rebalances.md#coordination-tooltips).
 
+With `carnivoreCleanup` enabled, the export releases the rescued Netwraith’s
+temporary story role at Carnivore cleanup. For existing campaigns it also adds
+a one-time safehouse reload block. The block requires Carnivore completion,
+the exact VIP role, the contact’s identity and utility tags, and an existing
+utility service in group 26. Its only action clears the temporary role.
+
 The button requires saved edits and saved folder paths. The server validates
 the config, checks source and destination fingerprints before replacement,
 verifies the written bytes, and rolls back its own completed replacements if

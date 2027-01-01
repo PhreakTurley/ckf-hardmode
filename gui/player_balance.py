@@ -1961,7 +1961,7 @@ def validate_native_updates(payload):
 
 
 def carnivore_cleanup(source):
-    """Release the converted contact on the existing Carnivore cleanup event."""
+    """Release the converted contact at cleanup or after an earlier completed rescue."""
     group = 'Post_Carnivore_Cleanup'
     vip = 'NCT_Carnivore_VIP'
     db = source.connection
@@ -1994,6 +1994,53 @@ def carnivore_cleanup(source):
         f"AND PostConditionGroup='{group}') "
         "AND EXISTS (SELECT 1 FROM BlockCondition WHERE GroupId='Post_Carnivore_VipToContact' "
         f"AND ConditionType='ConvertCharacter' AND ActorId2='{vip}' AND ConditionValue=1001);"
+    ] + _carnivore_reload_repair(db)
+
+
+def _carnivore_reload_repair(db):
+    # Require both the contact's identity and its utility service. Leave the
+    # shipped service repair (Block 4011) free to run first on older campaigns.
+    role = 'NCT_Carnivore_VIP'
+    person = 'PersonID_NCP_CarnivoreWire'
+    utility = 'Srv_ProgramsUtility_PL1'
+    block = talent_tooltips.PLAYER_POWER_START_ID + 1
+    name = 'B_CarnivoreRelease_PlayerPower'
+    pre = 'Pre_CarnivoreRelease_PlayerPower'
+    post = 'Post_CarnivoreRelease_PlayerPower'
+    baseline = (
+        "EXISTS (SELECT 1 FROM Block WHERE BlockId=14021 AND GroupId='SN_Carnivore_CleanUp' "
+        "AND PostState1='ADD_S_Carnivore_Completed' AND PostConditionGroup='Post_Carnivore_Cleanup') "
+        "AND EXISTS (SELECT 1 FROM ContactBackstory WHERE ContactBackstoryId=1001 AND ContactType=16 "
+        f"AND TagID='{person}' AND ServiceGroupId1=26 AND ServiceLevel1=1) "
+        "AND EXISTS (SELECT 1 FROM ContactService WHERE ServiceTypeId=4007 AND ServiceGroupId=26 "
+        f"AND ServiceLevel=1 AND TagMatch='{utility}') "
+        f"AND (SELECT COUNT(*) FROM Tag WHERE TagId IN ('{person}','{utility}'))=2")
+    unique_block = (f"NOT EXISTS (SELECT 1 FROM Block WHERE BlockId={block} OR GroupId='{name}' "
+                    f"OR PreConditionGroup='{pre}' OR PostConditionGroup='{post}')")
+    groups = f"GroupId IN ('{pre}','{post}')"
+    available = f"{baseline} AND {unique_block} AND NOT EXISTS (SELECT 1 FROM BlockCondition WHERE {groups})"
+    if not db.execute('SELECT ' + available).fetchone()[0]:
+        raise ValueError('Review Carnivore reload repair identity, service and reserved story IDs')
+
+    # Insert the whole guard and its one action together. Only attach a reload
+    # event if these groups contain exactly the expected conditions.
+    columns = ('GroupId, ConditionType, ActorId, ActorId2, JsonId, ConditionValue, ConditionValue2, '
+               'ConditionValue3, ConditionCount, OptionId, ConditionKey, ConditionKey2')
+    rows = (
+        f"SELECT '{pre}', 'Tag', '{role}', '', 1, 0, 0, 0, 0, 1, '{person}', '' UNION ALL "
+        f"SELECT '{pre}', 'Tag', '{role}', '', 2, 0, 0, 0, 0, 1, '{utility}', '' UNION ALL "
+        f"SELECT '{pre}', 'ContactServiceGroup', '{role}', '', 3, 26, 0, 0, 0, 0, '', '' UNION ALL "
+        f"SELECT '{post}', 'TempStoryId', '{role}', '', 1, 0, 0, 0, 0, -1, '{role}', ''")
+    return [
+        f"INSERT INTO BlockCondition ({columns}) SELECT * FROM ({rows}) WHERE {available};",
+        "INSERT INTO Block (BlockId, GroupId, StoryNodeId, ActorId, InterpolateActorId, InterpolateId, "
+        "QuipType, InterpolateType, DialogSide, ChoiceMeta, Weight, PreAlternativePath, PreState1, "
+        "PreState2, PreConditionGroup, PreDialogPostCondition, PostConditionGroup, PostState1, PostState2, "
+        "PostState3, StoryNode1, StoryNode2, StoryNode3, Dialog, Singleton, Duration, EventOption, EventId, EventType) "
+        f"SELECT {block}, '{name}', '', '', '', '', '', 0, 0, 0, 0, 0, 'HAS_S_Carnivore_Completed', '', "
+        f"'{pre}', '', '{post}', '', '', '', '', '', '', '', 1, 0, '', '', 'ReloadGroup' "
+        f"WHERE {baseline} AND {unique_block} AND (SELECT COUNT(*) FROM BlockCondition WHERE {groups})=4 "
+        f"AND NOT EXISTS ({rows} EXCEPT SELECT {columns} FROM BlockCondition WHERE {groups});"
     ]
 
 

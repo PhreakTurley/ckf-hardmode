@@ -1,7 +1,7 @@
 {
   "summary": "Apply one-turn AP and MP buffs once when the ally’s next turn starts. Apply Rewind’s initiative upgrade to an ally’s pending initiative roll.",
   "subsystem": "TurnBonuses",
-  "title": "Next-turn bonuses",
+  "title": "Next-Turn Bonuses",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },

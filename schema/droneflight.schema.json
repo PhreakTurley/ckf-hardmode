@@ -1,7 +1,7 @@
 {
   "summary": "Keep allied flying drones level on clear, flat routes.",
   "subsystem": "DroneFlight",
-  "title": "Level drone flight",
+  "title": "Level Drone Flight",
   "targets": { "cfg": "ckf.hardmode.cfg" },
   "enable": { "cfg": "Slices.DroneFlight" },
   "doc": [

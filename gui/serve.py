@@ -10702,7 +10702,7 @@ def selftest(config_arg, frozen_exe=None, legacy_cyberware_help=False):
     # schemas (cfg gates, json fields and rulemodel's `"in": "reference"`
     # field). It changes only when a schema gains or loses a documented field,
     # and then this literal moves with it.
-    expected_docs = 110
+    expected_docs = 115
     t.check('all %d documented fields are included in the help check' % expected_docs,
             len(all_docs) == expected_docs, 'found %d' % len(all_docs))
     emptied, unbalanced, mangled, changed = [], [], [], []

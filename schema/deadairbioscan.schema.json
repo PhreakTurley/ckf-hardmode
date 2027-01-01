@@ -1,7 +1,7 @@
 {
   "summary": "Prevent Bio-Scan Fields and pressure sensors from adding Security Tally as Dead Air expires.",
   "subsystem": "DeadAirBioScan",
-  "title": "Dead Air and security devices",
+  "title": "Dead Air and Security Devices",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },

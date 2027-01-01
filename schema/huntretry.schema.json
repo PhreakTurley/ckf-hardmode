@@ -1,7 +1,7 @@
 {
-  "summary": "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns.",
+  "summary": "Retry a stationary hunt once and steer guards away from visible walls when a nearby alternative is available.",
   "subsystem": "HuntRetry",
-  "title": "Hunting movement",
+  "title": "Hunting Movement",
   "targets": {
     "cfg": "ckf.hardmode.cfg"
   },
@@ -9,10 +9,11 @@
     "cfg": "Slices.HuntRetry"
   },
   "doc": [
-    "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+    "A guard starting on its hunt destination can retry once with the remaining hunt turns. For a new ground move straight at a visible wall, prefer the first clear route on the game’s list within 1 m of the original distance from the hunt target.",
+    "The wall check covers direct approaches within 30 degrees of head-on that end within 1 m of a wall. It leaves queued moves and routes with no qualifying alternative unchanged."
   ],
   "uiDoc": [
-    "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+    "A guard starting on its hunt destination can retry once with the remaining hunt turns. For a new ground move straight at a visible wall, prefer the first clear route on the game’s list within 1 m of the original distance from the hunt target."
   ],
   "fields": [
     {
@@ -22,7 +23,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable hunting movement",
-      "doc": "Let a guard starting on its hunt destination try one more destination around the same target using the remaining hunt turns."
+      "doc": "Retry a stationary hunt once and steer guards away from visible walls when a nearby alternative is available."
     }
   ]
 }
