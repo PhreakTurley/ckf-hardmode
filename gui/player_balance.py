@@ -93,6 +93,9 @@ ICON_FIELDS = {'Talent': {'IconPng'}, 'JobNode': {'IconPng'},
                'Effect': {'IconAsset'}, 'MatrixEffect': {'IconAsset'}}
 TEXT_FIELDS = {**ICON_FIELDS, 'WeaponClassMod': {'WeaponClassDesc'}}
 SHOTGUN_OPTICS = {'Slot3ModClassId': '3', 'WeaponClassDesc': 'Barrels, Body Mods, Sights'}
+# The detachable optic and its crafted intrinsic have separate locale entries.
+SHOTGUN_OPTIC_LABELS = {key: 'Pistol/SMG/Shotgun Optic'
+                        for key in ('Table.Column.ModType.3', 'Table.Column.ModType.203')}
 # ContactService.ServiceFlow scopes the option id: for example the official
 # ContactService rows 1, 4 and 7 use option 1 for different catalogs.
 SERVICE_FLOWS = {'Weapon': '1', 'Armor': '2', 'WeaponMod': '3', 'Item': '7', 'Implant': '8',
@@ -339,13 +342,12 @@ def validate(doc, source, config_dir=None):
             if not isinstance(fields, dict):
                 raise ValueError('Invalid fields for %s %s' % (table, rid))
             if table == 'WeaponClassMod':
-                # Only the detachable pistol sight and its matching description.
-                # Refuse changed baselines or partial changes instead of advertising a dead slot.
+                # Both labels depend on the same detachable slot.
                 if (rid != '4' or fields != SHOTGUN_OPTICS
                         or rows[rid]['Slot3ModClassId'] != '0'
                         or rows[rid]['WeaponClassDesc'] != 'Barrels, Body Mods, None'
                         or any(rows[c]['Slot3ModClassId'] != '3' for c in ('2', '10', '11'))
-                        or 'Table.Column.ModType.3' not in source.locale):
+                        or any(source.locale.get(key) != 'Pistol/SMG Optic' for key in SHOTGUN_OPTIC_LABELS)):
                     raise ValueError('Review shotgun optic slot, compatible weapons and label together')
                 continue
             for col, value in fields.items():
@@ -873,13 +875,17 @@ def mod_fitment(source, row, class_mods):
     declared = declared if isinstance(declared, str) and declared else None
     classes = [int(c['WeaponClassId']) for c in class_mods
                if any(c['Slot%dModClassId' % n] == modclass for n in range(1, 7))]
+    shotgun_optic = (key in SHOTGUN_OPTIC_LABELS and row['Exclusions'] == '0'
+                     and any(c['WeaponClassId'] == '4' and c['Slot3ModClassId'] == '3' for c in class_mods))
+    if shotgun_optic:
+        declared = SHOTGUN_OPTIC_LABELS[key]
     excluded = {int(v) for v in re.findall(r'\d+', row['Exclusions'])} - {0}
     classes = [c for c in classes if c not in excluded]
     order = [1, 2, 11, 10, 3, 12, 4, 5, 6, 14]
     classes.sort(key=lambda c: (order.index(c) if c in order else len(order), c))
     weapons = '+'.join(CLASS_NAMES.get(c, 'Weapon class %s' % c) for c in classes)
     slot_match = re.search(r'(Barrel|Body Mod|Optic|Scope|Ion Batt|Grip)$', declared or '')
-    if weapons:
+    if weapons and not shotgun_optic:
         category = (slot_match[1] if slot_match else declared) or ('Slot ' + slot)
         title = weapons + ' · ' + category
     else:
@@ -2121,7 +2127,7 @@ def augment(data, provenance, config_dir, database):
     coordination_text = coordination_descriptions()
     optic_text = {}
     if ('WeaponClassMod', '4', 'Slot3ModClassId') in touched:
-        optic_text['Table.Column.ModType.3'] = 'Pistol/SMG/Revolver/Shotgun Optic'
+        optic_text = SHOTGUN_OPTIC_LABELS
     generic = payload.setdefault('RawText', {}).setdefault('Generic', {})
     for key, value in (attribute_text | coordination_text | leverage_text | optic_text).items():
         if key in generic and generic[key] != value:

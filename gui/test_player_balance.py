@@ -15,7 +15,7 @@ import static_data
 
 
 class PlayerBalanceTests(unittest.TestCase):
-    def test_shotgun_sights_use_detachable_optics_only(self):
+    def test_shotgun_sights_and_crafted_intrinsics_share_the_optic_label(self):
         with tempfile.TemporaryDirectory() as temp, static_data.StaticData() as source:
             config = Path(temp)
             doc = pb.empty()
@@ -26,8 +26,11 @@ class PlayerBalanceTests(unittest.TestCase):
                 data, _, _ = pb.augment(b'{}', pb.encode({'parser_source': {}}), config, source.path)
                 payload = json.loads(data)
                 text = payload['RawText']['Generic']
-                self.assertEqual('Shotgun' in text.get('Table.Column.ModType.3', ''), enabled)
-                self.assertNotIn('Table.Column.ModType.203', text)
+                for key in ('Table.Column.ModType.3', 'Table.Column.ModType.203'):
+                    if enabled:
+                        self.assertEqual(text[key], 'Pistol/SMG/Shotgun Optic')
+                    else:
+                        self.assertNotIn(key, text)
                 with closing(sqlite3.connect(':memory:')) as db:
                     source.connection.backup(db)
                     db.executescript('\n'.join(payload['RawSQL']))
@@ -39,6 +42,12 @@ class PlayerBalanceTests(unittest.TestCase):
                 mods = next(page for page in model['pages'] if page['id'] == 'weapon-mods')
                 optic = next(r for g in mods['grids'] for r in g['rows'] if r['id'] == '7003')
                 self.assertEqual('Shotgun' in optic['fitment'], enabled)
+                crafted = next(r for g in mods['grids'] if g['category'] == 'Crafted Intrinsic'
+                               for r in g['rows'] if r['id'] == '506')
+                label = 'Pistol/SMG/Shotgun Optic' if enabled else 'Pistol/SMG Optic'
+                self.assertEqual(crafted['fitment'], label + ' · slot 12')
+                if enabled:
+                    self.assertEqual(optic['fitment'], label)
             del doc['tables']['WeaponClassMod']['4']['WeaponClassDesc']
             with self.assertRaisesRegex(ValueError, 'shotgun optic'):
                 pb.sql(doc, source)
