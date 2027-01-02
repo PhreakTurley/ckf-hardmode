@@ -1,5 +1,5 @@
 {
-  "summary": "Retry a stationary hunt once and avoid visible walls using the game’s other Hunting destinations.",
+  "summary": "Retry a stationary hunt once and avoid visible walls or nearly empty views using the game’s Hunting destinations.",
   "subsystem": "HuntRetry",
   "title": "Hunting Movement",
   "targets": {
@@ -9,11 +9,12 @@
     "cfg": "Slices.HuntRetry"
   },
   "doc": [
-    "A guard starting on its hunt destination can retry once with the remaining hunt turns. If a new ground move heads straight at a visible wall, choose the next eligible destination from the same hunt list. The game sets the search area.",
+    "A guard starting on its hunt destination can retry once with the remaining hunt turns. Prefer another destination on the same list when the first heads into a visible wall, overlooks almost no walkable ground or shows nothing new compared with the current view.",
+    "Estimate the arrival view from the last path segment using 36 samples. Flag at most one visible walkable point or no new points. Require four visible and two new points for a replacement. Keep at least three quarters of the original visible count unless avoiding a wall.",
     "The wall check covers direct approaches within 30 degrees of head-on that end within 1 m of a wall. It leaves queued moves and routes with no qualifying alternative unchanged."
   ],
   "uiDoc": [
-    "A guard starting on its hunt destination can retry once with the remaining hunt turns. If a new ground move heads straight at a visible wall, choose the next eligible destination from the same hunt list. The game sets the search area."
+    "A guard starting on its hunt destination can retry once with the remaining hunt turns. Prefer another destination on the same list when the first heads into a visible wall, overlooks almost no walkable ground or shows nothing new compared with the current view."
   ],
   "fields": [
     {
@@ -23,7 +24,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable hunting movement",
-      "doc": "Retry a stationary hunt once and avoid visible walls using the game’s other Hunting destinations."
+      "doc": "Retry a stationary hunt once and avoid visible walls or nearly empty views using the game’s Hunting destinations."
     }
   ]
 }

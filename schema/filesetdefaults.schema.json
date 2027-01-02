@@ -1,0 +1,23 @@
+{
+  "summary": "Fill mintable Cold Storage sets by rarity, then maximize the minted level and minimize levels lost to rounding.",
+  "subsystem": "FileSetDefaults",
+  "title": "Cold Storage File Sets",
+  "targets": { "cfg": "ckf.hardmode.cfg" },
+  "enable": { "cfg": "Slices.FileSetDefaults" },
+  "doc": [
+    "Fill mintable Cold Storage sets by rarity, then maximize the minted level and minimize levels lost to rounding.",
+    "Choose defaults when opening File Sets and after a successful mint. Editing a set preserves its available selections for the current campaign session until you mint that set. You still decide when to mint."
+  ],
+  "uiDoc": ["Fill mintable Cold Storage sets by rarity, then maximize the minted level and minimize levels lost to rounding. Manual choices stay in place for this session until the set is minted or the selected files are gone."],
+  "fields": [
+    {
+      "path": "Slices.FileSetDefaults",
+      "in": "cfg",
+      "type": "bool",
+      "default": true,
+      "ui": "form",
+      "label": "Choose files for minting",
+      "doc": "Fill mintable Cold Storage sets by rarity, then maximize the minted level and minimize levels lost to rounding."
+    }
+  ]
+}

@@ -110,28 +110,34 @@ internal static class WallMarker
         void Rect(float left, float bottom, float right, float top, Color color)
         {
             int i = vertices.Count;
-            vertices.Add(new Vector3(left, bottom, 0));
-            vertices.Add(new Vector3(left, top, 0));
-            vertices.Add(new Vector3(right, top, 0));
-            vertices.Add(new Vector3(right, bottom, 0));
+            // [measured] resources.assets CoverFull (15837, 17001) uses
+            // 0.7 * 6 units. Defence_Full (915) spans 190/256 texels at
+            // mid intensity. Match that width with the outer brick edges.
+            const float scale = .7f * 6f * (190f / 256f) / .62f;
+            vertices.Add(new Vector3(left * scale, bottom * scale, 0));
+            vertices.Add(new Vector3(left * scale, top * scale, 0));
+            vertices.Add(new Vector3(right * scale, top * scale, 0));
+            vertices.Add(new Vector3(right * scale, bottom * scale, 0));
             for (int j = 0; j < 4; ++j) colors.Add(color);
             indices.AddRange(new[] { i, i+1, i+2, i, i+2, i+3 });
         }
         Rect(-.34f, -.24f, .34f, .24f, new Color(.06f, .09f, .12f));
-        var amber = new Color(1f, .73f, .29f);
+        // [measured] resources.assets symbol_shield_full and
+        // symbol_shield_half materials (360, 361), _TintColor.
+        var tint = new Color(150f / 255f, 227f / 255f, 1f);
         for (int row = -1; row <= 1; ++row)
         {
             float y = row * .15f;
             if (row == 0)
             {
-                Rect(-.31f, y-.06f, -.17f, y+.06f, amber);
-                Rect(-.14f, y-.06f, .14f, y+.06f, amber);
-                Rect(.17f, y-.06f, .31f, y+.06f, amber);
+                Rect(-.31f, y-.06f, -.17f, y+.06f, tint);
+                Rect(-.14f, y-.06f, .14f, y+.06f, tint);
+                Rect(.17f, y-.06f, .31f, y+.06f, tint);
             }
             else
             {
-                Rect(-.31f, y-.06f, -.015f, y+.06f, amber);
-                Rect(.015f, y-.06f, .31f, y+.06f, amber);
+                Rect(-.31f, y-.06f, -.015f, y+.06f, tint);
+                Rect(.015f, y-.06f, .31f, y+.06f, tint);
             }
         }
         var mesh = new Mesh { vertices = vertices.ToArray(), colors = colors.ToArray(), triangles = indices.ToArray() };

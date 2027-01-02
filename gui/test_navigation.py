@@ -52,7 +52,7 @@ class NavigationTests(unittest.TestCase):
                    'Slices.MatrixApCarryover', 'Slices.MatrixDeckArmor', 'Slices.MatrixConversations',
                    'Slices.MatrixPowerBadge', 'Slices.MobileSupport', 'Slices.PetRecovery', 'Slices.Pindrop',
                    'Slices.DroneHearing', 'Slices.DroneFlight', 'Slices.WallMarker', 'Slices.TurnBonuses', 'Slices.HuntRetry',
-                   'Slices.TeamBonuses', 'Slices.WitnessReports'}
+                   'Slices.TeamBonuses', 'Slices.WitnessReports', 'Slices.FileSetDefaults'}
         self.assertEqual({key for key, value in declared.items() if value}, enabled)
         self.assertEqual({s['enable']['cfg'] for s in self.model['schemas'] if s.get('enable')},
                          set(declared))

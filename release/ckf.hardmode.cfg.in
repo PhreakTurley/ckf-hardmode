@@ -55,6 +55,10 @@ FieldOpsUpgradeBadges = true
 
 # Setting type: Boolean
 # Default value: true
+FileSetDefaults = true
+
+# Setting type: Boolean
+# Default value: true
 HuntRetry = true
 
 # Setting type: Boolean

@@ -400,6 +400,7 @@ namespace CKFHardMode
             InitFeature("WallMarker", WallMarker.Init);
             InitFeature("TurnBonuses", TurnBonuses.Init);
             InitFeature("HuntRetry", HuntRetry.Init);
+            InitFeature("FileSetDefaults", FileSetDefaults.Init);
             InitFeature("WitnessReports", CombatVisibility.InitWitnessReports);
             InitFeature("PetRecovery", CombatVisibility.InitPetRecovery);
             InitFeature("WarningCones", WarningCones.Init);

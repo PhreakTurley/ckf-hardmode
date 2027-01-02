@@ -23,7 +23,8 @@ internal static class HuntRetry
     private static Vector3 start;
     private static bool enabled;
     private static bool wallCheck;
-    private static bool reportedMissingSight, reportedFirstRay;
+    private static bool reportedMissingSight, reportedFirstRay, reportedCoverage, reportedMissingPath;
+    private static readonly float[] Depths = { .15f, .4f, .7f, .98f };
 
     internal static void Init(Harmony harmony)
     {
@@ -51,7 +52,7 @@ internal static class HuntRetry
                 throw new MissingMethodException("Unexpected hunt option signature.");
             harmony.Patch(select, prefix: new HarmonyMethod(typeof(HuntRetry), nameof(BeforeSelection)));
             wallCheck = true;
-            Plugin.Log.LogInfo("HuntRetry installed visible wall checks for new hunt moves.");
+            Plugin.Log.LogInfo("HuntRetry installed visible wall and search coverage checks for new hunt moves.");
         }
         catch (Exception e) { DisableWallCheck(e); }
     }
@@ -79,6 +80,13 @@ internal static class HuntRetry
     private static bool Ordinary(AIController ai)
         => !ai.IsBehaviorAlly() && !ai.IsHeadHunter() && !ai.IsVIPHunter()
             && !ai.IsBehaviorVIP() && !ai.IsBehaviorProtectVIP() && !ai.IsBehaviorRunOnceAlerted();
+
+    // A count of sampled walkable points, not a distance score. "New" compares
+    // with this guard's view when the game creates the move, without history.
+    private readonly record struct Coverage(int Visible, int New)
+    {
+        public override string ToString() => $"{Visible}/36 visible, {New} new";
+    }
 
     // [measured] GameAssembly.dll, AIEventsResponseDispatcher.CreateHuntMoveEvent
     // (0x1810D880E-882D) reads option zero before replacing its event. Change
@@ -122,11 +130,14 @@ internal static class HuntRetry
                 return;
             }
             var origin = ai.transform.position;
-            var eye = origin + CharacterTransforms.GetAttackOriginOffeset();
+            var offset = CharacterTransforms.GetAttackOriginOffeset();
+            var eye = origin + offset;
             var facing = cone.transform.forward;
             facing.y = 0;
             facing = facing.normalized;
             float limit = MathF.Cos(angle * MathF.PI / 360f);
+            int agent = filter.agentTypeID, areas = filter.areaMask;
+            NavMeshPath route = null;
 
             bool HeadsIntoVisibleWall(Vector3 point)
             {
@@ -137,7 +148,7 @@ internal static class HuntRetry
                 var flat = travel;
                 flat.y = 0;
                 if (Vector3.Dot(facing, flat.normalized) < limit ||
-                    NavMesh.RaycastFilter(origin, point, out _, filter.agentTypeID, filter.areaMask))
+                    NavMesh.RaycastFilter(origin, point, out _, agent, areas))
                     return false;
 
                 var direction = travel.normalized;
@@ -153,8 +164,68 @@ internal static class HuntRetry
                     && Vector3.Dot(direction, hit.normal) <= -HeadOn;
             }
 
+            Coverage? Estimate(Vector3 point)
+            {
+                if (facing.sqrMagnitude < .99f || SamePoint(point, origin) ||
+                    !NavMesh.SamplePositionFilter(point, out var end, FloorTolerance, agent, areas)) return null;
+
+                // [measured] MoverOrder.GetEndingRotation (0x18108C503-670)
+                // projects the last leg onto XZ when rotation is not forced.
+                // Estimate it without changing the unit's mover or live path.
+                var leg = end.m_Position - origin;
+                if (NavMesh.RaycastFilter(origin, end.m_Position, out _, agent, areas))
+                {
+                    route ??= new NavMeshPath();
+                    if (!NavMesh.CalculatePath(origin, end.m_Position, filter, route)
+                        || route.status != NavMeshPathStatus.PathComplete) return null;
+                    var corners = route.corners;
+                    if (corners == null || corners.Length < 2) return null;
+                    leg = corners[corners.Length - 1] - corners[corners.Length - 2];
+                }
+                leg.y = 0;
+                if (leg.sqrMagnitude <= .01f) return null;
+
+                float heading = MathF.Atan2(leg.z, leg.x);
+                var after = end.m_Position + offset;
+                int visible = 0, fresh = 0;
+                for (int i = -4; i <= 4; i++)
+                {
+                    float bearing = heading + i * angle * MathF.PI / (180f * 9);
+                    var direction = new Vector3(MathF.Cos(bearing), 0, MathF.Sin(bearing));
+                    foreach (float depth in Depths)
+                    {
+                        var probe = end.m_Position + direction * (range * depth);
+                        if (!NavMesh.SamplePositionFilter(probe, out var floor, FloorTolerance, agent, areas)) continue;
+                        var sample = floor.m_Position + offset;
+                        var ray = sample - after;
+                        if (ray.magnitude > range || Physics.Raycast(after, ray.normalized, out _, ray.magnitude, mask))
+                            continue;
+                        visible++;
+                        var prior = sample - eye;
+                        var flat = prior;
+                        flat.y = 0;
+                        if (prior.magnitude > range || Vector3.Dot(facing, flat.normalized) < limit
+                            || Physics.Raycast(eye, prior.normalized, out _, prior.magnitude, mask)) fresh++;
+                    }
+                }
+                return new Coverage(visible, fresh);
+            }
+
             var original = first.position;
-            if (!HeadsIntoVisibleWall(original)) return;
+            bool wall = HeadsIntoVisibleWall(original);
+            var before = Estimate(original);
+            if (!before.HasValue && !reportedMissingPath && !SamePoint(origin, original))
+            {
+                reportedMissingPath = true;
+                Plugin.Log.LogWarning("HuntRetry could not sample an arrival path. Using only the visible wall check.");
+            }
+            if (before.HasValue && !reportedCoverage)
+            {
+                reportedCoverage = true;
+                Plugin.Log.LogInfo($"HuntRetry first coverage estimate at {original}, {before}.");
+            }
+            if (!wall && (!before.HasValue || (before.Value.Visible > 1 && before.Value.New > 0))) return;
+            string reason = wall ? "Visible wall" : before.Value.Visible <= 1 ? "Almost no walkable view" : "No new view";
             var anchor = Position(target);
             // The native shortlist defines the hunt area. A move around a corner
             // or outside the current cone is still a valid search destination.
@@ -164,11 +235,17 @@ internal static class HuntRetry
                 if (candidate == null || candidate.DisplayName != "Hunting." || candidate.FinalWeight < 0) continue;
                 var point = candidate.position;
                 if (SamePoint(point, origin) || SamePoint(point, original) || HeadsIntoVisibleWall(point)) continue;
+                var next = Estimate(point);
+                if (!next.HasValue || next.Value.Visible < 4 || next.Value.New < 2) continue;
+                // Avoid trading a broad but familiar view for a narrow sliver.
+                if (!wall && 4 * next.Value.Visible < 3 * before.Value.Visible) continue;
                 __0 = i;
-                ai.AddTurnLog($"HuntRetry) Visible wall at {original}, using option {i} at {point}, target {anchor}.");
+                ai.AddTurnLog($"HuntRetry) {reason} at {original} ({before?.ToString() ?? "unknown"}), " +
+                    $"using option {i} at {point} ({next}), target {anchor}.");
                 return;
             }
-            ai.AddTurnLog($"HuntRetry) Visible wall at {original}, no clear alternative, target {anchor}.");
+            ai.AddTurnLog($"HuntRetry) {reason} at {original} ({before?.ToString() ?? "unknown"}), " +
+                $"no clear alternative, target {anchor}.");
         }
         catch (Exception e) { DisableWallCheck(e); }
     }

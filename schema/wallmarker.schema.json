@@ -1,5 +1,5 @@
 {
-  "summary": "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer.",
+  "summary": "Show a shield-width brick marker in the cover icons’ blue when the movement preview hits a wall.",
   "subsystem": "WallMarker",
   "title": "Wall Markers",
   "targets": {
@@ -9,10 +9,10 @@
     "cfg": "Slices.WallMarker"
   },
   "doc": [
-    "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+    "Show a shield-width brick marker in the cover icons’ blue when the movement preview hits a wall."
   ],
   "uiDoc": [
-    "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+    "Show a shield-width brick marker in the cover icons’ blue when the movement preview hits a wall."
   ],
   "fields": [
     {
@@ -22,7 +22,7 @@
       "default": true,
       "ui": "form",
       "label": "Enable wall markers",
-      "doc": "Show an amber brick marker instead of a full shield when the movement preview hits the Walls layer."
+      "doc": "Show a shield-width brick marker in the cover icons’ blue when the movement preview hits a wall."
     }
   ]
 }

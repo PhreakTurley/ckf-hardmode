@@ -98,6 +98,33 @@ class PlayerBalanceTests(unittest.TestCase):
             self.assertIsNone(missing['15']['Effects'])
             self.assertEqual(missing['15']['warnings'], ['MissionAdvantage 15: Effect 999999999 was not found'])
 
+    def test_leverage_icons_target_shared_effects_without_crossing_tables(self):
+        with tempfile.TemporaryDirectory() as temp, static_data.StaticData() as source, \
+                closing(sqlite3.connect(':memory:')) as db:
+            config = Path(temp)
+            tables = {t: {r[pb.TABLE_KEYS[t]]: r for r in source.read(t + 'Model')[1]}
+                      for t in ('MissionAdvantage', 'Effect', 'MatrixEffect')}
+            _, owners = pb.leverage_links(tables, pb.empty(), source.locale)
+            self.assertEqual(set(owners['Effect', '55010']), {'16', '807', '6006'})
+            self.assertEqual(set(owners['MatrixEffect', '80003']), {'705', '708'})
+            cells = [{'table': table, 'id': rid, 'column': 'IconAsset',
+                      'value': tables[table][reference]['IconAsset']}
+                     for table, rid, reference in [('Effect', '55010', '709'),
+                                                  ('MatrixEffect', '80003', '17000')]]
+            doc = pb.apply_edits(pb.empty(), {'cells': cells}, source)
+            (config / pb.FILE).write_bytes(pb.encode(doc))
+            data, _, _ = pb.augment(b'{}', b'{"parser_source":{}}', config, source.path)
+            source.connection.backup(db)
+            db.executescript('\n'.join(json.loads(data)['RawSQL']))
+            self.assertEqual(db.total_changes, 2)
+            for table, rid in [('Effect', '55010'), ('MatrixEffect', '80003'), ('Effect', '80003')]:
+                key = pb.TABLE_KEYS[table]
+                query = f'SELECT * FROM {table} WHERE {key}=?'
+                cursor = source.connection.execute(query, (rid,))
+                expected = dict(zip((c[0] for c in cursor.description), cursor.fetchone()))
+                expected.update(doc['tables'][table].get(rid, {}))
+                self.assertEqual(db.execute(query, (rid,)).fetchone(), tuple(expected.values()))
+
     def test_assignment_prefix_normalization_preserves_operations(self):
         for original, expected in [('=90','90'), ('=-10','-10'), ('=+10','10'),
                                    (' = -1e1 ','-1e1'), ('+10','+10'),
