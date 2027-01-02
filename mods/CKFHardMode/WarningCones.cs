@@ -86,6 +86,7 @@ internal static partial class WarningCones
             catch (Exception cleanup) { Plugin.Log.LogWarning($"WarningCones cleanup failed. {cleanup}"); }
         }
         previews.Clear();
+        ReleaseFlightProbe();
         warming?.Release();
         warming = null;
         visible.Clear();
@@ -128,6 +129,7 @@ internal static partial class WarningCones
             if (room != warmRoom)
             {
                 CacheLog($"event=room next={room:X}");
+                ReleaseFlightProbe();
                 warming?.Release("room changed");
                 warming = null;
                 attempted.Clear();
@@ -438,6 +440,8 @@ internal static partial class WarningCones
             previews.Add(floor.Pointer, preview);
         }
         if (preview.Active) return;
+        var profile = preview.ForNavigation(floor, view);
+        if (profile != preview) previews[floor.Pointer] = preview = profile;
         preview.Select(view, player, enemy, cone, device, palette);
         preview.Active = true;
         visible.Add(preview);
@@ -537,6 +541,43 @@ internal static partial class WarningCones
         internal Preview(FloorConeBase floor) => this.floor = floor;
         internal bool For(FloorConeBase projector) => floor.Pointer == projector.Pointer;
 
+        // One dormant navigation profile per projector. Never run a parked
+        // detector or let both renderers own the same native material.
+        private Preview alternate;
+        private bool SameSector(View next) => view.Source == next.Source &&
+            view.Type == next.Type && view.Move.Room == next.Move.Room;
+        private bool SameFilter(Move next) => view.Move.Agent == next.Agent && view.Move.Areas == next.Areas;
+
+        internal Preview ForNavigation(FloorConeBase projector, View next)
+        {
+            if (!SameSector(next))
+            {
+                alternate?.Release();
+                alternate = null;
+                return this;
+            }
+            if (SameFilter(next.Move)) return this;
+            bool reuse = alternate != null && alternate.SameFilter(next.Move);
+            Trace("navigation", $"agent={view.Move.Agent}->{next.Move.Agent} areas={view.Move.Areas}->{next.Move.Areas} cached={reuse}");
+            var other = alternate;
+            alternate = null;
+            if (!reuse) other?.Release();
+            var selected = reuse ? other : new Preview(projector);
+            selected.floor = projector;
+            // Select treats a parked return as a mandatory pose, input and
+            // surroundings check before allowing the first draw.
+            if (ready && !Pending && scene.Known && snapshot != null)
+            {
+                Restore(keepMesh: true);
+                parked = true;
+                held = false;
+                display = null;
+                selected.alternate = this;
+            }
+            else Release("navigation profile changed");
+            return selected;
+        }
+
         internal bool Rebind(FloorConeBase projector, View next)
         {
             if (Active || !ready || !scene.Known || sweep != null || view.Move.Room != next.Move.Room ||
@@ -606,7 +647,7 @@ internal static partial class WarningCones
 
         internal bool Park(IntPtr owner, IntPtr room, bool planning)
         {
-            string drop = snapshot == null ? "no completed snapshot" :
+            string drop = snapshot == null && alternate == null ? "no completed snapshot" :
                 !floor && !scene.Known ? "missing projector and unknown scene" :
                 room != view.Move.Room ? $"room changed {view.Move.Room:X}->{room:X}" :
                 planning && !sources.Contains(view.Source) ? "source absent from room lists" : null;
@@ -614,7 +655,17 @@ internal static partial class WarningCones
             // turns. A verified mesh can stay with its projector in this room.
             if (drop == null && (!scene.Known || room == IntPtr.Zero) &&
                 (owner == IntPtr.Zero || owner != selectedPlayer))
-                drop = $"owner changed or missing, room={room:X} scene={scene.Unknown}";
+            {
+                if (alternate == null || room == IntPtr.Zero)
+                    drop = $"owner changed or missing, room={room:X} scene={scene.Unknown}";
+                else
+                {
+                    // Keep the other verified profile without trusting this one.
+                    ready = false;
+                    snapshot = null;
+                    retryAt = 0;
+                }
+            }
             if (drop != null)
             {
                 Trace("evict", $"reason={drop} pending={Pending} nextOwner={owner:X}");
@@ -631,7 +682,11 @@ internal static partial class WarningCones
             }
             parked = true;
             held = false;
-            if (sweep != null) CancelSweep();
+            if (sweep != null)
+            {
+                CancelSweep();
+                if (snapshot == null) retryAt = 0;
+            }
             if ((!planning || Background) && !scene.Known)
             {
                 ready = false;
@@ -656,6 +711,8 @@ internal static partial class WarningCones
 
         internal void Release(string reason = null)
         {
+            alternate?.Release();
+            alternate = null;
             if (reason != null) Trace("release", $"reason={reason} pending={Pending}");
             Restore();
             CancelSweep();
@@ -718,7 +775,12 @@ internal static partial class WarningCones
             // still holds its original entity and must never change owners.
             if (reason == null && (!switched || (ready && scene.Known && sweep == null)))
             {
-                if (sweep != null) return;
+                if (sweep != null)
+                {
+                    if (ready && scene.Known && visible.Count == inspectIndex &&
+                        !scene.Matches(view, enemy, player, out _)) Restore();
+                    return;
+                }
                 if (ready && scene.Known)
                 {
                     if (!returning && visible.Count != inspectIndex) return;
@@ -752,8 +814,19 @@ internal static partial class WarningCones
                     CancelSweep();
                     return;
                 }
-                Restore();
-                snapshot = null;
+                // Invisibility changes can require a fresh check in an occupied
+                // sector. Keep a verified mesh until the comparison disagrees.
+                bool retain = ready && !Pending && scene.Known && snapshot != null &&
+                    Changes(next, inputs with { Invisible = view.Move.Invisible,
+                        InvisibleEffect = view.Move.InvisibleEffect, Visible = view.Move.Visible }) == null &&
+                    (inputs.Visible || inputs.Invisible || inputs.InvisibleEffect) &&
+                    scene.Matches(view, enemy, player, out _);
+                if (!retain)
+                {
+                    Restore();
+                    snapshot = null;
+                }
+                else Trace("retain", $"reason={reason}");
             }
             if (Pending) Trace("cancel", $"reason={reason} completedCalls={detectorCalls}");
             if (next.Source != view.Source) label = null;
@@ -800,16 +873,27 @@ internal static partial class WarningCones
             // Both sight colors use the standing preview. For devices
             // preserve the running envelope regardless of selected stance.
             Entity = player, MoveMode = device == null ? Constants.MovementMode.Walk : Constants.MovementMode.Run,
-            MovementIsVisible = view.Move.Visible, MovementIsAudible = false,
+            MovementIsVisible = view.Move.Visible || view.Move.Invisible || view.Move.InvisibleEffect,
+            MovementIsAudible = false,
             MovementIgnoresOverwatch = view.Move.IgnoreWatch
         };
+
+        // AIDetectorCheck derives visibleMoveMode from the order AND the
+        // mover's effect. Only normalize our private map probes. Path warnings
+        // must still respect the real mover's invisibility.
+        private AIDetectorCheck MapDetector(MoverOrder order)
+        {
+            var detector = new AIDetectorCheck(order, order.ProcessedPath);
+            if (view.Move.Invisible || view.Move.InvisibleEffect) detector.visibleMoveMode = true;
+            return detector;
+        }
 
         // Prepare the private order only when the queue reaches this cone.
         // A highlight-all request shouldn't allocate every detector in one frame.
         private bool Prepare(ICombatEntity player)
         {
             var order = ScratchOrder(player);
-            check = new AIDetectorCheck(order, order.ProcessedPath);
+            check = MapDetector(order);
             if (device != null) return PrepareDevice(player, order);
             // Resolve the interop list wrappers once per sweep.
             clearPath = check.cachedDeltaPath.Clear;
@@ -817,16 +901,17 @@ internal static partial class WarningCones
             var one = new EnemyList();
             one.Add(source);
             check.PrepareEnemyList(player, one);
-            if (check.enemyList.Count != 1)
+            var id = source.GetEntityId();
+            if (check.enemyList.Count != 1 || !check.enemyStates.ContainsKey(id))
             {
-                Retain("detector skipped enemy");
+                Retain($"enemy setup count={check.enemyList.Count} hasState={check.enemyStates.ContainsKey(id)}");
                 return false;
             }
-            state = check.enemyStates[source.GetEntityId()];
+            state = check.enemyStates[id];
             state.VisualDetected = state.OverwatchDetected = false;
             if (view.Watch ? !state.AllowOverwatch || check.ignoreOverwatchMode : !check.visibleMoveMode)
             {
-                Retain("movement check unavailable");
+                Retain($"movement check unavailable allowWatch={state.AllowOverwatch} ignoreWatch={check.ignoreOverwatchMode}");
                 return false;
             }
             check.crouchMoveMode = false;
@@ -853,7 +938,7 @@ internal static partial class WarningCones
             long id = device.GetSecurityDeviceId();
             if (!check.visibleMoveMode || devices.Count != 1 || !states.ContainsKey(id))
             {
-                Retain("device check unavailable");
+                Retain($"device check unavailable count={devices.Count} hasState={states.ContainsKey(id)}");
                 return false;
             }
             state = states[id];
@@ -863,7 +948,7 @@ internal static partial class WarningCones
                 // Keep both detectors in their original running configuration.
                 // Only the low ray reads a different target offset from MoveMode.
                 lowOrder = ScratchOrder(player);
-                lowCamera = new AIDetectorCheck(lowOrder, lowOrder.ProcessedPath);
+                lowCamera = MapDetector(lowOrder);
                 lowOrder.MoveMode = Constants.MovementMode.Crouch;
                 clearLowWarnings = lowOrder.SecurityDeviceWarnings.Clear;
             }
@@ -873,7 +958,9 @@ internal static partial class WarningCones
 
         private void Retain(string reason)
         {
-            if (Pending || ready || retryReason != reason) Trace("fallback", $"reason={reason}");
+            if (Pending || ready || retryReason != reason)
+                Trace("fallback", $"visible={view.Move.Visible} invisible={view.Move.Invisible} " +
+                    $"effect={view.Move.InvisibleEffect} detectorVisible={check?.visibleMoveMode} reason={reason}");
             retryReason = reason;
             snapshot = null;
             Restore();
@@ -1334,6 +1421,7 @@ internal static partial class WarningCones
         {
             Trace("start", $"queuedMs={1000.0 * (Stopwatch.GetTimestamp() - queuedAt) / Stopwatch.Frequency:F2}");
             if (!Prepare(player)) yield break;
+            if (ready && scene.Known && !scene.Matches(view, source, player, out _)) Restore();
             navigation = view.Type != Kind.Motion && view.Move.Areas != 0 &&
                 NavMesh.SamplePositionFilter(player.RootPosition, out _, .6f, view.Move.Agent, view.Move.Areas);
             scene.Capture(view, source, player);
